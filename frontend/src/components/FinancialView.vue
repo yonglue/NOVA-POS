@@ -697,7 +697,8 @@ const renderTrendChart = () => {
       right: "4%",
       bottom: "15%",
       top: "10%",
-      containLabel: true,
+      outerBoundsMode: "same",
+      outerBoundsContain: "axisLabel",
     },
     xAxis: {
       type: "category",

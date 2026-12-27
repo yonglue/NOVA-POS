@@ -21,30 +21,7 @@
       />
 
       <!-- 右栏：教程提示（卡片尺寸与系统设置其他页签保持一致） -->
-      <aside class="min-w-0 space-y-6" data-testid="print-guide">
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
-          <h3 class="font-bold text-primary text-base">{{ $tv("Guía rápida") }}</h3>
-          <ol class="mt-4 space-y-3 text-xs leading-relaxed text-muted">
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">1</span><span>{{ $tv("Elija el documento que desea configurar. Cada documento guarda su propio formato para cada papel y motor de impresión.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">2</span><span>{{ $tv("En el editor, active los bloques y ajuste sus opciones a la izquierda; la vista previa se actualiza al instante.") }}</span></li>
-            <li class="flex gap-3"><span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/10 font-black text-accent">3</span><span>{{ $tv("Use «Probar muestra» para revisar el resultado y luego «Guardar y publicar» para aplicar el formato en la caja.") }}</span></li>
-          </ol>
-        </div>
-        <div class="bg-surface p-6 rounded-xl border border-line shadow-sm">
-          <h3 class="font-bold text-primary text-base">{{ $tv("Qué tener en cuenta") }}</h3>
-          <ul class="mt-3 space-y-2 text-xs leading-relaxed text-muted">
-            <li class="flex gap-2"><span class="text-success">•</span><span>{{ $tv("Guardar borrador solo guarda un cambio temporal: la caja sigue usando la versión publicada.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Al publicar, la caja actualiza el formato al instante; si tiene otra ventana de caja abierta, actualícela para ver el cambio.") }}</span></li>
-            <li class="flex gap-2"><span class="text-accent">•</span><span>{{ $tv("Puede comparar, cargar o eliminar versiones desde el historial de versiones del editor.") }}</span></li>
-            <li class="flex gap-2"><span class="text-warning">•</span><span>{{ $tv("En A4, use «Diseño libre» para mover y redimensionar bloques; «Ajustar a la página» le muestra el resultado completo.") }}</span></li>
-          </ul>
-        </div>
-        <div class="bg-warning/10 p-4 rounded-xl border border-warning/20">
-          <p class="text-xs text-warning leading-relaxed font-medium flex items-start gap-2">
-            <AlertTriangle :size="14" class="shrink-0 mt-0.5" /> {{ $tv("Los cambios sin publicar no afectan los tickets ni los documentos de la caja.") }}
-          </p>
-        </div>
-      </aside>
+      <TemplateQuickGuide />
     </div>
 
     <!-- 大弹窗编辑器 -->
@@ -621,209 +598,53 @@
               </div>
             </div>
             <!-- A4 原子元素 / 自由模块 -->
-            <div v-if="elementsAvailable" class="space-y-2 border-t border-line pt-4" data-testid="print-elements-section">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-bold uppercase tracking-wide text-muted">{{ $tv("Elementos libres (A4)") }}</p>
-                <span class="text-[10px] text-muted">{{ elementList.length }}/{{ elementLimit }}</span>
-              </div>
-              <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Añada textos, campos, líneas, fondos y contenedores; arrastre en la vista previa para colocarlos.") }}</p>
-              <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Mantenga Mayús o Ctrl y haga clic, o mantenga Mayús y arrastre sobre el lienzo para seleccionar varios elementos.") }}</p>
-              <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Flechas mueven la selección (Mayús acelera); Supr elimina, Esc deselecciona y Ctrl+D duplica.") }}</p>
-              <div class="grid grid-cols-2 gap-1">
-                <button
-                  v-for="typeDef in elementTypeDefs"
-                  :key="typeDef.key"
-                  type="button"
-                  class="rounded-lg border border-line bg-surface px-2 py-1.5 text-[11px] font-bold text-muted transition-colors hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                  :disabled="elementList.length >= elementLimit"
-                  :data-testid="`print-element-add-${typeDef.key}`"
-                  @click="addElement(typeDef.key)"
-                >+ {{ $tv(typeDef.label) }}</button>
-              </div>
-              <div v-if="selectedElementIds.length > 1" class="space-y-1.5 rounded-lg border border-accent/30 bg-accent/5 p-2" data-testid="print-element-batch">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[11px] font-bold text-primary">{{ $tv("Seleccionados") }}: {{ selectedElementIds.length }}</span>
-                  <button type="button" class="rounded px-1.5 py-0.5 text-[10px] font-semibold text-muted hover:bg-surface hover:text-primary" data-testid="print-element-batch-clear" @click="clearElementSelection">{{ $tv("Limpiar selección") }}</button>
-                </div>
-                <div class="grid grid-cols-2 gap-1">
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-left" @click="alignSelectedElements('left')">{{ $tv("Alinear izquierda") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-hcenter" @click="alignSelectedElements('hcenter')">{{ $tv("Centrar horizontal") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-right" @click="alignSelectedElements('right')">{{ $tv("Alinear derecha") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-top" @click="alignSelectedElements('top')">{{ $tv("Alinear arriba") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-vcenter" @click="alignSelectedElements('vcenter')">{{ $tv("Centrar vertical") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-align-bottom" @click="alignSelectedElements('bottom')">{{ $tv("Alinear abajo") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-distribute-h" @click="distributeSelectedElements('h')">{{ $tv("Distribuir horizontal") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1.5 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" data-testid="print-element-distribute-v" @click="distributeSelectedElements('v')">{{ $tv("Distribuir vertical") }}</button>
-                </div>
-                <div class="grid grid-cols-3 gap-1">
-                  <button type="button" class="rounded border border-line bg-surface px-1 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" :disabled="!hasUnlockedSelected" data-testid="print-element-batch-lock" @click="setSelectedElementsLocked(true)">{{ $tv("Bloquear") }}</button>
-                  <button type="button" class="rounded border border-line bg-surface px-1 py-1 text-[10px] font-semibold text-primary hover:border-accent disabled:opacity-40" :disabled="!hasLockedSelected" data-testid="print-element-batch-unlock" @click="setSelectedElementsLocked(false)">{{ $tv("Desbloquear") }}</button>
-                  <button type="button" class="rounded border border-danger/30 bg-surface px-1 py-1 text-[10px] font-semibold text-danger hover:bg-danger/10 disabled:opacity-40" :disabled="!hasUnlockedSelected" data-testid="print-element-batch-delete" @click="removeSelectedElements">{{ $tv("Eliminar") }}</button>
-                </div>
-              </div>
-              <div class="space-y-1.5 rounded-lg border border-line bg-surface-raised p-2" data-testid="print-element-snippets">
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-[11px] font-bold text-muted">{{ $tv("Fragmentos de diseño") }}</p>
-                  <span class="text-[10px] text-muted">{{ elementSnippets.length }}/{{ 20 }}</span>
-                </div>
-                <div class="flex items-center gap-1">
-                  <input
-                    v-model="snippetName"
-                    type="text"
-                    maxlength="30"
-                    :placeholder="$tv('Nombre del fragmento')"
-                    class="h-7 min-w-0 flex-1 rounded-lg border border-line bg-surface px-2 text-[11px] text-primary outline-none focus:border-accent"
-                    data-testid="print-snippet-name"
-                  />
-                  <button
-                    type="button"
-                    class="h-7 shrink-0 rounded-lg border border-accent bg-accent px-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
-                    :disabled="!selectedElementIds.length || !snippetName.trim()"
-                    data-testid="print-snippet-save"
-                    @click="saveSelectionAsSnippet"
-                  >{{ $tv("Guardar selección") }}</button>
-                </div>
-                <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="h-6 flex-1 rounded-lg border border-line bg-surface px-2 text-[10px] font-semibold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                    :disabled="!elementSnippets.length"
-                    data-testid="print-snippet-export"
-                    @click="exportElementSnippets"
-                  >{{ $tv("Exportar fragmentos") }}</button>
-                  <button
-                    type="button"
-                    class="h-6 flex-1 rounded-lg border border-line bg-surface px-2 text-[10px] font-semibold text-muted hover:border-accent hover:text-primary"
-                    data-testid="print-snippet-import"
-                    @click="pickSnippetImportFile"
-                  >{{ $tv("Importar fragmentos") }}</button>
-                  <input
-                    ref="snippetImportInput"
-                    type="file"
-                    accept=".json,application/json"
-                    class="hidden"
-                    data-testid="print-snippet-import-input"
-                    @change="onSnippetImportFile"
-                  />
-                </div>
-                <p v-if="!elementSnippets.length" class="text-[10px] leading-relaxed text-muted">{{ $tv("Guarde los elementos seleccionados para reutilizarlos en cualquier plantilla.") }}</p>
-                <div v-else class="max-h-28 space-y-1 overflow-auto">
-                  <div v-for="snip in elementSnippets" :key="snip.id" class="flex items-center gap-1 rounded-lg border border-line bg-surface px-1.5 py-1">
-                    <button type="button" class="min-w-0 flex-1 truncate text-left text-[11px] font-semibold text-primary" :title="$tv('Insertar fragmento')" :data-testid="`print-snippet-insert-${snip.id}`" @click="insertSnippet(snip.id)">{{ snip.name }} · {{ snip.elements.length }}</button>
-                    <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger" :title="$tv('Eliminar')" :aria-label="$tv('Eliminar')" :data-testid="`print-snippet-delete-${snip.id}`" @click="deleteSnippet(snip.id)"><Trash2 class="h-3 w-3" /></button>
-                  </div>
-                </div>
-              </div>
-              <p v-if="!elementList.length" class="rounded-lg border border-dashed border-line bg-surface-raised px-2.5 py-2 text-[11px] leading-relaxed text-muted">
-                {{ $tv("Sin elementos libres. El diseño actual usa solo los bloques de arriba.") }}
-              </p>
-              <div v-else class="space-y-1">
-                <div
-                  v-for="row in orderedElementRows"
-                  :key="row.el.id"
-                  class="flex items-center gap-1 rounded-lg border px-1.5 py-1 transition-colors"
-                  :class="[selectedElementIds.includes(row.el.id) ? 'border-accent bg-accent/5' : 'border-line bg-surface-raised', row.isChild ? 'ml-3' : '']"
-                  :data-testid="`print-element-item-${row.el.id}`"
-                >
-                  <input
-                    type="checkbox"
-                    class="h-4 w-4 shrink-0 accent-accent"
-                    :checked="row.el.enabled !== false"
-                    :aria-label="$tv('Visible')"
-                    @change="updateElement(row.el.id, 'enabled', $event.target.checked)"
-                  />
-                  <button
-                    type="button"
-                    class="min-w-0 flex-1 truncate text-left text-[11px] font-semibold"
-                    :class="row.el.enabled === false ? 'text-muted line-through' : 'text-primary'"
-                    :title="elementLabel(row.el)"
-                    :data-testid="`print-element-select-${row.el.id}`"
-                    @click="selectElement(row.el.id, $event)"
-                  >{{ elementLabel(row.el) }}</button>
-                  <button v-if="!row.isChild" type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded" :class="row.el.locked ? 'text-warning' : 'text-muted hover:bg-surface hover:text-primary'" :title="row.el.locked ? $tv('Desbloquear') : $tv('Bloquear')" :aria-label="row.el.locked ? $tv('Desbloquear') : $tv('Bloquear')" :aria-pressed="Boolean(row.el.locked)" :data-testid="`print-element-lock-${row.el.id}`" @click="toggleElementLock(row.el.id)"><LockOpen v-if="row.el.locked" class="h-3 w-3" /><Lock v-else class="h-3 w-3" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-surface hover:text-primary" :title="$tv('Subir')" :aria-label="$tv('Subir')" @click="moveElement(row.el.id, -1)"><ArrowUp class="h-3 w-3" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-surface hover:text-primary" :title="$tv('Bajar')" :aria-label="$tv('Bajar')" @click="moveElement(row.el.id, 1)"><ArrowDown class="h-3 w-3" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-surface hover:text-primary" :title="$tv('Duplicar')" :aria-label="$tv('Duplicar')" :data-testid="`print-element-duplicate-${row.el.id}`" @click="duplicateElement(row.el.id)"><Copy class="h-3 w-3" /></button>
-                  <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-muted" :disabled="isElementLocked(row.el)" :title="$tv('Eliminar')" :aria-label="$tv('Eliminar')" :data-testid="`print-element-delete-${row.el.id}`" @click="removeElement(row.el.id)"><Trash2 class="h-3 w-3" /></button>
-                </div>
-              </div>
-            </div>
+            <TemplateElementsSection
+              v-if="elementsAvailable"
+              v-model:snippet-name="snippetName"
+              :element-list="elementList"
+              :element-limit="elementLimit"
+              :element-type-defs="elementTypeDefs"
+              :selected-element-ids="selectedElementIds"
+              :has-unlocked-selected="hasUnlockedSelected"
+              :has-locked-selected="hasLockedSelected"
+              :element-snippets="elementSnippets"
+              :ordered-element-rows="orderedElementRows"
+              :element-label="elementLabel"
+              :is-element-locked="isElementLocked"
+              @add-element="addElement"
+              @clear-selection="clearElementSelection"
+              @align-selected="alignSelectedElements"
+              @distribute-selected="distributeSelectedElements"
+              @set-selected-locked="setSelectedElementsLocked"
+              @remove-selected="removeSelectedElements"
+              @save-snippet="saveSelectionAsSnippet"
+              @export-snippets="exportElementSnippets"
+              @import-snippets-file="onSnippetImportFile"
+              @insert-snippet="insertSnippet"
+              @delete-snippet="deleteSnippet"
+              @update-element="updateElement"
+              @select-element="selectElement"
+              @toggle-element-lock="toggleElementLock"
+              @move-element="moveElement"
+              @duplicate-element="duplicateElement"
+              @remove-element="removeElement"
+            />
             <!-- 版本历史（可折叠） -->
-            <div class="space-y-2 border-t border-line pt-4">
-              <button
-                type="button"
-                class="flex w-full items-center justify-between gap-2 text-left"
-                data-testid="print-versions-toggle"
-                :aria-expanded="openVersions"
-                @click="openVersions = !openVersions"
-              >
-                <span class="text-xs font-bold uppercase tracking-wide text-muted">
-                  {{ $tv("Historial de versiones") }}
-                  <template v-if="versions.length">· {{ versions.length }}</template>
-                </span>
-                <ChevronDown class="h-4 w-4 text-muted transition-transform" :class="openVersions ? '' : '-rotate-90'" />
-              </button>
-              <p v-if="!versions.length" class="text-xs text-muted">{{ $tv("Sin versiones personalizadas todavía.") }}</p>
-              <ul v-else-if="openVersions" class="space-y-1.5">
-                <li
-                  v-for="ver in versions"
-                  :key="ver.version"
-                  class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs"
-                >
-                  <span class="font-bold text-primary">v{{ ver.version }}</span>
-                  <span class="rounded-full px-2 py-0.5 text-[10px] font-bold" :class="statusClass(ver.status)">{{ statusLabel(ver.status) }}</span>
-                  <span class="min-w-0 max-w-full flex-1 truncate text-muted">
-                    {{ ver.name || "—" }}<template v-if="ver.note"> · {{ ver.note }}</template>
-                  </span>
-                  <span class="w-full text-[10px] text-muted sm:w-auto">{{ ver.updated_at || ver.created_at }} · {{ ver.updated_by || "—" }}</span>
-                  <button
-                    type="button"
-                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10"
-                    @click="loadVersion(ver.version)"
-                  >{{ $tv("Cargar") }}</button>
-                  <button
-                    type="button"
-                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10"
-                    data-testid="print-template-diff-btn"
-                    @click="diffWithVersion(ver.version)"
-                  >{{ $tv("Comparar") }}</button>
-                  <button
-                    v-if="ver.status !== 'active'"
-                    type="button"
-                    class="rounded px-2 py-1 font-semibold text-accent hover:bg-accent/10 disabled:opacity-40"
-                    :disabled="activating === ver.version"
-                    @click="activateVersion(ver.version)"
-                  >{{ $tv("Publicar") }}</button>
-                  <button
-                    v-if="ver.status === 'draft'"
-                    type="button"
-                    class="rounded px-2 py-1 font-semibold text-danger hover:bg-danger/10 disabled:opacity-40"
-                    :disabled="deletingDraftVersion === ver.version"
-                    :data-testid="`print-version-delete-draft-${ver.version}`"
-                    @click="requestDeleteDraft(ver.version)"
-                  >{{ $tv("Eliminar") }}</button>
-                </li>
-              </ul>
-              <div
-                v-if="diffOpen"
-                class="space-y-1.5 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
-                data-testid="print-template-diff"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <p class="font-bold text-primary">{{ $tv("Diferencias con la versión") }} v{{ diffVersion }}</p>
-                  <button type="button" class="text-[11px] text-muted underline" @click="diffOpen = false">{{ $tv("Cerrar") }}</button>
-                </div>
-                <p v-if="!diffRows.length" class="text-muted">{{ $tv("Sin diferencias") }}</p>
-                <ul v-else class="space-y-1">
-                  <li v-for="row in diffRows" :key="row.label" class="flex flex-wrap gap-x-2 text-muted">
-                    <span class="font-mono text-primary">{{ row.label }}</span>
-                    <span class="line-through">{{ row.from }}</span>
-                    <span>→</span>
-                    <span class="font-semibold text-primary">{{ row.to }}</span>
-                  </li>
-                </ul>
-              </div>
-            </div>
+            <TemplateVersionHistory
+              v-model:open-versions="openVersions"
+              v-model:diff-open="diffOpen"
+              :versions="versions"
+              :activating="activating"
+              :deleting-draft-version="deletingDraftVersion"
+              :diff-version="diffVersion"
+              :diff-rows="diffRows"
+              :status-class="statusClass"
+              :status-label="statusLabel"
+              @load="loadVersion"
+              @diff="diffWithVersion"
+              @activate="activateVersion"
+              @delete-draft="requestDeleteDraft"
+            />
           </template>
           </div>
           <div class="relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-[#e8ecf2]">
@@ -1118,694 +939,63 @@
           </div>
 
           <!-- 右侧属性面板：当前单据信息，或自由排版时的区块与样式设置 -->
-          <aside v-show="!focusCanvas" class="min-h-0 min-w-0 border-t border-line bg-surface p-3 pt-12 xl:overflow-y-auto xl:border-l xl:border-t-0" data-testid="print-inspector">
-            <div v-if="loadingDetail" class="py-8 text-center text-sm text-muted">{{ $tv("Cargando...") }}</div>
-            <div v-else-if="draft" class="space-y-3">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-[11px] font-bold uppercase tracking-wide text-muted">{{ $tv("Propiedades") }}</p>
-                <span v-if="current" class="truncate text-[10px] text-muted">{{ paperShort(current.paper) }} · {{ $tv(rendererKindLabel(current.renderer)) }}</span>
-              </div>
-
-              <template v-if="isLayoutActive">
-                <div class="flex items-center justify-between gap-2">
-                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
-                  <div class="flex items-center gap-1">
-                    <button
-                      v-if="elementsAvailable"
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
-                      :aria-expanded="copyLayoutMenuOpen"
-                      data-testid="print-layout-copy-toggle"
-                      @click="copyLayoutMenuOpen = !copyLayoutMenuOpen"
-                    ><Copy class="h-3 w-3" /> {{ $tv("Copiar diseño") }}</button>
-                    <button
-                      type="button"
-                      class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
-                      data-testid="print-layout-reset-all"
-                      @click="clearLayoutPositions"
-                    ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer diseño") }}</button>
-                  </div>
-                </div>
-                <div
-                  v-if="elementsAvailable && copyLayoutMenuOpen"
-                  class="space-y-1.5 rounded-lg border border-line bg-surface p-2"
-                  data-testid="print-layout-copy-menu"
-                >
-                  <p class="text-[10px] font-bold text-muted">{{ $tv("Copiar diseño a otra plantilla (se guarda como borrador)") }}</p>
-                  <div class="grid gap-1">
-                    <button
-                      v-for="target in copyLayoutTargets"
-                      :key="target"
-                      type="button"
-                      class="rounded-lg border border-line bg-surface-raised px-2 py-1 text-left text-[11px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                      :disabled="copyingLayout"
-                      :data-testid="`print-layout-copy-${target}`"
-                      @click="copyLayoutTo(target)"
-                    >{{ $tv("Copiar a") }} {{ docTypeLabel(target) }}</button>
-                  </div>
-                </div>
-                <div
-                  v-if="layoutOverlap > 0"
-                  class="flex items-center gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[11px] font-bold text-danger"
-                  data-testid="print-layout-overlap"
-                >{{ $tv("Bloques superpuestos") }}: {{ layoutOverlap }}</div>
-
-                <template v-if="!isLabelLayoutTarget">
-                  <template v-if="selectedElement">
-                    <div class="space-y-3 rounded-xl border border-accent/30 bg-surface-raised p-3" data-testid="print-element-panel">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[10px] font-bold uppercase leading-tight tracking-wide text-muted">{{ $tv("Elemento libre") }} · {{ $tv(elementTypeLabel(selectedElement.type)) }}</p>
-                          <p class="mt-0.5 break-words text-xs font-bold leading-snug text-primary">{{ elementLabel(selectedElement) }}</p>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                          <label class="flex items-center gap-1 text-[11px] font-bold text-muted">
-                            <input
-                              type="checkbox"
-                              :checked="selectedElement.enabled !== false"
-                              data-testid="print-element-enabled"
-                              @change="updateElement(selectedElement.id, 'enabled', $event.target.checked)"
-                            />
-                            <span>{{ $tv("Visible") }}</span>
-                          </label>
-                          <label v-if="!selectedElementParent" class="flex items-center gap-1 text-[11px] font-bold text-muted">
-                            <input
-                              type="checkbox"
-                              :checked="Boolean(selectedElement.locked)"
-                              data-testid="print-element-locked"
-                              @change="updateElement(selectedElement.id, 'locked', $event.target.checked)"
-                            />
-                            <span>{{ $tv("Bloquear") }}</span>
-                          </label>
-                        </div>
-                      </div>
-                      <p v-if="selectedElementParent" class="rounded-lg border border-line bg-surface px-2 py-1.5 text-[11px] text-muted">
-                        {{ $tv("Dentro de") }}: <span class="font-semibold text-primary">{{ elementLabel(selectedElementParent) }}</span>
-                      </p>
-
-                      <label v-if="selectedElement.type === 'text'" class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                        <span>{{ $tv("Texto") }}</span>
-                        <textarea
-                          rows="3"
-                          maxlength="300"
-                          class="min-h-[64px] resize-y rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-primary outline-none focus:border-accent"
-                          :value="selectedElement.text || ''"
-                          data-testid="print-element-text"
-                          @input="updateElement(selectedElement.id, 'text', $event.target.value)"
-                        ></textarea>
-                      </label>
-                      <template v-if="selectedElement.type === 'field'">
-                        <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Campo de datos") }}</span>
-                          <select
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                            :value="selectedElement.field"
-                            data-testid="print-element-field"
-                            @change="updateElement(selectedElement.id, 'field', $event.target.value)"
-                          >
-                            <option v-for="field in elementFieldDefs" :key="field.key" :value="field.key">{{ $tv(field.label) }}</option>
-                          </select>
-                        </label>
-                        <div v-if="selectedElement.field === 'qr_code'" class="space-y-2.5 rounded-lg border border-line bg-surface p-2.5" data-testid="print-element-qr-panel">
-                          <p class="text-[11px] font-bold text-muted">{{ $tv("Código QR") }}</p>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Contenido del QR") }}</span>
-                            <select
-                              class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                              :value="selectedElement.qr_content || 'summary'"
-                              data-testid="print-element-qr-content"
-                              @change="updateElement(selectedElement.id, 'qr_content', $event.target.value)"
-                            >
-                              <option v-for="item in elementQrContentDefs" :key="item.key" :value="item.key">{{ $tv(item.label) }}</option>
-                            </select>
-                          </label>
-                          <label v-if="(selectedElement.qr_content || 'summary') === 'custom'" class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Texto del QR") }}</span>
-                            <textarea
-                              rows="2"
-                              maxlength="500"
-                              class="min-h-[48px] resize-y rounded-lg border border-line bg-surface px-2 py-1.5 text-xs text-primary outline-none focus:border-accent"
-                              :value="selectedElement.qr_text || ''"
-                              data-testid="print-element-qr-text"
-                              @input="updateElement(selectedElement.id, 'qr_text', $event.target.value)"
-                            ></textarea>
-                          </label>
-                          <div class="grid grid-cols-2 gap-2">
-                            <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                              <span>{{ $tv("Alineación") }}</span>
-                              <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.align" data-testid="print-element-qr-align" @change="updateElement(selectedElement.id, 'align', $event.target.value)">
-                                <option v-for="opt in ELEMENT_ALIGN_OPTIONS" :key="opt" :value="opt">{{ $tv(elementChoiceLabel(opt)) }}</option>
-                              </select>
-                            </label>
-                            <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                              <span>{{ $tv("Alineación vertical") }}</span>
-                              <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.valign" data-testid="print-element-qr-valign" @change="updateElement(selectedElement.id, 'valign', $event.target.value)">
-                                <option v-for="opt in ELEMENT_VALIGN_OPTIONS" :key="opt" :value="opt">{{ $tv(elementChoiceLabel(opt)) }}</option>
-                              </select>
-                            </label>
-                          </div>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Nivel de corrección de errores del QR") }}</span>
-                            <select
-                              class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                              :value="selectedElement.qr_ec || 'M'"
-                              data-testid="print-element-qr-ec"
-                              @change="updateElement(selectedElement.id, 'qr_ec', $event.target.value)"
-                            >
-                              <option v-for="ec in ELEMENT_QR_EC_OPTIONS" :key="ec" :value="ec">{{ ec }}</option>
-                            </select>
-                          </label>
-                          <p class="text-[10px] leading-relaxed text-muted">{{ $tv("El código QR se genera con los datos reales del documento.") }}</p>
-                          <div v-if="selectedQrTextTooLong" class="flex items-start gap-1.5 rounded-lg border border-danger/30 bg-danger/10 px-2 py-1.5 text-[10px] font-bold text-danger" data-testid="print-element-qr-too-long">
-                            <AlertTriangle class="mt-0.5 h-3 w-3 shrink-0" />
-                            <span>{{ $tv("二维码内容过长，无法生成，请缩短内容或降低纠错级别。") }}</span>
-                          </div>
-                          <div v-if="selectedQrTooSmall" class="flex items-start gap-1.5 rounded-lg border border-warning/30 bg-warning/10 px-2 py-1.5 text-[10px] font-bold text-warning" data-testid="print-element-qr-too-small">
-                            <AlertTriangle class="mt-0.5 h-3 w-3 shrink-0" />
-                            <span>{{ $tv("二维码尺寸小于 18 mm，打印后可能难以扫码。") }}</span>
-                          </div>
-                        </div>
-                      </template>
-                      <template v-if="selectedElement.type === 'group'">
-                        <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Tipo de contenedor") }}</span>
-                          <select
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                            :value="selectedElement.group_layout || 'free'"
-                            data-testid="print-element-group-layout"
-                            @change="updateElement(selectedElement.id, 'group_layout', $event.target.value)"
-                          >
-                            <option v-for="layout in elementLayoutDefs" :key="layout.key" :value="layout.key">{{ $tv(layout.label) }}</option>
-                          </select>
-                        </label>
-                        <label v-if="(selectedElement.group_layout || 'free') !== 'free'" class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Separación (mm)") }}</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max="20"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedElement.gap_mm"
-                            data-testid="print-element-gap"
-                            @change="updateElement(selectedElement.id, 'gap_mm', $event.target.value)"
-                          />
-                        </label>
-                        <div class="space-y-1.5 rounded-lg border border-line bg-surface p-2.5">
-                          <p class="text-[11px] font-bold text-muted">{{ $tv("Añadir dentro del contenedor") }}</p>
-                          <div class="grid grid-cols-2 gap-1">
-                            <button
-                              v-for="childType in ['text', 'field', 'line', 'rect', 'shape']"
-                              :key="childType"
-                              type="button"
-                              class="rounded-lg border border-line bg-surface-raised px-2 py-1.5 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
-                              :data-testid="`print-element-child-add-${childType}`"
-                              @click="addElement(childType, selectedElement.id)"
-                            >+ {{ $tv(elementTypeLabel(childType)) }}</button>
-                          </div>
-                        </div>
-                      </template>
-
-                      <div class="space-y-1.5 border-t border-line pt-3" data-testid="print-element-geometry">
-                        <p class="text-[11px] font-bold text-muted">{{ $tv("Posición y tamaño") }} (mm)</p>
-                        <p v-if="selectedElementAutoLayout" class="text-[10px] leading-relaxed text-muted">{{ $tv("El contenedor coloca este elemento automáticamente; use 0 en ancho o alto para reparto flexible.") }}</p>
-                        <p v-else-if="selectedElementParent" class="text-[10px] leading-relaxed text-muted">{{ $tv("Coordenadas relativas al área interior del contenedor.") }}</p>
-                        <div class="grid grid-cols-2 gap-2">
-                          <label v-if="selectedElementIsRootOrFree" class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>X</span>
-                            <input type="number" min="0" :max="selectedElementBounds.w" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40" :disabled="selectedElementLocked" :value="selectedElementBox?.x_mm" data-testid="print-element-geometry-x" @change="updateElementGeometry(selectedElement.id, 'x_mm', $event.target.value)" />
-                          </label>
-                          <label v-if="selectedElementIsRootOrFree" class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>Y</span>
-                            <input type="number" min="0" :max="selectedElementBounds.h" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40" :disabled="selectedElementLocked" :value="selectedElementBox?.y_mm" data-testid="print-element-geometry-y" @change="updateElementGeometry(selectedElement.id, 'y_mm', $event.target.value)" />
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Ancho") }}</span>
-                            <input type="number" :min="selectedElementAutoLayout ? 0 : 1" :max="selectedElementBounds.w" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40" :disabled="selectedElementLocked" :value="selectedElementBox?.w_mm" data-testid="print-element-geometry-w" @change="updateElementGeometry(selectedElement.id, 'w_mm', $event.target.value)" />
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Alto") }}</span>
-                            <input type="number" :min="selectedElementAutoLayout ? 0 : 0.5" :max="selectedElementBounds.h" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40" :disabled="selectedElementLocked" :value="selectedElementBox?.h_mm" data-testid="print-element-geometry-h" @change="updateElementGeometry(selectedElement.id, 'h_mm', $event.target.value)" />
-                          </label>
-                        </div>
-                        <div v-if="selectedElementIsRootOrFree" class="grid grid-cols-3 gap-1" data-testid="print-element-quick-position">
-                          <button
-                            type="button"
-                            class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                            :disabled="selectedElementLocked"
-                            data-testid="print-element-center-h"
-                            @click="centerSelectedElement('h')"
-                          >{{ $tv("Centrar horizontal") }}</button>
-                          <button
-                            type="button"
-                            class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                            :disabled="selectedElementLocked"
-                            data-testid="print-element-center-v"
-                            @click="centerSelectedElement('v')"
-                          >{{ $tv("Centrar vertical") }}</button>
-                          <button
-                            type="button"
-                            class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                            :disabled="selectedElementLocked"
-                            data-testid="print-element-reset-position"
-                            @click="resetSelectedElementPosition"
-                          >{{ $tv("Restablecer posición") }}</button>
-                        </div>
-                        <div class="space-y-1" data-testid="print-element-layer-panel">
-                          <p class="text-[10px] font-bold text-muted">{{ $tv("Orden de capa") }}</p>
-                          <div class="grid grid-cols-2 gap-1">
-                            <button
-                              type="button"
-                              class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                              :disabled="selectedElementLocked || selectedElementLayerInfo.isTop"
-                              data-testid="print-element-layer-top"
-                              @click="moveSelectedElementLayer('front')"
-                            >{{ $tv("Traer al frente") }}</button>
-                            <button
-                              type="button"
-                              class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                              :disabled="selectedElementLocked || selectedElementLayerInfo.isBottom"
-                              data-testid="print-element-layer-bottom"
-                              @click="moveSelectedElementLayer('back')"
-                            >{{ $tv("Enviar al fondo") }}</button>
-                            <button
-                              type="button"
-                              class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                              :disabled="selectedElementLocked || selectedElementLayerInfo.isTop"
-                              data-testid="print-element-layer-up"
-                              @click="moveSelectedElementLayer('forward')"
-                            >{{ $tv("Subir una capa") }}</button>
-                            <button
-                              type="button"
-                              class="rounded-lg border border-line bg-surface-raised px-1.5 py-1 text-[10px] font-bold text-muted hover:border-accent hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                              :disabled="selectedElementLocked || selectedElementLayerInfo.isBottom"
-                              data-testid="print-element-layer-down"
-                              @click="moveSelectedElementLayer('backward')"
-                            >{{ $tv("Bajar una capa") }}</button>
-                          </div>
-                        </div>
-                        <label v-if="!selectedElementParent" class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                          <span>{{ $tv("Mostrar en") }}</span>
-                          <select
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                            :value="selectedElement.page_scope || 'first'"
-                            data-testid="print-element-page-scope"
-                            @change="updateElement(selectedElement.id, 'page_scope', $event.target.value)"
-                          >
-                            <option v-for="scope in elementPageScopeDefs" :key="scope.key" :value="scope.key">{{ $tv(scope.label) }}</option>
-                          </select>
-                          <span class="text-[10px] font-normal leading-relaxed text-muted">{{ $tv("Con varias páginas, use el selector de página de la barra inferior para editar cada una.") }}</span>
-                        </label>
-                      </div>
-
-                      <div v-if="selectedElement.type === 'text' || (selectedElement.type === 'field' && selectedElement.field !== 'qr_code')" class="space-y-2.5 border-t border-line pt-3">
-                        <p class="text-[11px] font-bold text-muted">{{ $tv("Tipografía") }}</p>
-                        <div class="grid grid-cols-2 gap-2">
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Tamaño (pt)") }}</span>
-                            <input type="number" min="5" max="40" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.font_size" data-testid="print-element-font-size" @change="updateElement(selectedElement.id, 'font_size', $event.target.value)" />
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Peso") }}</span>
-                            <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.font_weight" data-testid="print-element-font-weight" @change="updateElement(selectedElement.id, 'font_weight', $event.target.value)">
-                              <option value="normal">{{ $tv(elementChoiceLabel("normal")) }}</option>
-                              <option value="bold">{{ $tv(elementChoiceLabel("bold")) }}</option>
-                            </select>
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Alineación") }}</span>
-                            <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.align" data-testid="print-element-align" @change="updateElement(selectedElement.id, 'align', $event.target.value)">
-                              <option v-for="opt in ELEMENT_ALIGN_OPTIONS" :key="opt" :value="opt">{{ $tv(elementChoiceLabel(opt)) }}</option>
-                            </select>
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Alineación vertical") }}</span>
-                            <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.valign" data-testid="print-element-valign" @change="updateElement(selectedElement.id, 'valign', $event.target.value)">
-                              <option v-for="opt in ELEMENT_VALIGN_OPTIONS" :key="opt" :value="opt">{{ $tv(elementChoiceLabel(opt)) }}</option>
-                            </select>
-                          </label>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3 text-[11px] font-bold text-muted">
-                          <label class="flex items-center gap-1.5"><input type="checkbox" :checked="selectedElement.font_weight === 'bold'" data-testid="print-element-bold" @change="updateElement(selectedElement.id, 'font_weight', $event.target.checked ? 'bold' : 'normal')" /><span>{{ $tv("Negrita") }}</span></label>
-                          <label class="flex items-center gap-1.5"><input type="checkbox" :checked="selectedElement.underline" data-testid="print-element-underline" @change="updateElement(selectedElement.id, 'underline', $event.target.checked)" /><span>{{ $tv("Subrayado") }}</span></label>
-                          <label class="flex items-center gap-1.5"><input type="checkbox" :checked="selectedElement.uppercase" data-testid="print-element-uppercase" @change="updateElement(selectedElement.id, 'uppercase', $event.target.checked)" /><span>{{ $tv("Mayúsculas") }}</span></label>
-                        </div>
-                        <div class="flex items-center gap-2">
-                          <span class="text-[11px] font-bold text-muted">{{ $tv("Color del texto") }}</span>
-                          <input type="color" class="h-8 w-10 cursor-pointer rounded border border-line bg-surface" :value="selectedElement.color || '#0f172a'" data-testid="print-element-color" @change="updateElement(selectedElement.id, 'color', $event.target.value)" />
-                        </div>
-                      </div>
-
-                      <div v-if="selectedElement.type === 'line'" class="space-y-2.5 border-t border-line pt-3">
-                        <p class="text-[11px] font-bold text-muted">{{ $tv("Línea") }}</p>
-                        <div class="grid grid-cols-2 gap-2">
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Estilo") }}</span>
-                            <select class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.line_style" data-testid="print-element-line-style" @change="updateElement(selectedElement.id, 'line_style', $event.target.value)">
-                              <option v-for="opt in ELEMENT_LINE_STYLE_OPTIONS" :key="opt" :value="opt">{{ $tv(elementChoiceLabel(opt)) }}</option>
-                            </select>
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Grosor (mm)") }}</span>
-                            <input type="number" min="0.1" max="2" step="0.1" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.border_width_mm" data-testid="print-element-line-width" @change="updateElement(selectedElement.id, 'border_width_mm', $event.target.value)" />
-                          </label>
-                        </div>
-                        <div class="flex items-center gap-2">
-                          <span class="text-[11px] font-bold text-muted">{{ $tv("Color de línea") }}</span>
-                          <input type="color" class="h-8 w-10 cursor-pointer rounded border border-line bg-surface" :value="selectedElement.color || '#0f172a'" data-testid="print-element-line-color" @change="updateElement(selectedElement.id, 'color', $event.target.value)" />
-                        </div>
-                      </div>
-
-                      <div v-if="selectedElement.type === 'shape'" class="space-y-2.5 border-t border-line pt-3">
-                        <p class="text-[11px] font-bold text-muted">{{ $tv("Forma y símbolo") }}</p>
-                        <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Forma") }}</span>
-                          <select
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary outline-none focus:border-accent"
-                            :value="selectedElement.shape || 'rectangle'"
-                            data-testid="print-element-shape"
-                            @change="updateElement(selectedElement.id, 'shape', $event.target.value)"
-                          >
-                            <option v-for="shape in elementShapeDefs" :key="shape.key" :value="shape.key">{{ $tv(shape.label) }}</option>
-                          </select>
-                        </label>
-                        <label v-if="(selectedElement.shape || 'rectangle') === 'rounded_rect'" class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Radio del borde (mm)") }}</span>
-                          <input
-                            type="number"
-                            min="0"
-                            max="20"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedElement.corner_radius_mm"
-                            data-testid="print-element-corner-radius"
-                            @change="updateElement(selectedElement.id, 'corner_radius_mm', $event.target.value)"
-                          />
-                        </label>
-                        <div v-if="isSymbolShape(selectedElement)" class="grid grid-cols-2 gap-2">
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Color del símbolo") }}</span>
-                            <input
-                              type="color"
-                              class="h-8 w-full cursor-pointer rounded border border-line bg-surface"
-                              :value="selectedElement.color || '#0f172a'"
-                              data-testid="print-element-symbol-color"
-                              @change="updateElement(selectedElement.id, 'color', $event.target.value)"
-                            />
-                          </label>
-                          <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                            <span>{{ $tv("Grosor (mm)") }}</span>
-                            <input
-                              type="number"
-                              min="0.1"
-                              max="2"
-                              step="0.1"
-                              class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                              :value="selectedElement.border_width_mm"
-                              data-testid="print-element-symbol-width"
-                              @change="updateElement(selectedElement.id, 'border_width_mm', $event.target.value)"
-                            />
-                          </label>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                          <button
-                            type="button"
-                            class="rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                            :class="selectedElement.flip_h ? 'border-accent bg-accent/15 text-primary' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                            :aria-pressed="Boolean(selectedElement.flip_h)"
-                            data-testid="print-element-flip-h"
-                            @click="updateElement(selectedElement.id, 'flip_h', !selectedElement.flip_h)"
-                          >{{ $tv("Voltear horizontal") }}</button>
-                          <button
-                            type="button"
-                            class="rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors"
-                            :class="selectedElement.flip_v ? 'border-accent bg-accent/15 text-primary' : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                            :aria-pressed="Boolean(selectedElement.flip_v)"
-                            data-testid="print-element-flip-v"
-                            @click="updateElement(selectedElement.id, 'flip_v', !selectedElement.flip_v)"
-                          >{{ $tv("Voltear vertical") }}</button>
-                        </div>
-                      </div>
-
-                      <div class="space-y-2.5 border-t border-line pt-3">
-                        <p class="text-[11px] font-bold text-muted">{{ $tv("Fondo y borde") }}</p>
-                        <div class="rounded-lg border border-line bg-surface p-2.5">
-                          <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
-                            <input type="checkbox" :checked="Boolean(selectedElement.background_color)" data-testid="print-element-bg-toggle" @change="updateElement(selectedElement.id, 'background_color', $event.target.checked ? '#f8fafc' : '')" />
-                            <span>{{ $tv("Color de fondo") }}</span>
-                          </label>
-                          <input type="color" class="mt-2 h-8 w-full cursor-pointer rounded border border-line bg-surface disabled:opacity-40" :value="selectedElement.background_color || '#ffffff'" :disabled="!selectedElement.background_color" data-testid="print-element-bg-color" @change="updateElement(selectedElement.id, 'background_color', $event.target.value)" />
-                        </div>
-                        <div v-if="selectedElement.type !== 'line'" class="rounded-lg border border-line bg-surface p-2.5">
-                          <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
-                            <input type="checkbox" :checked="selectedElement.border" data-testid="print-element-border" @change="updateElement(selectedElement.id, 'border', $event.target.checked)" />
-                            <span>{{ $tv("Borde") }}</span>
-                          </label>
-                          <div class="mt-2 flex items-center gap-1.5">
-                            <input type="number" min="0.1" max="2" step="0.1" class="h-8 w-20 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40" :value="selectedElement.border_width_mm" :disabled="!selectedElement.border" data-testid="print-element-border-width" @change="updateElement(selectedElement.id, 'border_width_mm', $event.target.value)" />
-                            <span class="text-[10px] font-normal text-muted">{{ $tv("Grosor (mm)") }}</span>
-                            <input type="color" class="h-8 w-9 cursor-pointer rounded border border-line bg-surface disabled:opacity-40" :value="selectedElement.border_color || '#cbd5e1'" :disabled="!selectedElement.border" data-testid="print-element-border-color" @change="updateElement(selectedElement.id, 'border_color', $event.target.value)" />
-                          </div>
-                        </div>
-                        <label v-if="['text', 'field', 'group', 'shape'].includes(selectedElement.type)" class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                          <span>{{ $tv("Relleno interior (mm)") }}</span>
-                          <input type="number" min="0" max="8" step="0.5" class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary" :value="selectedElement.padding_mm" data-testid="print-element-padding" @change="updateElement(selectedElement.id, 'padding_mm', $event.target.value)" />
-                        </label>
-                      </div>
-                    </div>
-                  </template>
-                  <template v-else>
-                  <div v-if="visibleLayoutBlocks.length" class="space-y-1.5" data-testid="print-layout-block-picker">
-                    <p class="text-[11px] font-bold text-muted">{{ $tv("Bloque") }}</p>
-                    <div class="grid grid-cols-2 gap-1.5">
-                      <button
-                        v-for="block in visibleLayoutBlocks"
-                        :key="block.type"
-                        type="button"
-                        class="truncate rounded-lg border px-2 py-1.5 text-left text-[11px] font-bold transition-colors"
-                        :class="selectedLayoutBlock === block.type
-                          ? 'border-accent bg-accent/10 text-accent'
-                          : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                        :title="$tv(blockLabel(block.type))"
-                        :data-testid="`print-layout-pick-${block.type}`"
-                        @click="selectLayoutBlock(block.type)"
-                      >{{ $tv(blockLabel(block.type)) }}</button>
-                    </div>
-                  </div>
-
-                  <p
-                    v-if="!selectedLayoutStyleBlock"
-                    class="rounded-lg border border-dashed border-line bg-surface-raised px-3 py-2.5 text-[11px] leading-relaxed text-muted"
-                    data-testid="print-layout-style-hint"
-                  >{{ $tv("Seleccione un bloque para ajustar su estilo") }}</p>
-
-                  <div
-                    v-else
-                    class="space-y-3 rounded-xl border border-line bg-surface-raised p-3"
-                    data-testid="print-block-style-panel"
-                  >
-                    <div class="space-y-1.5 " data-testid="print-layout-geometry">
-                      <p class="text-[11px] font-bold text-muted">{{ $tv("Posición y tamaño") }} (mm)</p>
-                      <div class="grid grid-cols-2 gap-2">
-                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                          <span>X</span>
-                          <input
-                            type="number"
-                            min="0"
-                            :max="a4ContentSize.w"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedLayoutBox?.x_mm"
-                            data-testid="print-geometry-x"
-                            @change="setLayoutGeometry('x_mm', $event.target.value)"
-                          />
-                        </label>
-                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                          <span>Y</span>
-                          <input
-                            type="number"
-                            min="0"
-                            :max="a4ContentSize.h"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedLayoutBox?.y_mm"
-                            data-testid="print-geometry-y"
-                            @change="setLayoutGeometry('y_mm', $event.target.value)"
-                          />
-                        </label>
-                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                          <span>{{ $tv("Ancho") }}</span>
-                          <input
-                            type="number"
-                            min="5"
-                            :max="a4ContentSize.w"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedLayoutBox?.w_mm"
-                            data-testid="print-geometry-w"
-                            @change="setLayoutGeometry('w_mm', $event.target.value)"
-                          />
-                        </label>
-                        <label class="flex flex-col gap-1 text-[10px] font-bold text-muted">
-                          <span>{{ $tv("Alto") }}</span>
-                          <input
-                            type="number"
-                            min="3"
-                            :max="a4ContentSize.h"
-                            step="0.5"
-                            class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                            :value="selectedLayoutBox?.h_mm"
-                            data-testid="print-geometry-h"
-                            @change="setLayoutGeometry('h_mm', $event.target.value)"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                    <div class="space-y-3 border-t border-line pt-3">
-                      <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <p class="text-[10px] font-bold uppercase leading-tight tracking-wide text-muted">{{ $tv("Estilo del bloque") }}</p>
-                          <p class="mt-0.5 break-words text-xs font-bold leading-snug text-primary">{{ $tv(blockLabel(selectedLayoutStyleBlock)) }}</p>
-                        </div>
-                        <button
-                          type="button"
-                          class="inline-flex shrink-0 items-center gap-1 rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-bold text-muted hover:border-accent hover:text-primary"
-                          data-testid="print-block-style-reset"
-                          @click="resetLayoutStyle"
-                        ><RotateCcw class="h-3 w-3" /> {{ $tv("Restablecer estilo") }}</button>
-                      </div>
-                    <div class="grid grid-cols-2 gap-2.5">
-                      <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                        <span>{{ $tv("Tamaño de fuente") }} (%)</span>
-                        <input
-                          type="number"
-                          min="70"
-                          max="150"
-                          step="5"
-                          class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                          :value="selectedLayoutStyle.font_scale"
-                          data-testid="print-style-font-scale"
-                          @change="setLayoutStyle('font_scale', $event.target.value)"
-                        />
-                      </label>
-                      <label class="flex flex-col gap-1 text-[11px] font-bold text-muted">
-                        <span>{{ $tv("Relleno interior (mm)") }}</span>
-                        <input
-                          type="number"
-                          min="0"
-                          max="10"
-                          step="0.5"
-                          class="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-primary"
-                          :value="selectedLayoutStyle.padding_mm"
-                          data-testid="print-style-padding"
-                          @change="setLayoutStyle('padding_mm', $event.target.value)"
-                        />
-                      </label>
-                      <div class="col-span-2 flex flex-col gap-1 text-[11px] font-bold text-muted">
-                        <span>{{ $tv("Alineación") }}</span>
-                        <div class="grid grid-cols-2 gap-1" data-testid="print-style-align">
-                          <button
-                            v-for="opt in LAYOUT_ALIGN_OPTIONS"
-                            :key="opt.value"
-                            type="button"
-                            class="rounded-lg border px-1.5 py-1.5 text-[11px] font-bold transition-colors"
-                            :class="selectedLayoutStyle.align === opt.value
-                              ? 'border-accent bg-accent text-white'
-                              : 'border-line bg-surface text-muted hover:border-accent hover:text-primary'"
-                            :data-testid="`print-style-align-${opt.value}`"
-                            @click="setLayoutStyle('align', opt.value)"
-                          >{{ $tv(opt.label) }}</button>
-                        </div>
-                      </div>
-
-                      <div class="col-span-2 rounded-lg border border-line bg-surface p-2.5">
-                        <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
-                          <input
-                            type="checkbox"
-                            :checked="selectedLayoutStyle.border"
-                            data-testid="print-style-border"
-                            @change="setLayoutStyle('border', $event.target.checked)"
-                          />
-                          <span>{{ $tv("Borde") }}</span>
-                        </label>
-                        <div class="mt-2 flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            min="0.1"
-                            max="2"
-                            step="0.1"
-                            class="h-8 w-20 rounded-lg border border-line bg-surface px-2 text-xs text-primary disabled:opacity-40"
-                            :value="selectedLayoutStyle.border_width_mm"
-                            :disabled="!selectedLayoutStyle.border"
-                            data-testid="print-style-border-width"
-                            @change="setLayoutStyle('border_width_mm', $event.target.value)"
-                          />
-                          <span class="text-[10px] font-normal text-muted">{{ $tv("Grosor (mm)") }}</span>
-                          <input
-                            type="color"
-                            class="h-8 w-9 cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
-                            :value="selectedLayoutStyle.border_color"
-                            :disabled="!selectedLayoutStyle.border"
-                            data-testid="print-style-border-color"
-                            @change="setLayoutStyle('border_color', $event.target.value)"
-                          />
-                        </div>
-                      </div>
-
-                      <div class="col-span-2 rounded-lg border border-line bg-surface p-2.5">
-                        <label class="flex items-center gap-2 text-[11px] font-bold text-muted">
-                          <input
-                            type="checkbox"
-                            :checked="Boolean(selectedLayoutStyle.background_color)"
-                            data-testid="print-style-bg-toggle"
-                            @change="setLayoutStyle('background_color', $event.target.checked ? '#f8fafc' : '')"
-                          />
-                          <span>{{ $tv("Color de fondo") }}</span>
-                        </label>
-                        <input
-                          type="color"
-                          class="mt-2 h-8 w-full cursor-pointer rounded border border-line bg-surface disabled:opacity-40"
-                          :value="selectedLayoutStyle.background_color || '#ffffff'"
-                          :disabled="!selectedLayoutStyle.background_color"
-                          data-testid="print-style-bg-color"
-                          @change="setLayoutStyle('background_color', $event.target.value)"
-                        />
-                      </div>
-                    </div>
-
-                    </div>
-                  </div>
-                  </template>
-                </template>
-                <p v-else class="rounded-lg border border-dashed border-line bg-surface-raised px-3 py-2.5 text-[11px] leading-relaxed text-muted">
-                  {{ $tv("Arrastre los elementos en la etiqueta; arrastre bordes o esquinas para cambiar el tamaño · doble clic = restablecer") }}
-                </p>
-              </template>
-
-              <template v-else>
-                <div class="space-y-1.5 rounded-lg border border-line bg-surface-raised p-3">
-                  <p class="truncate text-xs font-bold text-primary">{{ $tv(current?.doc_label || '') }}</p>
-                  <p class="text-[11px] text-muted">
-                    {{ current ? `${paperShort(current.paper)} · ${$tv(rendererKindLabel(current.renderer))} · ${current.source === 'custom' && current.version ? `v${current.version}` : $tv('Predeterminada')}` : '' }}
-                  </p>
-                  <p v-if="activePreset" class="text-[11px] text-muted">
-                    {{ $tv("Diseños predefinidos") }}: <span class="font-semibold text-primary">{{ $tv(activePreset.label) }}</span>
-                  </p>
-                </div>
-                <div v-if="isLayoutTarget" class="space-y-2 rounded-lg border border-accent/30 bg-accent/5 p-3">
-                  <p class="text-xs font-bold text-primary">{{ $tv("Diseño libre") }}</p>
-                  <p class="text-[11px] leading-relaxed text-muted">{{ $tv("Active «Diseño libre» para mover bloques y ajustar su estilo.") }}</p>
-                  <button
-                    type="button"
-                    class="inline-flex items-center gap-1 rounded-lg border border-accent/40 bg-surface px-2.5 py-1.5 text-[11px] font-bold text-accent hover:bg-accent/10"
-                    data-testid="print-inspector-layout-toggle"
-                    @click="toggleLayout"
-                  ><GripVertical class="h-3.5 w-3.5" /> {{ $tv("Editar diseño libre") }}</button>
-                </div>
-                <p v-else class="text-[11px] leading-relaxed text-muted">{{ $tv("Este formato se ajusta desde los bloques y opciones del panel izquierdo.") }}</p>
-              </template>
-            </div>
-          </aside>
+          <TemplateInspectorPanel
+            v-model:copy-layout-menu-open="copyLayoutMenuOpen"
+            :focus-canvas="focusCanvas"
+            :loading-detail="loadingDetail"
+            :draft="draft"
+            :current="current"
+            :active-preset="activePreset"
+            :is-layout-active="isLayoutActive"
+            :is-layout-target="isLayoutTarget"
+            :is-label-layout-target="isLabelLayoutTarget"
+            :elements-available="elementsAvailable"
+            :copy-layout-targets="copyLayoutTargets"
+            :copying-layout="copyingLayout"
+            :layout-overlap="layoutOverlap"
+            :a4-content-size="a4ContentSize"
+            :visible-layout-blocks="visibleLayoutBlocks"
+            :selected-layout-block="selectedLayoutBlock"
+            :selected-layout-box="selectedLayoutBox"
+            :selected-layout-style="selectedLayoutStyle"
+            :selected-layout-style-block="selectedLayoutStyleBlock"
+            :selected-element="selectedElement"
+            :selected-element-parent="selectedElementParent"
+            :selected-element-locked="selectedElementLocked"
+            :selected-element-auto-layout="selectedElementAutoLayout"
+            :selected-element-is-root-or-free="selectedElementIsRootOrFree"
+            :selected-element-bounds="selectedElementBounds"
+            :selected-element-box="selectedElementBox"
+            :selected-element-layer-info="selectedElementLayerInfo"
+            :selected-qr-too-small="selectedQrTooSmall"
+            :selected-qr-text-too-long="selectedQrTextTooLong"
+            :element-field-defs="elementFieldDefs"
+            :element-qr-content-defs="elementQrContentDefs"
+            :element-layout-defs="elementLayoutDefs"
+            :element-page-scope-defs="elementPageScopeDefs"
+            :element-shape-defs="elementShapeDefs"
+            :paper-short="paperShort"
+            :renderer-kind-label="rendererKindLabel"
+            :doc-type-label="docTypeLabel"
+            :block-label="blockLabel"
+            :element-label="elementLabel"
+            :element-type-label="elementTypeLabel"
+            :element-choice-label="elementChoiceLabel"
+            :is-symbol-shape="isSymbolShape"
+            @clear-layout-positions="clearLayoutPositions"
+            @copy-layout-to="copyLayoutTo"
+            @update-element="updateElement"
+            @add-element="addElement"
+            @update-element-geometry="updateElementGeometry"
+            @center-selected-element="centerSelectedElement"
+            @reset-selected-element-position="resetSelectedElementPosition"
+            @move-selected-element-layer="moveSelectedElementLayer"
+            @select-layout-block="selectLayoutBlock"
+            @set-layout-geometry="setLayoutGeometry"
+            @reset-layout-style="resetLayoutStyle"
+            @set-layout-style="setLayoutStyle"
+            @toggle-layout="toggleLayout"
+          />
         </div>
 
         <div class="border-t border-line px-4 py-2">
@@ -1889,171 +1079,18 @@
               >{{ $tv("Guardar y publicar") }}</AppButton>
             </div>
         </div>
-        <div
-          v-if="shortcutsOpen"
-          class="absolute inset-0 z-[80] flex items-center justify-center bg-black/45 p-4"
-          data-testid="print-shortcuts-overlay"
-          @click.self="shortcutsOpen = false"
-        >
-          <div
-            class="max-h-[85vh] w-full max-w-[700px] overflow-y-auto rounded-2xl border border-line bg-surface p-4 shadow-2xl"
-            role="dialog"
-            aria-modal="true"
-            :aria-label="$tv('Atajos de teclado')"
-            data-testid="print-shortcuts-panel"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div>
-                <p class="flex items-center gap-1.5 text-sm font-bold text-primary"><Keyboard class="h-4 w-4 text-accent" />{{ $tv("Atajos de teclado") }}</p>
-                <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("Funcionan con el editor abierto; no se activan mientras escribe en un campo.") }}</p>
-              </div>
-              <button
-                type="button"
-                class="shrink-0 rounded-lg border border-line bg-surface-raised px-2.5 py-1 text-xs font-bold text-muted hover:border-accent hover:text-primary"
-                data-testid="print-shortcuts-close"
-                @click="shortcutsOpen = false"
-              >{{ $tv("Cerrar") }}</button>
-            </div>
-            <div class="mt-3 grid gap-3 sm:grid-cols-2">
-              <section class="space-y-1 rounded-xl border border-line bg-surface-raised p-2.5">
-                <p class="px-1 text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Selección y lienzo") }}</p>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Seleccionar varios elementos") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Shift / Ctrl / Cmd + clic") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Seleccionar con recuadro en el lienzo") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Shift + arrastrar en el lienzo") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Desactivar imán temporalmente al arrastrar") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Alt + arrastrar") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Mover un elemento o ajustar su tamaño") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Arrastrar") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Restablecer posición del bloque") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Doble clic en el borde") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Desplazar el lienzo") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Espacio o botón central + arrastrar") }}</span>
-                </div>
-                <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                  <span class="text-[11px] text-muted">{{ $tv("Zoom de la vista previa") }}</span>
-                  <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">{{ $tv("Ctrl / Cmd + rueda") }}</span>
-                </div>
-              </section>
-              <div class="space-y-3">
-                <section class="space-y-1 rounded-xl border border-line bg-surface-raised p-2.5">
-                  <p class="px-1 text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Mover y editar") }}</p>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Mover 0.5 mm") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">↑ ↓ ← →</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Mover 2.5 mm") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Shift + ↑ ↓ ← →</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Duplicar selección") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Ctrl / Cmd + D</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Eliminar selección") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Delete / Backspace</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Cancelar selección") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Esc</span>
-                  </div>
-                </section>
-                <section class="space-y-1 rounded-xl border border-line bg-surface-raised p-2.5">
-                  <p class="px-1 text-[10px] font-bold uppercase tracking-wide text-muted">{{ $tv("Historial y vista previa") }}</p>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Deshacer") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Ctrl / Cmd + Z</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Rehacer") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Ctrl / Cmd + Shift + Z / Y</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Zoom de la vista previa") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Ctrl / Cmd + + / -</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Restablecer zoom") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">Ctrl / Cmd + 0</span>
-                  </div>
-                  <div class="flex items-center justify-between gap-3 rounded-lg bg-surface px-2 py-1.5">
-                    <span class="text-[11px] text-muted">{{ $tv("Abrir o cerrar esta ayuda") }}</span>
-                    <span class="shrink-0 rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-primary">?</span>
-                  </div>
-                </section>
-              </div>
-            </div>
-            <p class="mt-3 px-1 text-[10px] leading-relaxed text-muted">{{ $tv("Con varias páginas, use el selector de página de la barra inferior para editar cada una.") }}</p>
-          </div>
-        </div>
-        <div
-          v-if="preflightOpen"
-          class="absolute right-3 top-12 z-[70] flex max-h-[calc(100%-4.5rem)] w-[min(380px,calc(100%-1.5rem))] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
-          data-testid="print-preflight-panel"
-          role="dialog"
-          aria-modal="false"
-          :aria-label="$tv('Revisión previa')"
-        >
-          <div class="flex items-start justify-between gap-3 border-b border-line p-3">
-            <div class="min-w-0">
-              <p class="flex items-center gap-1.5 text-sm font-bold text-primary"><ClipboardList class="h-4 w-4 shrink-0 text-accent" />{{ $tv("Revisión previa") }}</p>
-              <p class="mt-1 text-[11px] leading-relaxed text-muted">{{ $tv("Comprueba el borrador antes de guardar o publicar.") }}</p>
-            </div>
-            <button
-              type="button"
-              class="shrink-0 rounded-lg border border-line bg-surface-raised px-2 py-1 text-xs font-bold text-muted hover:border-accent hover:text-primary"
-              data-testid="print-preflight-close"
-              @click="preflightOpen = false"
-            >{{ $tv("Cerrar") }}</button>
-          </div>
-          <div class="min-h-0 flex-1 overflow-y-auto p-3">
-            <div v-if="!preflightIssues.length" class="flex items-start gap-2 rounded-xl border border-success/30 bg-success/10 p-3 text-xs leading-relaxed text-success" data-testid="print-preflight-empty">
-              <Check class="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{{ $tv("No se encontraron problemas en el borrador.") }}</span>
-            </div>
-            <template v-else>
-              <div class="mb-2 flex flex-wrap items-center gap-2 text-[11px] font-bold">
-                <span v-if="preflightErrorCount" class="rounded-full bg-danger/10 px-2 py-0.5 text-danger">{{ $tv("Errores") }}: {{ preflightErrorCount }}</span>
-                <span v-if="preflightWarningCount" class="rounded-full bg-warning/10 px-2 py-0.5 text-warning">{{ $tv("Avisos") }}: {{ preflightWarningCount }}</span>
-              </div>
-              <div class="space-y-1.5">
-                <button
-                  v-for="(issue, idx) in preflightIssues"
-                  :key="issue.id"
-                  type="button"
-                  class="flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors"
-                  :class="issue.severity === 'error' ? 'border-danger/25 bg-danger/5 hover:border-danger/55' : 'border-warning/20 bg-warning/5 hover:border-warning/50'"
-                  :data-testid="`print-preflight-issue-${idx}`"
-                  @click="focusPreflightIssue(issue)"
-                >
-                  <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" :class="issue.severity === 'error' ? 'text-danger' : 'text-warning'" />
-                  <span class="min-w-0 flex-1">
-                    <span class="block text-[11px] font-bold leading-snug text-primary">{{ $tv(issue.messageKey) }}</span>
-                    <span v-if="issue.detail || issue.meta" class="mt-0.5 block truncate text-[10px] text-muted">
-                      <template v-if="issue.detail">{{ issue.detail }}</template>
-                      <template v-if="issue.detail && issue.meta"> · </template>
-                      <template v-if="issue.meta">{{ issue.meta }}</template>
-                    </span>
-                  </span>
-                  <ChevronRight class="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted" />
-                </button>
-              </div>
-              <p class="mt-2.5 px-1 text-[10px] leading-relaxed text-muted">{{ $tv("Haga clic en un problema para localizar y seleccionar el elemento.") }}</p>
-            </template>
-          </div>
-        </div>
+        <TemplateShortcutsModal
+          :visible="shortcutsOpen"
+          @close="shortcutsOpen = false"
+        />
+        <TemplatePreflightPanel
+          :visible="preflightOpen"
+          :issues="preflightIssues"
+          :error-count="preflightErrorCount"
+          :warning-count="preflightWarningCount"
+          @close="preflightOpen = false"
+          @focus-issue="focusPreflightIssue"
+        />
       </div>
     </BaseModal>
 
@@ -2119,7 +1156,6 @@ import {
 import { applyPresetToDraft, presetMatchesDraft } from "../utils/print/templatePresets";
 import {
   normalizeImportedBody as normalizeTemplateBody,
-  normalizeImportedSnippets as normalizeSnippetList,
 } from "../utils/print/templateImport";
 import { allocateColumnWidths, dragColumnWidths } from "../utils/print/columnResize";
 import { diffBodies as diffTemplateBodies } from "../utils/print/templateDiff";
@@ -2129,7 +1165,18 @@ import { ZOOM_PRESETS, ZOOM_STEP, usePreviewViewport } from "../composables/useP
 import TemplateCalibrationBar from "./print/TemplateCalibrationBar.vue";
 import TemplateImportReviewModal from "./print/TemplateImportReviewModal.vue";
 import TemplateListSidebar from "./print/TemplateListSidebar.vue";
+import TemplateQuickGuide from "./print/TemplateQuickGuide.vue";
+import TemplateVersionHistory from "./print/TemplateVersionHistory.vue";
+import TemplateShortcutsModal from "./print/TemplateShortcutsModal.vue";
+import TemplatePreflightPanel from "./print/TemplatePreflightPanel.vue";
+import TemplateElementsSection from "./print/TemplateElementsSection.vue";
+import TemplateInspectorPanel from "./print/TemplateInspectorPanel.vue";
 import { useCalibration } from "../composables/useCalibration";
+import { useBlockLayout } from "../composables/useBlockLayout";
+import { createPreviewIframeBridge } from "../composables/usePreviewIframeBridge";
+import { useElementSnippets } from "../composables/useElementSnippets";
+import { useElementActions } from "../composables/useElementActions";
+import { useFreeLayout } from "../composables/useFreeLayout";
 import {
   readColumnPercents,
   paginateA4Preview as paginateA4PreviewDoc,
@@ -2426,7 +1473,7 @@ function applyPreset(preset) {
   clearLayoutEntryState();
   const next = applyPresetToDraft(draft.value, preset.body, family.value);
   draft.value = next;
-  history.record(JSON.stringify(next));
+  commitPendingHistory();
   syncHistoryFlags();
   openBlocks.value = {};
   showToast(`${localize("Diseño aplicado")}: ${localize(preset.label)}`, "success");
@@ -2533,54 +1580,42 @@ function onEditorVisible(visible) {
   editorOpen.value = visible;
 }
 
-function onDragStart(index, event) {
-  dragIndex.value = index;
-  try {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", String(index));
-  } catch {
-    /* 某些环境不支持 dataTransfer，忽略 */
-  }
-}
-
-function onDragOver(index) {
-  if (dragIndex.value >= 0) dragOverIndex.value = index;
-}
-
-function resetDrag() {
-  dragIndex.value = -1;
-  dragOverIndex.value = -1;
-}
-
-function onDrop(index) {
-  const from = dragIndex.value;
-  resetDrag();
-  if (!draft.value || from < 0 || from === index) return;
-  const list = draft.value.blocks;
-  if (from >= list.length || index >= list.length) return;
-  const [moved] = list.splice(from, 1);
-  list.splice(index, 0, moved);
-}
-
-function toggleBlock(type) {
-  openBlocks.value = { ...openBlocks.value, [type]: !openBlocks.value[type] };
-}
-
-/** 只要有任一区块展开着，就显示「全部收起」；全部收起时点一下则全部展开。 */
-const anyBlockOpen = computed(() => {
-  if (!draft.value) return false;
-  return draft.value.blocks.some(
-    (b) => b.enabled && openBlocks.value[b.type] === true && blockOptions(b.type).length > 0,
-  );
+const {
+  onDragStart,
+  onDragOver,
+  resetDrag,
+  onDrop,
+  toggleBlock,
+  anyBlockOpen,
+  toggleAllBlocks,
+  blockLabel,
+  blockOptions,
+  genericBlockOptions,
+  columnDefFor,
+  blockColumnEntries,
+  columnVisible,
+  setColumnVisible,
+  setColumnLabel,
+  defaultColumnsFor,
+  ensureBodyColumns,
+  onColumnDragStart,
+  onColumnDragOver,
+  onColumnDrop,
+  resetColumnDrag,
+  resetBlock,
+  moveBlock,
+} = useBlockLayout({
+  draft,
+  current,
+  meta,
+  blockDefs,
+  tableColumnDefs,
+  dragIndex,
+  dragOverIndex,
+  openBlocks,
+  columnDragKey,
+  columnDropKey,
 });
-
-function toggleAllBlocks() {
-  if (!draft.value) return;
-  const open = !anyBlockOpen.value;
-  const next = {};
-  for (const block of draft.value.blocks) next[block.type] = open;
-  openBlocks.value = next;
-}
 
 const dirty = computed(() => {
   if (!draft.value) return false;
@@ -2602,127 +1637,6 @@ const dirty = computed(() => {
   return JSON.stringify(draft.value) !== savedSnapshot.value;
 });
 
-const blockLabel = (type) => blockDefs.value[type]?.label || type;
-const blockOptions = (type) =>
-  Object.entries(blockDefs.value[type]?.options || {}).map(([key, spec]) => ({ key, ...spec }));
-const genericBlockOptions = (type) => {
-  const legacyKeys = new Set(
-    tableColumnDefs.value.flatMap((def) => [def.show_key, def.label_key].filter(Boolean)),
-  );
-  return blockOptions(type).filter((opt) => opt.type !== "columns" && !legacyKeys.has(opt.key));
-};
-
-const columnDefFor = (key) =>
-  tableColumnDefs.value.find((def) => def.key === key) || { key, label: key };
-const blockColumnEntries = (block) =>
-  Array.isArray(block?.options?.columns) ? block.options.columns : [];
-const columnVisible = (block, col) => {
-  if (col.visible === false) return false;
-  const showKey = columnDefFor(col.key).show_key;
-  if (showKey && block.options?.[showKey] === false) return false;
-  return true;
-};
-function setColumnVisible(block, col, checked) {
-  col.visible = Boolean(checked);
-  const showKey = columnDefFor(col.key).show_key;
-  if (showKey) block.options[showKey] = Boolean(checked);
-}
-function setColumnLabel(block, col, value) {
-  col.label = String(value || "").slice(0, 30);
-  const labelKey = columnDefFor(col.key).label_key;
-  if (labelKey) block.options[labelKey] = col.label;
-}
-function defaultColumnsFor(docType) {
-  const defs = meta.value?.table_columns?.[docType] || [];
-  return defs.map((def) => ({ key: def.key, visible: true, width: 0, align: "auto", label: "" }));
-}
-function ensureBodyColumns(body, docType) {
-  const defs = meta.value?.table_columns?.[docType] || [];
-  if (!body || !defs.length) return;
-  const items = (body.blocks || []).find((block) => block && block.type === "items");
-  if (!items) return;
-  const opts = items.options || (items.options = {});
-  const raw = Array.isArray(opts.columns) ? opts.columns : [];
-  const byKey = new Map();
-  for (const entry of raw) {
-    if (entry && typeof entry === "object" && defs.some((def) => def.key === entry.key)) {
-      byKey.set(entry.key, { ...entry });
-    }
-  }
-  const next = [];
-  for (const def of defs) {
-    const legacyVisible = def.show_key && opts[def.show_key] === false ? false : true;
-    const legacyLabel = def.label_key ? String(opts[def.label_key] || "").trim() : "";
-    const existing = byKey.get(def.key);
-    if (existing) {
-      next.push({
-        key: def.key,
-        visible: existing.visible !== false && legacyVisible,
-        width: Math.max(0, Math.min(60, Number(existing.width) || 0)),
-        align: ["auto", "left", "center", "right"].includes(existing.align) ? existing.align : "auto",
-        label: String(existing.label || legacyLabel || "").trim().slice(0, 30),
-      });
-    } else {
-      next.push({
-        key: def.key,
-        visible: legacyVisible,
-        width: 0,
-        align: "auto",
-        label: legacyLabel,
-      });
-    }
-  }
-  opts.columns = next;
-}
-function onColumnDragStart(key, event) {
-  columnDragKey.value = key;
-  columnDropKey.value = "";
-  if (event?.dataTransfer) {
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", key);
-  }
-}
-function onColumnDragOver(key, event) {
-  event?.preventDefault?.();
-  columnDropKey.value = key;
-}
-function onColumnDrop(block, targetKey) {
-  const list = block?.options?.columns;
-  if (!Array.isArray(list) || !columnDragKey.value) return;
-  const from = list.findIndex((entry) => entry.key === columnDragKey.value);
-  const to = list.findIndex((entry) => entry.key === targetKey);
-  if (from < 0 || to < 0 || from === to) {
-    resetColumnDrag();
-    return;
-  }
-  const [moved] = list.splice(from, 1);
-  list.splice(to, 0, moved);
-  resetColumnDrag();
-}
-function resetColumnDrag() {
-  columnDragKey.value = "";
-  columnDropKey.value = "";
-}
-
-function resetBlock(block) {
-  const specs = blockDefs.value[block.type]?.options || {};
-  const next = {};
-  for (const [key, spec] of Object.entries(specs)) {
-    next[key] = JSON.parse(JSON.stringify(spec.default));
-  }
-  if (block.type === "items" && tableColumnDefs.value.length) {
-    next.columns = defaultColumnsFor(current.value?.doc_type);
-  }
-  block.options = next;
-}
-
-function moveBlock(index, delta) {
-  if (!draft.value) return;
-  const to = index + delta;
-  const list = draft.value.blocks;
-  if (to < 0 || to >= list.length) return;
-  [list[index], list[to]] = [list[to], list[index]];
-}
 
 function statusLabel(status) {
   if (status === "active") return localize("Activa");
@@ -3555,449 +2469,75 @@ function focusPreflightIssue(issue) {
     focusBlock(issue.blockType);
   }
 }
-function loadElementSnippets() {
-  try {
-    const raw = window.localStorage.getItem(ELEMENT_SNIPPET_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) {
-      elementSnippets.value = [];
-      return;
-    }
-    elementSnippets.value = parsed
-      .filter((item) => item && typeof item.name === "string" && Array.isArray(item.elements) && item.elements.length)
-      .slice(0, ELEMENT_SNIPPET_LIMIT);
-  } catch {
-    elementSnippets.value = [];
-  }
-}
-function persistElementSnippets() {
-  try {
-    window.localStorage.setItem(ELEMENT_SNIPPET_STORAGE_KEY, JSON.stringify(elementSnippets.value.slice(0, ELEMENT_SNIPPET_LIMIT)));
-  } catch {
-    // 本地存储不可用时片段仅在当前会话保留。
-  }
-}
-function saveSelectionAsSnippet() {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return;
-  const name = String(snippetName.value || "").trim().slice(0, 30);
-  if (!name) {
-    showToast(localize("Escriba un nombre para el fragmento"), "error");
-    return;
-  }
-  const selectedIds = new Set(selectedElementIds.value.length ? selectedElementIds.value : selectedElementId.value ? [selectedElementId.value] : []);
-  const selected = elementList.value.filter((el) => el && selectedIds.has(el.id));
-  if (!selected.length) {
-    showToast(localize("Seleccione al menos un elemento"), "error");
-    return;
-  }
-  const include = new Set();
-  const collectWithDescendants = (el) => {
-    if (!el || include.has(el.id)) return;
-    include.add(el.id);
-    if (el.type === "group") {
-      for (const child of elementList.value) {
-        if (child && child.parent_id === el.id) collectWithDescendants(child);
-      }
-    }
-  };
-  for (const el of selected) {
-    // 父元素已选中时由父级闭包一并保存，避免重复。
-    if (el.parent_id && selectedIds.has(el.parent_id)) continue;
-    collectWithDescendants(el);
-  }
-  const includedIds = include;
-  const snapshot = elementList.value
-    .filter((el) => el && includedIds.has(el.id))
-    .map((el) => {
-      const copy = JSON.parse(JSON.stringify(el));
-      // 仅选中的子元素若未包含父容器，保存为独立元素插回页面，避免父引用丢失。
-      if (copy.parent_id && !includedIds.has(copy.parent_id)) copy.parent_id = "";
-      return copy;
-    });
-  if (!snapshot.length) return;
-  const snippet = {
-    id: `sn_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`,
-    name,
-    elements: snapshot,
-  };
-  elementSnippets.value = [snippet, ...elementSnippets.value].slice(0, ELEMENT_SNIPPET_LIMIT);
-  persistElementSnippets();
-  snippetName.value = "";
-  showToast(localize("Fragmento guardado"));
-}
-function deleteSnippet(id) {
-  elementSnippets.value = elementSnippets.value.filter((item) => item && item.id !== id);
-  persistElementSnippets();
-}
-const SNIPPET_EXPORT_FORMAT = "nova-print-element-snippets";
-function exportElementSnippets() {
-  if (!elementSnippets.value.length) return;
-  const payload = {
-    format: SNIPPET_EXPORT_FORMAT,
-    version: 1,
-    exported_at: new Date().toISOString(),
-    snippets: elementSnippets.value,
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = "print-layout-snippets.json";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-function pickSnippetImportFile() {
-  snippetImportInput.value?.click();
-}
-function importElementContext() {
-  const defaults = { ...ELEMENT_FALLBACK_DEFAULTS, ...(elementMeta.value?.defaults || {}) };
-  return {
-    defaults,
-    typeKeys: new Set(elementTypeDefs.value.map((item) => item.key)),
-    fieldKeys: new Set(elementFieldDefs.value.map((item) => item.key)),
-    allowedKeys: new Set(["id", "type", "field", ...Object.keys(defaults)]),
-    fallbackField: elementFieldDefs.value[0]?.key,
-  };
-}
-function normalizeImportedSnippets(raw) {
-  return normalizeSnippetList(raw, importElementContext());
-}
-async function onSnippetImportFile(event) {
-  const file = event?.target?.files?.[0];
-  if (!file) return;
-  try {
-    const parsed = JSON.parse(await file.text());
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed) && parsed.format && parsed.format !== SNIPPET_EXPORT_FORMAT) {
-      showToast(localize("Archivo de fragmentos inválido"), "error");
-      return;
-    }
-    const inspected = normalizeImportedSnippets(parsed);
-    if (inspected.errorKey) {
-      showToast(localize(inspected.errorKey), "error");
-      return;
-    }
-    const existingSignatures = new Set(
-      elementSnippets.value.map((item) => `${item.name}::${JSON.stringify(item.elements || [])}`),
-    );
-    let duplicateCount = 0;
-    const fresh = [];
-    for (const item of inspected.items) {
-      const signature = `${item.name}::${JSON.stringify(item.elements)}`;
-      if (existingSignatures.has(signature)) {
-        duplicateCount += 1;
-        continue;
-      }
-      existingSignatures.add(signature);
-      fresh.push(item);
-    }
-    const capacity = Math.max(0, ELEMENT_SNIPPET_LIMIT - elementSnippets.value.length);
-    const accepted = fresh.slice(0, capacity);
-    const overflowCount = fresh.length - accepted.length;
-    if (!accepted.length) {
-      if (duplicateCount === inspected.items.length && !overflowCount) {
-        showToast(localize("No hay fragmentos nuevos para importar"));
-        return;
-      }
-      if (overflowCount > 0) {
-        showToast(localize("La biblioteca de fragmentos está completa"), "error");
-        return;
-      }
-      showToast(localize("Archivo de fragmentos inválido"), "error");
-      return;
-    }
-    const fixes = [...inspected.fixes];
-    if (duplicateCount) fixes.push({ key: "Se omitieron fragmentos duplicados", count: duplicateCount });
-    if (overflowCount) fixes.push({ key: "Fragmentos omitidos por límite", count: overflowCount });
-    importReview.value = {
-      kind: "snippets",
-      fileName: file.name || "",
-      title: localize("Importar fragmentos"),
-      subtitleKey: "Revise el resumen antes de agregar los fragmentos a su biblioteca local.",
-      stats: [
-        { key: "Fragmentos nuevos", value: accepted.length },
-        { key: "Fragmentos omitidos", value: inspected.items.length - accepted.length },
-      ],
-      fixes,
-      warnings: [],
-      pendingSnippets: accepted,
-    };
-  } catch {
-    showToast(localize("Archivo de fragmentos inválido"), "error");
-  } finally {
-    if (event?.target) event.target.value = "";
-  }
-}
-function insertSnippet(snippetId) {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return;
-  if (!elementsAvailable.value) return;
-  const snippet = elementSnippets.value.find((item) => item && item.id === snippetId);
-  if (!snippet || !Array.isArray(snippet.elements) || !snippet.elements.length) return;
-  if (elementList.value.length + snippet.elements.length > elementLimit.value) {
-    showToast(`${localize("Máximo de elementos")}: ${elementLimit.value}`, "error");
-    return;
-  }
-  const idMap = new Map();
-  for (const saved of snippet.elements) {
-    if (!saved || !saved.id || !saved.type) continue;
-    idMap.set(saved.id, nextElementId(saved.type));
-  }
-  const created = [];
-  const content = a4ContentSize.value;
-  for (const saved of snippet.elements) {
-    if (!saved || !idMap.has(saved.id)) continue;
-    const copy = JSON.parse(JSON.stringify(saved));
-    copy.id = idMap.get(saved.id);
-    const savedParent = saved.parent_id && idMap.has(saved.parent_id) ? idMap.get(saved.parent_id) : "";
-    copy.parent_id = savedParent;
-    copy.locked = false;
-    if (!savedParent && previewPageCount.value > 1 && previewEditPage.value > 1) {
-      copy.page_scope = previewEditPage.value >= previewPageCount.value ? "last" : "all";
-    }
-    if (!savedParent) {
-      const w = Math.max(1, Number(copy.w_mm) || 1);
-      const h = Math.max(0.5, Number(copy.h_mm) || 0.5);
-      copy.x_mm = Math.max(0, Math.min(Math.max(0, content.w - w), (Number(copy.x_mm) || 0) + 6));
-      copy.y_mm = Math.max(0, Math.min(Math.max(0, content.h - h), (Number(copy.y_mm) || 0) + 6));
-    }
-    created.push(copy);
-  }
-  if (!created.length) return;
-  draft.value.elements.push(...created);
-  const roots = created.filter((el) => !el.parent_id);
-  selectedLayoutBlock.value = "";
-  setElementSelection(roots.map((el) => el.id), roots[0]?.id || created[0].id);
-  activateElementLayout();
-  invalidatePreview();
-  showToast(localize("Fragmento insertado"));
-}
-function alignSelectedElements(mode) {
-  const items = selectedElements.value.filter((el) => el && !isElementLocked(el));
-  if (items.length < 2) return;
-  const groups = new Map();
-  for (const el of items) {
-    const key = el.parent_id || "";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(el);
-  }
-  let changed = false;
-  for (const [parentId, group] of groups) {
-    if (group.length < 2) continue;
-    const bounds = parentId ? elementBoundsFor(group[0]) : { w: a4ContentSize.value.w, h: a4ContentSize.value.h };
-    const boxes = group.map((el) => ({
-      el,
-      x: Number(el.x_mm) || 0,
-      y: Number(el.y_mm) || 0,
-      w: Math.max(1, Number(el.w_mm) || 1),
-      h: Math.max(0.5, Number(el.h_mm) || 0.5),
-    }));
-    const minX = Math.min(...boxes.map((b) => b.x));
-    const maxX = Math.max(...boxes.map((b) => b.x + b.w));
-    const minY = Math.min(...boxes.map((b) => b.y));
-    const maxY = Math.max(...boxes.map((b) => b.y + b.h));
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-    for (const b of boxes) {
-      let nx = b.x;
-      let ny = b.y;
-      if (mode === "left") nx = minX;
-      else if (mode === "hcenter") nx = centerX - b.w / 2;
-      else if (mode === "right") nx = maxX - b.w;
-      else if (mode === "top") ny = minY;
-      else if (mode === "vcenter") ny = centerY - b.h / 2;
-      else if (mode === "bottom") ny = maxY - b.h;
-      nx = roundLayoutHalf(Math.max(0, Math.min(Math.max(0, bounds.w - b.w), nx)));
-      ny = roundLayoutHalf(Math.max(0, Math.min(Math.max(0, bounds.h - b.h), ny)));
-      if (nx !== b.x || ny !== b.y) {
-        b.el.x_mm = nx;
-        b.el.y_mm = ny;
-        changed = true;
-      }
-    }
-  }
-  if (changed) invalidatePreview();
-}
-function distributeSelectedElements(axis) {
-  const items = selectedElements.value.filter((el) => el && !isElementLocked(el));
-  if (items.length < 3) return;
-  const groups = new Map();
-  for (const el of items) {
-    const key = el.parent_id || "";
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(el);
-  }
-  let changed = false;
-  for (const [parentId, group] of groups) {
-    if (group.length < 3) continue;
-    const bounds = parentId ? elementBoundsFor(group[0]) : { w: a4ContentSize.value.w, h: a4ContentSize.value.h };
-    const horizontal = axis === "h";
-    const boxes = group
-      .map((el) => ({
-        el,
-        x: Number(el.x_mm) || 0,
-        y: Number(el.y_mm) || 0,
-        w: Math.max(1, Number(el.w_mm) || 1),
-        h: Math.max(0.5, Number(el.h_mm) || 0.5),
-      }))
-      .sort((a, b) => (horizontal ? a.x - b.x : a.y - b.y));
-    const first = boxes[0];
-    const last = boxes[boxes.length - 1];
-    const start = horizontal ? first.x : first.y;
-    const end = horizontal ? last.x + last.w : last.y + last.h;
-    const totalSize = boxes.reduce((sum, b) => sum + (horizontal ? b.w : b.h), 0);
-    const gap = (end - start - totalSize) / (boxes.length - 1);
-    let cursor = start;
-    for (const b of boxes) {
-      const nextPos = roundLayoutHalf(cursor);
-      if (horizontal) {
-        b.el.x_mm = Math.max(0, Math.min(Math.max(0, bounds.w - b.w), nextPos));
-        cursor += b.w + gap;
-      } else {
-        b.el.y_mm = Math.max(0, Math.min(Math.max(0, bounds.h - b.h), nextPos));
-        cursor += b.h + gap;
-      }
-      changed = true;
-    }
-  }
-  if (changed) invalidatePreview();
-}
-function setSelectedElementsLocked(locked) {
-  let changed = false;
-  for (const el of selectedElements.value) {
-    if (!el) continue;
-    if (el.locked !== Boolean(locked)) {
-      el.locked = Boolean(locked);
-      changed = true;
-    }
-  }
-  if (changed) invalidatePreview();
-}
-function removeSelectedElements() {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return;
-  const selected = selectedElements.value.filter((el) => el && !isElementLocked(el));
-  if (!selected.length) {
-    showToast(localize("El elemento está bloqueado. Desbloquéelo antes de eliminarlo."), "error");
-    return;
-  }
-  const removeIds = new Set();
-  const collect = (el) => {
-    if (!el || removeIds.has(el.id)) return;
-    removeIds.add(el.id);
-    if (el.type === "group") {
-      for (const child of elementList.value) {
-        if (child && child.parent_id === el.id) collect(child);
-      }
-    }
-  };
-  for (const el of selected) collect(el);
-  draft.value.elements = elementList.value.filter((el) => el && !removeIds.has(el.id));
-  selectedLayoutBlock.value = "";
-  clearElementSelection();
-  invalidatePreview();
-}
-function elementCanFreeMove(el) {
-  if (!el || isElementLocked(el)) return false;
-  if (!el.parent_id) return true;
-  const parent = elementList.value.find((item) => item && item.id === el.parent_id);
-  return Boolean(parent && (parent.group_layout || "free") === "free");
-}
-function moveSelectedElementLayer(mode) {
-  if (!draft.value || !Array.isArray(draft.value.elements) || !selectedElement.value) return;
-  const el = selectedElement.value;
-  if (isElementLocked(el)) return;
-  const parentId = el.parent_id || "";
-  const siblings = elementList.value.filter((item) => item && (item.parent_id || "") === parentId);
-  const pos = siblings.findIndex((item) => item.id === el.id);
-  if (pos < 0) return;
-  let target = pos;
-  if (mode === "front") target = siblings.length - 1;
-  else if (mode === "back") target = 0;
-  else if (mode === "forward") target = Math.min(siblings.length - 1, pos + 1);
-  else if (mode === "backward") target = Math.max(0, pos - 1);
-  if (target === pos) return;
-  const arr = draft.value.elements;
-  const idxA = arr.indexOf(el);
-  const idxB = arr.indexOf(siblings[target]);
-  if (idxA < 0 || idxB < 0) return;
-  [arr[idxA], arr[idxB]] = [arr[idxB], arr[idxA]];
-  invalidatePreview();
-}
-function centerSelectedElement(axis) {
-  const el = selectedElement.value;
-  if (!el || isElementLocked(el) || !selectedElementIsRootOrFree.value) return;
-  const bounds = elementBoundsFor(el);
-  if (axis === "h") {
-    const w = Math.max(1, Math.min(bounds.w, Number(el.w_mm) || 1));
-    const next = Math.round((Math.max(0, bounds.w - w) / 2) * 10) / 10;
-    if (next === (Number(el.x_mm) || 0)) return;
-    el.x_mm = next;
-  } else {
-    const h = Math.max(0.5, Math.min(bounds.h, Number(el.h_mm) || 0.5));
-    const next = Math.round((Math.max(0, bounds.h - h) / 2) * 10) / 10;
-    if (next === (Number(el.y_mm) || 0)) return;
-    el.y_mm = next;
-  }
-  invalidatePreview();
-}
-function resetSelectedElementPosition() {
-  const el = selectedElement.value;
-  if (!el || isElementLocked(el) || !selectedElementIsRootOrFree.value) return;
-  if ((Number(el.x_mm) || 0) === 0 && (Number(el.y_mm) || 0) === 0) return;
-  el.x_mm = 0;
-  el.y_mm = 0;
-  invalidatePreview();
-}
-function duplicateSelectedElements() {
-  if (!draft.value || !Array.isArray(draft.value.elements)) return false;
-  const selected = selectedElements.value;
-  if (!selected.length) return false;
-  const selectedIds = new Set(selected.map((el) => el.id));
-  const roots = selected.filter((el) => !el.parent_id || !selectedIds.has(el.parent_id));
-  const inserts = [];
-  const copyRoots = [];
-  const cloneOne = (source, parentId, offset) => {
-    const copy = JSON.parse(JSON.stringify(source));
-    copy.id = nextElementId(source.type);
-    copy.parent_id = parentId || "";
-    copy.locked = false;
-    if (offset) {
-      const bounds = elementBoundsFor(source);
-      const w = Math.max(1, Number(copy.w_mm) || 1);
-      const h = Math.max(0.5, Number(copy.h_mm) || 0.5);
-      copy.x_mm = Math.round(Math.max(0, Math.min(Math.max(0, bounds.w - w), (Number(copy.x_mm) || 0) + 4)) * 10) / 10;
-      copy.y_mm = Math.round(Math.max(0, Math.min(Math.max(0, bounds.h - h), (Number(copy.y_mm) || 0) + 4)) * 10) / 10;
-    }
-    return copy;
-  };
-  const cloneTree = (source, parentId, offset) => {
-    const copy = cloneOne(source, parentId, offset);
-    inserts.push(copy);
-    if (source.type === "group") {
-      for (const child of elementList.value.filter((el) => el && el.parent_id === source.id)) {
-        cloneTree(child, copy.id, false);
-      }
-    }
-    return copy;
-  };
-  for (const source of roots) {
-    if (!source) continue;
-    const copy = cloneTree(source, source.parent_id || "", true);
-    copyRoots.push(copy);
-  }
-  if (!inserts.length) return false;
-  if (elementList.value.length + inserts.length > elementLimit.value) {
-    showToast(`${localize("Máximo de elementos")}: ${elementLimit.value}`, "error");
-    return false;
-  }
-  const lastIndex = elementList.value.reduce((max, el, index) => (el && roots.some((root) => root.id === el.id) ? index : max), 0);
-  elementList.value.splice(lastIndex + 1, 0, ...inserts);
-  flushElementNudgeTimer();
-  selectedLayoutBlock.value = "";
-  setElementSelection(copyRoots.map((el) => el.id), copyRoots[copyRoots.length - 1]?.id || copyRoots[0]?.id || "");
-  invalidatePreview();
-  return true;
-}
+const {
+  deleteSnippet,
+  exportElementSnippets,
+  importElementContext,
+  insertSnippet,
+  loadElementSnippets,
+  normalizeImportedSnippets,
+  onSnippetImportFile,
+  persistElementSnippets,
+  pickSnippetImportFile,
+  saveSelectionAsSnippet,
+} = useElementSnippets({
+  ELEMENT_FALLBACK_DEFAULTS,
+  ELEMENT_SNIPPET_LIMIT,
+  ELEMENT_SNIPPET_STORAGE_KEY,
+  a4ContentSize: computed(() => a4ContentSize.value),
+  activateElementLayout,
+  draft,
+  elementFieldDefs,
+  elementLimit,
+  elementList,
+  elementMeta,
+  elementSnippets,
+  elementTypeDefs,
+  elementsAvailable,
+  importReview,
+  invalidatePreview,
+  nextElementId,
+  previewEditPage,
+  previewPageCount,
+  selectedElementId,
+  selectedElementIds,
+  selectedLayoutBlock,
+  setElementSelection,
+  showToast,
+  snippetImportInput,
+  snippetName,
+});
+
+const {
+  alignSelectedElements,
+  centerSelectedElement,
+  distributeSelectedElements,
+  duplicateSelectedElements,
+  elementCanFreeMove,
+  moveSelectedElementLayer,
+  removeSelectedElements,
+  resetSelectedElementPosition,
+  setSelectedElementsLocked,
+} = useElementActions({
+  a4ContentSize: computed(() => a4ContentSize.value),
+  clearElementSelection,
+  draft,
+  elementBoundsFor,
+  elementLimit,
+  elementList,
+  flushElementNudgeTimer,
+  invalidatePreview,
+  isElementLocked,
+  nextElementId,
+  roundLayoutHalf: (...args) => roundLayoutHalf(...args),
+  selectedElement,
+  selectedElementIsRootOrFree,
+  selectedElements,
+  selectedLayoutBlock,
+  setElementSelection,
+  showToast,
+});
+
 function scheduleElementPreviewRefresh() {
   if (elementNudgeTimer) clearTimeout(elementNudgeTimer);
   elementNudgeTimer = setTimeout(() => {
@@ -4220,375 +2760,52 @@ const isA4LayoutTarget = computed(
 const isLayoutTarget = computed(() => isLabelLayoutTarget.value || isA4LayoutTarget.value);
 const isLayoutActive = computed(() => layoutMode.value && isLayoutTarget.value);
 
-function layoutPositions(create = false) {
-  if (!draft.value) return null;
-  if (!draft.value.positions || typeof draft.value.positions !== "object") {
-    if (!create) return null;
-    draft.value.positions = {};
-  }
-  return draft.value.positions;
-}
-
-function layoutBox(type) {
-  const map = layoutPositions(false);
-  const box = map ? map[type] : null;
-  return box && typeof box === "object" ? box : null;
-}
-
-function saveLabelLayoutBox(type, box) {
-  const map = layoutPositions(true);
-  if (!map) return;
-  map[type] = {
-    x_mm: Math.round(box.x * 10) / 10,
-    y_mm: Math.round(box.y * 10) / 10,
-    w_mm: Math.round(box.w * 10) / 10,
-    h_mm: Math.round(box.h * 10) / 10,
-  };
-}
-
-function saveA4LayoutBox(type, box) {
-  const map = layoutPositions(true);
-  if (!map) return;
-  const prev = map[type] && typeof map[type] === "object" ? map[type] : {};
-  map[type] = {
-    ...prev,
-    x_mm: Math.round(Math.max(0, Number(box.x) || 0) * 10) / 10,
-    y_mm: Math.round(Math.max(0, Number(box.y) || 0) * 10) / 10,
-    w_mm: Math.round(Math.max(5, Number(box.w) || 5) * 10) / 10,
-    h_mm: Math.round(Math.max(3, Number(box.h) || 3) * 10) / 10,
-  };
-}
-
-const visibleLayoutBlocks = computed(() => {
-  if (!draft.value) return [];
-  return (draft.value.blocks || []).filter(
-    (block) => block && block.enabled !== false && A4_LAYOUT_BLOCKS.includes(block.type),
-  );
-});
-
-const selectedLayoutStyleBlock = computed(() => {
-  if (!isLayoutActive.value || isLabelLayoutTarget.value || !selectedLayoutBlock.value) return "";
-  return visibleLayoutBlocks.value.some((block) => block.type === selectedLayoutBlock.value)
-    ? selectedLayoutBlock.value
-    : "";
-});
-
-const selectedLayoutStyle = computed(() => layoutStyleFor(selectedLayoutStyleBlock.value || ""));
-
-/** 与 pdfPreview 的页面边距/内容区算法保持一致（订单类 PDF 自由排版逻辑内容区）。 */
-const a4ContentSize = computed(() => {
-  const headerBlock = (draft.value?.blocks || []).find((block) => block && block.type === "header");
-  const rawMargin = Number(headerBlock?.options?.page_margin_mm) || 0;
-  const margin = rawMargin >= 5 && rawMargin <= 20 ? rawMargin : 16;
-  const landscape = orientationSupported.value && draft.value?.orientation === "landscape";
-  const pageW = landscape ? 297 : 210;
-  const pageH = landscape ? 210 : 297;
-  return {
-    w: Math.max(20, pageW - 2 * margin),
-    h: Math.max(20, pageH - margin - 34),
-  };
-});
-const selectedLayoutBox = computed(() => {
-  const type = selectedLayoutStyleBlock.value;
-  if (!type) return null;
-  const raw = layoutBox(type) || {};
-  const minW = 12;
-  const minH = type === "items" ? 15 : 5;
-  const maxW = a4ContentSize.value.w;
-  const maxH = a4ContentSize.value.h;
-  const round = (n) => Math.round(n * 10) / 10;
-  return {
-    x_mm: round(Math.max(0, Math.min(maxW, Number(raw.x_mm) || 0))),
-    y_mm: round(Math.max(0, Math.min(maxH, Number(raw.y_mm) || 0))),
-    w_mm: round(Math.max(minW, Math.min(maxW, Number(raw.w_mm) || maxW))),
-    h_mm: round(Math.max(minH, Math.min(maxH, Number(raw.h_mm) || minH))),
-  };
-});
-
-function setLayoutGeometry(key, value) {
-  const type = selectedLayoutStyleBlock.value;
-  if (!type) return;
-  const raw = Number(value);
-  if (!Number.isFinite(raw)) return;
-  const box = { ...(selectedLayoutBox.value || {}) };
-  const maxW = a4ContentSize.value.w;
-  const maxH = a4ContentSize.value.h;
-  const minW = 12;
-  const minH = type === "items" ? 15 : 5;
-  if (key === "x_mm") {
-    // 输入 X 时按右边界留白收窄宽度，避免整宽区块被卡在 0 无法右移。
-    box.x_mm = Math.max(0, Math.min(maxW - minW, raw));
-    box.w_mm = Math.min(box.w_mm, maxW - box.x_mm);
-  } else if (key === "y_mm") {
-    box.y_mm = Math.max(0, Math.min(maxH - minH, raw));
-    box.h_mm = Math.min(box.h_mm, maxH - box.y_mm);
-  } else if (key === "w_mm") {
-    box.w_mm = Math.max(minW, Math.min(maxW - box.x_mm, raw));
-  } else if (key === "h_mm") {
-    box.h_mm = Math.max(minH, Math.min(maxH - box.y_mm, raw));
-  } else {
-    return;
-  }
-  saveA4LayoutBox(type, {
-    x: box.x_mm,
-    y: box.y_mm,
-    w: box.w_mm,
-    h: box.h_mm,
-  });
-  invalidatePreview();
-}
-
-function layoutStyleFor(type) {
-  const raw = layoutBox(type) || {};
-  const style = { ...LAYOUT_STYLE_DEFAULTS };
-  if (Number(raw.font_scale) >= 70 && Number(raw.font_scale) <= 150) {
-    style.font_scale = Math.round(Number(raw.font_scale));
-  }
-  if (["auto", "left", "center", "right"].includes(raw.align)) style.align = raw.align;
-  if (Number.isFinite(Number(raw.padding_mm))) {
-    style.padding_mm = Math.max(0, Math.min(10, Number(raw.padding_mm)));
-  }
-  style.border = raw.border === true;
-  if (Number.isFinite(Number(raw.border_width_mm))) {
-    style.border_width_mm = Math.max(0.1, Math.min(2, Number(raw.border_width_mm)));
-  }
-  if (typeof raw.border_color === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.border_color)) {
-    style.border_color = raw.border_color.toLowerCase();
-  }
-  if (typeof raw.background_color === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.background_color)) {
-    style.background_color = raw.background_color.toLowerCase();
-  }
-  return style;
-}
-
-function setLayoutStyle(key, value) {
-  const type = selectedLayoutBlock.value;
-  const box = type ? layoutBox(type) : null;
-  if (!box) return;
-  if (key === "font_scale") {
-    box.font_scale = Math.max(70, Math.min(150, Math.round(Number(value) || 100)));
-  } else if (key === "align") {
-    box.align = ["auto", "left", "center", "right"].includes(value) ? value : "auto";
-  } else if (key === "padding_mm") {
-    const raw = Number(value);
-    box.padding_mm = Number.isFinite(raw) ? Math.round(Math.max(0, Math.min(10, raw)) * 10) / 10 : 0;
-  } else if (key === "border") {
-    box.border = Boolean(value);
-  } else if (key === "border_width_mm") {
-    const raw = Number(value);
-    box.border_width_mm = Number.isFinite(raw)
-      ? Math.round(Math.max(0.1, Math.min(2, raw)) * 10) / 10
-      : 0.3;
-  } else if (key === "border_color") {
-    if (/^#[0-9a-fA-F]{6}$/.test(String(value || ""))) box.border_color = String(value).toLowerCase();
-  } else if (key === "background_color") {
-    if (value === "") {
-      delete box.background_color;
-    } else if (/^#[0-9a-fA-F]{6}$/.test(String(value))) {
-      box.background_color = String(value).toLowerCase();
-    }
-  }
-  invalidatePreview();
-}
-
-function resetLayoutStyle() {
-  const type = selectedLayoutBlock.value;
-  const box = type ? layoutBox(type) : null;
-  if (!box) return;
-  for (const key of LAYOUT_STYLE_KEYS) delete box[key];
-  invalidatePreview();
-}
-
-function removeLayoutBox(type) {
-  const map = layoutPositions(false);
-  if (!map) return;
-  delete map[type];
-  if (!Object.keys(map).length) delete draft.value.positions;
-}
-
-function clearLayoutEntryState() {
-  layoutEntryDraft.value = "";
-  layoutEntryPositions.value = null;
-  layoutCapturedPositions.value = "";
-  layoutAutoCaptured.value = false;
-}
-
-function markLayoutAutoCapture() {
-  if (!layoutMode.value || !draft.value) return;
-  layoutAutoCaptured.value = true;
-  layoutCapturedPositions.value = JSON.stringify(draft.value.positions ?? null);
-}
-
-function revertUnchangedLayoutOnExit() {
-  if (!layoutMode.value || !draft.value || !layoutAutoCaptured.value) {
-    clearLayoutEntryState();
-    return;
-  }
-  const currentPositions = draft.value.positions ?? null;
-  if (JSON.stringify(currentPositions) !== layoutCapturedPositions.value) {
-    clearLayoutEntryState();
-    return;
-  }
-  const entryPositions = layoutEntryPositions.value;
-  const entryDraft = layoutEntryDraft.value;
-  const probe = JSON.parse(JSON.stringify(draft.value));
-  if (entryPositions == null) delete probe.positions;
-  else probe.positions = JSON.parse(JSON.stringify(entryPositions));
-  if (entryDraft && JSON.stringify(probe) === entryDraft) {
-    // 仅发生了进入自由排版时的自动坐标采集，还原到进入前状态。
-    stopHistoryTimer();
-    invalidatePreview();
-    draft.value = JSON.parse(entryDraft);
-    layoutBaseline.value = entryPositions ? JSON.parse(JSON.stringify(entryPositions)) : {};
-    if (savedSnapshot.value === entryDraft) resetHistory(draft.value);
-  } else if (entryPositions == null) {
-    delete draft.value.positions;
-    layoutBaseline.value = {};
-  } else {
-    draft.value.positions = JSON.parse(JSON.stringify(entryPositions));
-    layoutBaseline.value = JSON.parse(JSON.stringify(entryPositions));
-  }
-  clearLayoutEntryState();
-}
-
-function clearLayoutPositions() {
-  if (draft.value && draft.value.positions) delete draft.value.positions;
-  layoutBaseline.value = {};
-  layoutOverlap.value = 0;
-  selectedLayoutBlock.value = "";
-  layoutMode.value = false;
-  clearLayoutEntryState();
-}
-
-function restoreLayoutBlock(type) {
-  if (isLabelLayoutTarget.value) {
-    const base = layoutBaseline.value?.[type];
-    if (base) {
-      saveLabelLayoutBox(type, {
-        x: Number(base.x_mm) || 0,
-        y: Number(base.y_mm) || 0,
-        w: Number(base.w_mm) || 5,
-        h: Number(base.h_mm) || 3,
-      });
-      invalidatePreview();
-    }
-    return;
-  }
-  const base = layoutBaseline.value?.[type];
-  if (base && Number.isFinite(Number(base.y_mm)) && Number(base.h_mm) > 0) {
-    saveA4LayoutBox(type, {
-      x: Number(base.x_mm) || 0,
-      y: Number(base.y_mm) || 0,
-      w: Number(base.w_mm) || 160,
-      h: Number(base.h_mm) || 20,
-    });
-    invalidatePreview();
-    return;
-  }
-  removeLayoutBox(type);
-  invalidatePreview();
-}
-
-function toggleLayout() {
-  if (!layoutMode.value) {
-    previewEditPage.value = 1;
-    layoutBaseline.value = JSON.parse(JSON.stringify(draft.value?.positions || {}));
-    layoutEntryDraft.value = JSON.stringify(draft.value ?? null);
-    layoutEntryPositions.value = draft.value?.positions
-      ? JSON.parse(JSON.stringify(draft.value.positions))
-      : null;
-    layoutCapturedPositions.value = "";
-    layoutAutoCaptured.value = false;
-  } else {
-    revertUnchangedLayoutOnExit();
-    selectedLayoutBlock.value = "";
-    clearElementSelection();
-  }
-  layoutMode.value = !layoutMode.value;
-}
-
-function roundLayoutHalf(value) {
-  return Math.round(value * 2) / 2;
-}
-
-function captureA4LayoutPositions(doc, blocks, fillMissingOnly = false) {
-  if (!draft.value) return false;
-  const canvas = doc.querySelector(".pdf-canvas");
-  if (!canvas) return false;
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
-  const contentW = Math.max(40, Number(canvas.getAttribute("data-content-w-mm")) || 178);
-  const contentH = Math.max(40, Number(canvas.getAttribute("data-content-h-mm")) || 247);
-  const pxPerMm = rect.width / contentW;
-  const map = layoutPositions(true);
-  if (!map) return false;
-  let changed = false;
-  for (const el of blocks) {
-    const type = el.getAttribute("data-block-type") || "";
-    if (!A4_LAYOUT_BLOCKS.includes(type)) continue;
-    const existing = map[type];
-    if (
-      fillMissingOnly &&
-      existing &&
-      Number.isFinite(Number(existing.x_mm)) &&
-      Number.isFinite(Number(existing.y_mm)) &&
-      Number(existing.w_mm) > 0 &&
-      Number(existing.h_mm) > 0
-    ) continue;
-    const br = el.getBoundingClientRect();
-    if (br.width <= 0 || br.height <= 0) continue;
-    let x = roundLayoutHalf((br.left - rect.left) / pxPerMm);
-    let y = roundLayoutHalf((br.top - rect.top) / pxPerMm);
-    x = Math.max(0, Math.min(Math.max(0, contentW - 5), x));
-    y = Math.max(0, Math.min(Math.max(0, contentH - 3), y));
-    const w = Math.max(5, Math.min(roundLayoutHalf(br.width / pxPerMm), contentW - x));
-    const h = Math.max(3, Math.min(roundLayoutHalf(br.height / pxPerMm), contentH - y));
-    const prev = map[type] && typeof map[type] === "object" ? map[type] : {};
-    map[type] = { ...prev, x_mm: x, y_mm: y, w_mm: w, h_mm: h };
-    changed = true;
-  }
-  if (!changed) return false;
-  if (!Object.keys(map).length) delete draft.value.positions;
-  layoutBaseline.value = JSON.parse(JSON.stringify(layoutPositions(false) || {}));
-  markLayoutAutoCapture();
-  return true;
-}
-
-function captureLabelLayoutPositions(doc, blocks) {
-  if (!draft.value) return false;
-  const labelEl = doc.querySelector(".label");
-  if (!labelEl) return false;
-  const rect = labelEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return false;
-  const paperW = Math.max(10, Number(draft.value.paper_size?.width_mm) || 40);
-  const paperH = Math.max(10, Number(draft.value.paper_size?.height_mm) || 60);
-  const pxPerMm = rect.width / paperW;
-  const positions = {};
-  for (const el of blocks) {
-    const type = el.getAttribute("data-block-type");
-    if (!type || !LABEL_LAYOUT_BLOCKS.includes(type)) continue;
-    const br = el.getBoundingClientRect();
-    if (br.width <= 0 || br.height <= 0) continue;
-    let x = roundLayoutHalf((br.left - rect.left) / pxPerMm);
-    let y = roundLayoutHalf((br.top - rect.top) / pxPerMm);
-    x = Math.max(0, Math.min(paperW - 5, x));
-    y = Math.max(0, Math.min(paperH - 3, y));
-    const w = Math.max(5, Math.min(paperW - x, roundLayoutHalf(br.width / pxPerMm)));
-    const h = Math.max(3, Math.min(paperH - y, roundLayoutHalf(br.height / pxPerMm)));
-    positions[type] = { x_mm: x, y_mm: y, w_mm: w, h_mm: h };
-  }
-  if (!Object.keys(positions).length) return false;
-  draft.value.positions = positions;
-  layoutBaseline.value = JSON.parse(JSON.stringify(positions));
-  markLayoutAutoCapture();
-  return true;
-}
-
-watch(isLayoutActive, () => {
-  nextTick(() => {
-    if (!editorOpen.value) return;
-    onPreviewLoad();
-  });
+const {
+  a4ContentSize,
+  captureA4LayoutPositions,
+  captureLabelLayoutPositions,
+  clearLayoutEntryState,
+  clearLayoutPositions,
+  layoutBox,
+  layoutPositions,
+  resetLayoutStyle,
+  restoreLayoutBlock,
+  revertUnchangedLayoutOnExit,
+  roundLayoutHalf,
+  saveA4LayoutBox,
+  saveLabelLayoutBox,
+  selectedLayoutBox,
+  selectedLayoutStyle,
+  selectedLayoutStyleBlock,
+  setLayoutGeometry,
+  setLayoutStyle,
+  toggleLayout,
+  visibleLayoutBlocks,
+} = useFreeLayout({
+  A4_LAYOUT_BLOCKS,
+  LABEL_LAYOUT_BLOCKS,
+  LAYOUT_STYLE_DEFAULTS,
+  LAYOUT_STYLE_KEYS,
+  clearElementSelection,
+  draft,
+  editorOpen,
+  invalidatePreview,
+  isLabelLayoutTarget,
+  isLayoutActive,
+  layoutAutoCaptured,
+  layoutBaseline,
+  layoutCapturedPositions,
+  layoutEntryDraft,
+  layoutEntryPositions,
+  layoutMode,
+  layoutOverlap,
+  onPreviewLoad,
+  orientationSupported,
+  previewEditPage,
+  resetHistory: (...args) => resetHistory(...args),
+  savedSnapshot,
+  selectedLayoutBlock,
+  stopHistoryTimer: (...args) => stopHistoryTimer(...args),
 });
 
 function chooseThermalPaper(value) {
@@ -5117,7 +3334,6 @@ async function diffWithVersion(version) {
   }
 }
 
-let previewCleanup = null;
 
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
 function paginateA4Preview(doc) {
@@ -5147,1487 +3363,76 @@ function a4BoxesComplete(blocks) {
 }
 
 /** 预览纸面直拖：同源 iframe 内按 data-block-type 命中区块，拖动改 draft.blocks 顺序，点击定位右侧区块。 */
+const previewIframeBridge = createPreviewIframeBridge({
+  A4_LAYOUT_BLOCKS,
+  LABEL_LAYOUT_BLOCKS,
+  a4BoxesComplete,
+  activateElementLayout,
+  setApplyElementNudgeDom: (fn) => { applyElementNudgeDom = fn; },
+  applyPreviewZoom,
+  autoFitAttempted,
+  bindPreviewScroll,
+  captureA4LayoutPositions,
+  captureLabelLayoutPositions,
+  clampPreviewEditPage,
+  cleanupPreviewScroll: () => previewScrollCleanup?.(),
+  clearElementSelection,
+  current,
+  currentCalibration,
+  draft,
+  elementBoundsFor,
+  elementLabel,
+  elementList,
+  ensureCalibrationMetaBlock,
+  fitPreviewToWidth,
+  focusBlock,
+  formatCalibration,
+  frozenPreviewHtml,
+  invalidatePreview,
+  isA4LayoutTarget,
+  isCalibrationActive,
+  isElementLocked,
+  isLabelLayoutTarget,
+  isLayoutActive,
+  layoutBox,
+  layoutOverlap,
+  layoutPositions,
+  meta,
+  onElementKeydown,
+  onHistoryKeydown,
+  onPanKeyDown,
+  onPanKeyUp,
+  onShortcutsKeydown,
+  paginateA4Preview,
+  panMode,
+  previewEditPage,
+  previewFrame,
+  previewHtml,
+  previewOverflow,
+  previewOverflowBlockTypes,
+  previewPageCount,
+  refreshPreviewOverflow,
+  reorderByType,
+  restoreLayoutBlock,
+  roundLayoutHalf,
+  saveA4LayoutBox,
+  saveLabelLayoutBox,
+  selectElement,
+  selectedElementId,
+  selectedElementIds,
+  selectedLayoutBlock,
+  setCalibrationOffsets,
+  setElementSelection,
+  snapCalibration,
+  spaceHeld,
+  stepZoom,
+  setSyncLayoutSelection: (fn) => { syncLayoutSelection = fn; },
+  syncPanCursor,
+  toggleElementSelection,
+});
+
 function onPreviewLoad() {
-  if (previewCleanup) {
-    previewCleanup();
-    previewCleanup = null;
-  }
-  const doc = previewFrame.value?.contentDocument;
-  if (!doc) return;
-  previewOverflow.value = 0;
-  previewOverflowBlockTypes.value = [];
-  syncPanCursor();
-  const blocks = Array.from(doc.querySelectorAll("[data-block-type]"));
-  if (!blocks.length) {
-    bindPreviewScroll(doc);
-    return;
-  }
-
-  // 标签进入自由排版前：把当前流式区块坐标采集为初始盒模型，随后预览切换为绝对定位。
-  if (isLayoutActive.value && isLabelLayoutTarget.value) {
-    const labelEl = doc.querySelector(".label");
-    const map = layoutPositions(false) || {};
-    const complete = blocks.every((el) => {
-      const type = el.getAttribute("data-block-type") || "";
-      if (!LABEL_LAYOUT_BLOCKS.includes(type)) return true;
-      const box = map[type];
-      return Boolean(
-        box &&
-          Number.isFinite(Number(box.x_mm)) &&
-          Number.isFinite(Number(box.y_mm)) &&
-          Number(box.w_mm) > 0 &&
-          Number(box.h_mm) > 0,
-      );
-    });
-    if (labelEl && !labelEl.classList.contains("positioned") && !complete) {
-      if (captureLabelLayoutPositions(doc, blocks)) return;
-    }
-  }
-
-  // A4 进入自由排版前：把流式区块采集为 {x,y,w,h}，随后预览切换为二维绝对定位；
-  // 已启用二维但个别后启用区块缺少坐标时，按当前渲染结果补齐并回到保存值。
-  if (isLayoutActive.value && isA4LayoutTarget.value) {
-    const canvas = doc.querySelector(".pdf-canvas");
-    if (canvas) {
-      const positioned = canvas.classList.contains("positioned");
-      if (!positioned || !a4BoxesComplete(blocks)) {
-        if (captureA4LayoutPositions(doc, blocks, positioned)) return;
-      }
-    }
-  }
-
-  const style = doc.createElement("style");
-  style.textContent = `
-    [data-block-type] { cursor: grab; outline: 1px dashed transparent; outline-offset: 1px; transition: outline-color .12s; touch-action: none; }
-    [data-block-type]:hover { outline-color: rgba(79,140,255,.8); }
-    [data-block-type].is-dragging { opacity: .4; }
-    [data-block-type].drop-above { box-shadow: 0 -3px 0 0 #4f8cff; }
-    [data-block-type].drop-below { box-shadow: 0 3px 0 0 #4f8cff; }
-    [data-block-type="items"] table.data th { position: relative; }
-    .col-resize-handle {
-      position: absolute; top: 0; right: 0; width: 10px; height: 100%;
-      cursor: col-resize; z-index: 6; touch-action: none;
-    }
-    .col-resize-handle::after {
-      content: ""; position: absolute; right: 0; top: 14%; bottom: 14%; width: 2px;
-      border-radius: 2px; background: transparent; transition: background .12s;
-    }
-    .col-resize-handle:hover::after, body.is-col-resizing .col-resize-handle::after { background: #4f8cff; }
-    .col-resize-tip {
-      position: fixed; z-index: 9999; display: none; pointer-events: none;
-      padding: 2px 6px; border-radius: 4px; background: #111827; color: #fff;
-      font-size: 11px; font-weight: 700; line-height: 1.35; box-shadow: 0 2px 6px rgba(15,23,42,.25);
-    }
-    body.is-col-resizing, body.is-col-resizing * { cursor: col-resize !important; user-select: none !important; }
-    body.is-calibrating, body.is-calibrating * { cursor: move !important; user-select: none !important; }
-    body.is-calibrating [data-block-type] { cursor: move !important; }
-    body.is-calibrating [data-block-type]:hover { outline-color: transparent; }
-    body.is-calibrating .col-resize-handle { display: none; }
-    body.is-calibrating .print-layer { outline: 1px dashed rgba(79,140,255,.55); outline-offset: 4px; }
-    body.is-layout-editing, body.is-layout-editing * { user-select: none !important; }
-    body.is-layout-editing .custom-el-layer { z-index: 20; }
-    body.is-layout-editing .col-resize-handle { display: none; }
-    body.is-layout-editing [data-block-type] { cursor: move !important; }
-    body.is-layout-editing [data-block-type]:hover { outline-color: transparent; }
-    .layout-frame {
-      position: absolute; pointer-events: none; box-sizing: border-box;
-      border: 1px dashed rgba(79,140,255,.55); border-radius: 2px; z-index: 5;
-    }
-    .layout-frame.is-active, .layout-frame.is-selected { border-color: #4f8cff; background: rgba(79,140,255,.05); }
-    .layout-frame-element {
-      border: 1.5px solid rgba(5,150,105,.85); border-radius: 3px; z-index: 6;
-      background: rgba(16,185,129,.035); box-shadow: 0 0 0 1px rgba(16,185,129,.10);
-    }
-    .layout-frame-element::before {
-      content: attr(data-layout-label);
-      position: absolute; left: -1.5px; bottom: 100%; max-width: 190px; overflow: hidden;
-      text-overflow: ellipsis; white-space: nowrap; pointer-events: none;
-      padding: 1px 5px 2px; border-radius: 3px 3px 0 0;
-      background: rgba(5,150,105,.88); color: #fff; font-size: 9px; font-weight: 700; line-height: 1.25;
-    }
-    .layout-frame-element.is-active, .layout-frame-element.is-selected {
-      border-color: #047857; background: rgba(16,185,129,.08);
-      box-shadow: 0 0 0 1px rgba(4,120,87,.28), 0 2px 10px rgba(5,150,105,.16);
-    }
-    .layout-frame-element.is-active::before, .layout-frame-element.is-selected::before { background: #047857; }
-    .layout-frame-element.is-locked { border-style: dashed; }
-    .layout-frame-element.is-locked::before { background: rgba(100,116,139,.9); }
-    .layout-frame-element.is-locked .layout-resize-handle { display: none; }
-    body.is-layout-editing .custom-el[data-element-locked="1"] { cursor: default !important; }
-    .layout-frame-element .layout-resize-handle.corner { border-color: #059669; }
-    .layout-frame-element .layout-resize-handle.corner:hover, .layout-frame-element.is-active .layout-resize-handle.corner { background: #059669; }
-    .layout-frame-element .layout-resize-handle.edge::after { background: #059669; }
-    .layout-frame.is-overlapping { border-color: #dc2626; background: rgba(220,38,38,.06); }
-    body:not(.is-layout-editing) .custom-el-layer .custom-el { pointer-events: none !important; }
-    .layout-guide { position: absolute; pointer-events: none; z-index: 40; background: #e11d48; opacity: .9; display: none; }
-    .layout-guide.v { top: 0; width: 1px; height: 100%; }
-    .layout-guide.h { left: 0; height: 1px; width: 100%; }
-    .layout-resize-handle {
-      position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; z-index: 9;
-    }
-    .layout-resize-handle.corner {
-      width: 10px; height: 10px; border-radius: 2px; background: #fff;
-      border: 1.5px solid #4f8cff; box-shadow: 0 1px 4px rgba(15,23,42,.28);
-    }
-    .layout-resize-handle.corner:hover, .layout-frame.is-active .layout-resize-handle.corner { background: #4f8cff; }
-    .layout-resize-handle.corner.nw { left: -5px; top: -5px; cursor: nwse-resize; }
-    .layout-resize-handle.corner.ne { right: -5px; top: -5px; cursor: nesw-resize; }
-    .layout-resize-handle.corner.se { right: -5px; bottom: -5px; cursor: nwse-resize; }
-    .layout-resize-handle.corner.sw { left: -5px; bottom: -5px; cursor: nesw-resize; }
-    .layout-resize-handle.edge::after {
-      content: ""; position: absolute; border-radius: 2px; background: #4f8cff; opacity: .55;
-    }
-    .layout-resize-handle.edge:hover::after, .layout-frame.is-active .layout-resize-handle.edge::after { opacity: 1; }
-    .layout-resize-handle.edge.n { left: 12px; right: 12px; top: -4px; height: 8px; cursor: ns-resize; }
-    .layout-resize-handle.edge.n::after { left: 35%; right: 35%; top: 3px; height: 2px; }
-    .layout-resize-handle.edge.s { left: 12px; right: 12px; bottom: -4px; height: 8px; cursor: ns-resize; }
-    .layout-resize-handle.edge.s::after { left: 35%; right: 35%; bottom: 3px; height: 2px; }
-    .layout-resize-handle.edge.w { top: 12px; bottom: 12px; left: -4px; width: 8px; cursor: ew-resize; }
-    .layout-resize-handle.edge.w::after { top: 35%; bottom: 35%; left: 3px; width: 2px; }
-    .layout-resize-handle.edge.e { top: 12px; bottom: 12px; right: -4px; width: 8px; cursor: ew-resize; }
-    .layout-resize-handle.edge.e::after { top: 35%; bottom: 35%; right: 3px; width: 2px; }
-    .viewport {
-      padding: 10px 10px 76px !important;
-      gap: 5px !important;
-      align-items: flex-start !important;
-    }
-    .viewport > * { margin-left: auto !important; margin-right: auto !important; }
-    body.is-pan-ready, body.is-pan-ready *, body.is-layout-editing body.is-pan-ready *, body.is-calibrating body.is-pan-ready * { cursor: grab !important; user-select: none !important; }
-    body.is-panning, body.is-panning *, body.is-layout-editing body.is-panning *, body.is-calibrating body.is-panning * { cursor: grabbing !important; user-select: none !important; }
-  `;
-  doc.head.appendChild(style);
-
-  // A4 二维排版：明细行超出当前区块框高时，把剩余行拆到后续整页预览，并在超框区块上给出提示。
-  // 切换编辑页码时会在同一 iframe 文档上重跑本函数，分页结构只构建一次，避免重复克隆续页。
-  if (!doc.documentElement.dataset.novaPaginated) {
-    paginateA4Preview(doc);
-    doc.documentElement.dataset.novaPaginated = "1";
-  }
-  previewPageCount.value = Math.max(1, doc.querySelectorAll(".page-wrap[data-page-wrap]").length);
-  previewEditPage.value = clampPreviewEditPage(previewEditPage.value);
-  fitPositionedBlocks(doc);
-  refreshPreviewOverflow(doc);
-
-  let type = "";
-  let moved = false;
-  let startY = 0;
-  let dropEl = null;
-  let dropBelow = false;
-
-  const clearMarks = () => {
-    for (const el of blocks) el.classList.remove("is-dragging", "drop-above", "drop-below");
-  };
-  const reset = () => {
-    clearMarks();
-    doc.removeEventListener("pointermove", onMove);
-    doc.removeEventListener("pointerup", onUp);
-    type = "";
-    moved = false;
-    dropEl = null;
-    dropBelow = false;
-  };
-  const targetAt = (y) => {
-    let best = null;
-    let bestDist = 96;
-    for (const el of blocks) {
-      if (el.getAttribute("data-block-type") === type) continue;
-      const rect = el.getBoundingClientRect();
-      if (y >= rect.top && y <= rect.bottom) return { el, below: y > rect.top + rect.height / 2 };
-      const dist = y < rect.top ? rect.top - y : y - rect.bottom;
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = { el, below: y > rect.top + rect.height / 2 };
-      }
-    }
-    return best;
-  };
-  const onMove = (e) => {
-    if (!type) return;
-    if (Math.abs(e.clientY - startY) > 4) moved = true;
-    for (const el of blocks) el.classList.remove("drop-above", "drop-below");
-    const hit = targetAt(e.clientY);
-    if (!hit) {
-      dropEl = null;
-      return;
-    }
-    dropBelow = hit.below;
-    hit.el.classList.add(dropBelow ? "drop-below" : "drop-above");
-    dropEl = hit.el;
-  };
-  const onUp = () => {
-    const fromType = type;
-    const targetType = dropEl?.getAttribute("data-block-type") || "";
-    const below = dropBelow;
-    const wasMoved = moved;
-    reset();
-    if (!fromType) return;
-    if (!wasMoved) {
-      focusBlock(fromType);
-      return;
-    }
-    if (targetType && targetType !== fromType) reorderByType(fromType, targetType, below);
-  };
-  const onPointerDown = (e) => {
-    if (e.button !== 0) return;
-    if (isCalibrationActive.value) return;
-    if (isLayoutActive.value) return;
-    if (e.target?.closest?.(".col-resize-handle")) return;
-    const el = e.target?.closest?.("[data-block-type]");
-    if (!el) return;
-    type = el.getAttribute("data-block-type") || "";
-    startY = e.clientY;
-    moved = false;
-    el.classList.add("is-dragging");
-    doc.addEventListener("pointermove", onMove);
-    doc.addEventListener("pointerup", onUp);
-    e.preventDefault();
-  };
-
-  const onWheel = (e) => {
-    if (!e.ctrlKey && !e.metaKey) return;
-    e.preventDefault();
-    stepZoom(e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
-  };
-
-  // ── 画布平移：手形工具 / 空格临时平移 / 中键拖动 ──────────────────────
-  let panState = null;
-  const panRoot = doc.scrollingElement || doc.documentElement;
-  const isPanGesture = (e) =>
-    Boolean(e) && (panMode.value || spaceHeld.value || e.button === 1);
-  const onPanPointerMove = (e) => {
-    if (!panState) return;
-    if (e.pointerId !== undefined && panState.pointerId !== undefined && e.pointerId !== panState.pointerId) return;
-    e.preventDefault();
-    const dx = e.clientX - panState.x;
-    const dy = e.clientY - panState.y;
-    panRoot.scrollLeft = Math.max(0, panState.left - dx);
-    panRoot.scrollTop = Math.max(0, panState.top - dy);
-  };
-  const onPanPointerUp = (e) => {
-    if (!panState) return;
-    e?.preventDefault?.();
-    panState = null;
-    doc.body.classList.remove("is-panning");
-    syncPanCursor();
-    doc.removeEventListener("pointermove", onPanPointerMove, true);
-    doc.removeEventListener("pointerup", onPanPointerUp, true);
-    doc.removeEventListener("pointercancel", onPanPointerUp, true);
-  };
-  const onPanPointerDown = (e) => {
-    if (!isPanGesture(e)) return;
-    if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 1) return;
-    e.preventDefault();
-    e.stopPropagation();
-    panState = {
-      x: e.clientX,
-      y: e.clientY,
-      left: panRoot.scrollLeft || 0,
-      top: panRoot.scrollTop || 0,
-      pointerId: e.pointerId,
-    };
-    doc.body.classList.remove("is-pan-ready");
-    doc.body.classList.add("is-panning");
-    doc.addEventListener("pointermove", onPanPointerMove, true);
-    doc.addEventListener("pointerup", onPanPointerUp, true);
-    doc.addEventListener("pointercancel", onPanPointerUp, true);
-  };
-
-  doc.addEventListener("pointerdown", onPanPointerDown, true);
-  doc.addEventListener("pointerdown", onPointerDown);
-  doc.addEventListener("keydown", onHistoryKeydown);
-  doc.addEventListener("keydown", onElementKeydown);
-  doc.addEventListener("keydown", onPanKeyDown);
-  doc.addEventListener("keydown", onShortcutsKeydown);
-  doc.addEventListener("keyup", onPanKeyUp);
-  doc.addEventListener("wheel", onWheel, { passive: false });
-  applyPreviewZoom();
-  if (!autoFitAttempted.value && current.value?.renderer === "pdf") {
-    autoFitAttempted.value = true;
-    fitPreviewToWidth(false);
-  }
-
-  // ── 纸面列宽拖拽（PDF 表格） ──────────────────────────────────────────
-  const handles = [];
-  let resizeTip = null;
-  let activeColCleanup = null;
-  let lastHandleTap = { key: "", at: 0 };
-  const itemsBlock = draft.value?.blocks?.find((b) => b && b.type === "items");
-  const table = doc.querySelector('[data-block-type="items"] table.data');
-  const entries = Array.isArray(itemsBlock?.options?.columns) ? itemsBlock.options.columns : [];
-  const entryByKey = new Map(
-    entries.filter((entry) => entry && typeof entry.key === "string").map((entry) => [entry.key, entry]),
-  );
-  const ths = table ? Array.from(table.querySelectorAll("thead th")) : [];
-  const colEls = table ? Array.from(table.querySelectorAll("colgroup col")) : [];
-  const canResize =
-    table &&
-    ths.length >= 2 &&
-    ths.length === colEls.length &&
-    ths.every((th) => th?.dataset?.colKey && entryByKey.has(th.dataset.colKey));
-
-  if (canResize && !isCalibrationActive.value && !isLayoutActive.value) {
-    const win = doc.defaultView || doc;
-    const showTip = (clientX, clientY, text) => {
-      if (!resizeTip) {
-        resizeTip = doc.createElement("div");
-        resizeTip.className = "col-resize-tip";
-        doc.body.appendChild(resizeTip);
-      }
-      resizeTip.textContent = text;
-      resizeTip.style.display = "block";
-      const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 70);
-      resizeTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
-      resizeTip.style.top = `${Math.max(8, clientY - 30)}px`;
-    };
-    const hideTip = () => {
-      if (resizeTip) resizeTip.style.display = "none";
-    };
-    const resetAdjacent = (leftIdx) => {
-      const leftKey = ths[leftIdx]?.dataset?.colKey;
-      const rightKey = ths[leftIdx + 1]?.dataset?.colKey;
-      const leftEntry = entryByKey.get(leftKey);
-      const rightEntry = entryByKey.get(rightKey);
-      if (leftEntry) leftEntry.width = 0;
-      if (rightEntry) rightEntry.width = 0;
-    };
-    ths.forEach((th, index) => {
-      if (index >= ths.length - 1) return;
-      const handle = doc.createElement("span");
-      handle.className = "col-resize-handle";
-      handle.dataset.colResize = th.dataset.colKey;
-      handle.title = localize("Arrastrar para ajustar ancho · doble clic = restablecer automático");
-      th.appendChild(handle);
-      handles.push(handle);
-
-      const onColPointerDown = (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const key = th.dataset.colKey;
-        const now = Date.now();
-        const isDouble = lastHandleTap.key === key && now - lastHandleTap.at < 350;
-        if (isDouble) {
-          lastHandleTap = { key: "", at: 0 };
-          resetAdjacent(index);
-          return;
-        }
-        lastHandleTap = { key, at: now };
-
-        const basePcts = readColumnPercents(colEls);
-        if (basePcts.length !== colEls.length) return;
-        const startX = e.clientX;
-        const tableWidth = table.getBoundingClientRect().width || 1;
-        let active = false;
-        let currentPcts = [...basePcts];
-
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          try {
-            handle.releasePointerCapture?.(e.pointerId);
-          } catch {
-            /* 忽略 */
-          }
-          doc.body.classList.remove("is-col-resizing");
-          hideTip();
-          activeColCleanup = null;
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        const move = (ev) => {
-          const dx = ev.clientX - startX;
-          if (!active && Math.abs(dx) < 2) return;
-          if (!active) {
-            active = true;
-            frozenPreviewHtml.value = previewHtml.value;
-            doc.body.classList.add("is-col-resizing");
-            try {
-              handle.setPointerCapture?.(ev.pointerId);
-            } catch {
-              /* 忽略 */
-            }
-          }
-          const deltaPct = (dx / tableWidth) * 100;
-          currentPcts = dragColumnWidths(basePcts, index, deltaPct);
-          colEls[index].style.width = `${currentPcts[index].toFixed(2)}%`;
-          colEls[index + 1].style.width = `${currentPcts[index + 1].toFixed(2)}%`;
-          const widths = allocateColumnWidths(currentPcts);
-          for (let j = 0; j < ths.length; j += 1) {
-            const entry = entryByKey.get(ths[j].dataset.colKey);
-            if (entry) entry.width = widths[j];
-          }
-          showTip(ev.clientX, ev.clientY, `${currentPcts[index].toFixed(1)}%`);
-        };
-        activeColCleanup = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          doc.body.classList.remove("is-col-resizing");
-          hideTip();
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        win.addEventListener("pointermove", move);
-        win.addEventListener("pointerup", finish);
-        win.addEventListener("pointercancel", finish);
-        win.addEventListener("blur", finish);
-      };
-      handle.addEventListener("pointerdown", onColPointerDown);
-    });
-  }
-
-  // ── 预印纸可视化位置校准：纸面直拖 + 双击居中 ──────────────────────
-  let activeCalibrationCleanup = null;
-  if (isCalibrationActive.value) {
-    const sheet = doc.querySelector(".sheet");
-    const printLayer = doc.querySelector(".print-layer");
-    if (sheet && printLayer) {
-      const win = doc.defaultView || doc;
-      doc.body.classList.add("is-calibrating");
-      printLayer.title = localize("Arrastre para mover · doble clic = centrar");
-      let calibrationTip = null;
-      let activeCal = null;
-      let lastCalTap = { at: 0, x: 0, y: 0 };
-
-      const showCalTip = (clientX, clientY, text) => {
-        if (!calibrationTip) {
-          calibrationTip = doc.createElement("div");
-          calibrationTip.className = "col-resize-tip";
-          doc.body.appendChild(calibrationTip);
-        }
-        calibrationTip.textContent = text;
-        calibrationTip.style.display = "block";
-        const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 150);
-        calibrationTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
-        calibrationTip.style.top = `${Math.max(8, clientY - 30)}px`;
-      };
-      const hideCalTip = () => {
-        if (calibrationTip) calibrationTip.style.display = "none";
-      };
-
-      const onCalPointerDown = (e) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const now = Date.now();
-        if (now - lastCalTap.at < 350 && Math.hypot(e.clientX - lastCalTap.x, e.clientY - lastCalTap.y) < 6) {
-          lastCalTap = { at: 0, x: 0, y: 0 };
-          hideCalTip();
-          setCalibrationOffsets(0, 0);
-          printLayer.style.transform = "translate(0mm, 0mm)";
-          invalidatePreview();
-          return;
-        }
-        lastCalTap = { at: now, x: e.clientX, y: e.clientY };
-        const meta = ensureCalibrationMetaBlock();
-        if (!meta) return;
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const baseX = currentCalibration("offset_x_mm");
-        const baseY = currentCalibration("offset_y_mm");
-        const sheetRect = sheet.getBoundingClientRect();
-        const mmPerClientPx = 210 / (sheetRect.width || 1);
-        let active = false;
-
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          doc.body.classList.remove("is-calibrating-drag");
-          hideCalTip();
-          activeCal = null;
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        const move = (ev) => {
-          const dx = ev.clientX - startX;
-          const dy = ev.clientY - startY;
-          if (!active && Math.hypot(dx, dy) < 2) return;
-          if (!active) {
-            active = true;
-            frozenPreviewHtml.value = previewHtml.value;
-            doc.body.classList.add("is-calibrating-drag");
-          }
-          const nextX = snapCalibration(baseX + dx * mmPerClientPx);
-          const nextY = snapCalibration(baseY + dy * mmPerClientPx);
-          setCalibrationOffsets(nextX, nextY);
-          printLayer.style.transform = `translate(${nextX}mm, ${nextY}mm)`;
-          showCalTip(ev.clientX, ev.clientY, `X ${formatCalibration(nextX)} · Y ${formatCalibration(nextY)} mm`);
-        };
-        activeCal = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          doc.body.classList.remove("is-calibrating-drag");
-          hideCalTip();
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        win.addEventListener("pointermove", move);
-        win.addEventListener("pointerup", finish);
-        win.addEventListener("pointercancel", finish);
-        win.addEventListener("blur", finish);
-      };
-
-      doc.addEventListener("pointerdown", onCalPointerDown);
-      activeCalibrationCleanup = () => {
-        try {
-          activeCal?.();
-          activeCal = null;
-          printLayer.style.transform = "";
-          calibrationTip?.remove();
-          calibrationTip = null;
-          doc.body.classList.remove("is-calibrating", "is-calibrating-drag");
-          doc.removeEventListener("pointerdown", onCalPointerDown);
-        } catch {
-          /* iframe 已销毁 */
-        }
-      };
-    }
-  }
-
-  // ── A4 / 标签自由排版：纸面 2D 拖动 + 八向缩放 + 吸附/重叠提示 + 双击还原 ──
-  let activeLayoutCleanup = null;
-  if (isLayoutActive.value) {
-    const win = doc.defaultView || doc;
-    const isLabel = isLabelLayoutTarget.value;
-    const allowedBlocks = isLabel ? LABEL_LAYOUT_BLOCKS : A4_LAYOUT_BLOCKS;
-    const firstCanvasEl = isLabel ? null : doc.querySelector(".pdf-canvas");
-    let canvasEl = firstCanvasEl;
-    let activeEditPage = 1;
-    if (!isLabel && previewEditPage.value > 1) {
-      const pageCanvas = doc.querySelector(`.page-wrap[data-page-wrap="${previewEditPage.value}"] .pdf-canvas.positioned`);
-      if (pageCanvas) {
-        canvasEl = pageCanvas;
-        activeEditPage = previewEditPage.value;
-      } else {
-        previewEditPage.value = 1;
-      }
-    }
-    const onFirstEditPage = isLabel || activeEditPage === 1;
-    const targetEls = onFirstEditPage ? blocks.filter((el) => allowedBlocks.includes(el.getAttribute("data-block-type") || "")) : [];
-    const labelEl = isLabel ? doc.querySelector(".label") : null;
-    const ready = isLabel
-      ? Boolean(labelEl?.classList.contains("positioned"))
-      : Boolean(canvasEl?.classList.contains("positioned"));
-    const hasRootElements = !isLabel && Boolean(draft.value?.elements?.some((el) => el && typeof el === "object" && el.enabled !== false && !el.parent_id));
-    if ((targetEls.length || hasRootElements) && ready) {
-      doc.body.classList.add("is-layout-editing");
-      const labelRect = labelEl ? labelEl.getBoundingClientRect() : { width: 1, height: 1 };
-      const canvasRect = canvasEl ? canvasEl.getBoundingClientRect() : { width: 1, height: 1 };
-      const paperSize = draft.value?.paper_size || {};
-      const paperW = isLabel ? Math.max(5, Number(paperSize.width_mm) || 40) : 0;
-      const paperH = isLabel ? Math.max(5, Number(paperSize.height_mm) || 60) : 0;
-      const a4ContentWidthMm = isLabel
-        ? 0
-        : Math.max(40, Number(canvasEl?.getAttribute?.("data-content-w-mm")) || 178);
-      const a4ContentHeightMm = isLabel
-        ? 0
-        : Math.max(40, Number(canvasEl?.getAttribute?.("data-content-h-mm")) || 247);
-      const mmPerPx = isLabel
-        ? paperW / Math.max(1, labelRect.width || 1)
-        : a4ContentWidthMm / Math.max(1, canvasRect.width || 1);
-      const minSizeFor = (type) => {
-        if (isLabel) return { w: 5, h: 3 };
-        return { w: 12, h: type === "items" ? 15 : 5 };
-      };
-
-      const elByType = new Map();
-      const frameByType = new Map();
-      const boxByType = new Map();
-      const elementDomByKey = new Map();
-      const elementScopeByKey = new Map();
-      const layoutFrames = [];
-      let marqueeEl = null;
-      let layoutTip = null;
-      let activeLayout = null;
-      let guideV = null;
-      let guideH = null;
-      let lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
-
-      const showLayoutTip = (clientX, clientY, text) => {
-        if (!layoutTip) {
-          layoutTip = doc.createElement("div");
-          layoutTip.className = "col-resize-tip";
-          doc.body.appendChild(layoutTip);
-        }
-        layoutTip.textContent = text;
-        layoutTip.style.display = "block";
-        const maxLeft = Math.max(8, (doc.documentElement.clientWidth || 800) - 170);
-        layoutTip.style.left = `${Math.min(maxLeft, Math.max(8, clientX + 12))}px`;
-        layoutTip.style.top = `${Math.max(8, clientY - 30)}px`;
-      };
-      const hideLayoutTip = () => {
-        if (layoutTip) layoutTip.style.display = "none";
-      };
-
-      const frameStyleFor = (box) =>
-        `left:${box.x}mm;top:${box.y}mm;width:${box.w}mm;height:${box.h}mm;`;
-
-      const applyBlockDom = (type, box) => {
-        const el = elByType.get(type);
-        if (!el) return;
-        el.style.left = `${box.x}mm`;
-        el.style.top = `${box.y}mm`;
-        el.style.width = `${box.w}mm`;
-        el.style.height = `${box.h}mm`;
-        if (!isLabel) el.style.marginLeft = "";
-        const frame = frameByType.get(type);
-        if (frame) frame.setAttribute("style", frameStyleFor(box));
-        boxByType.set(type, { ...box });
-        fitPositionedBlocks(doc);
-        refreshPreviewOverflow(doc);
-      };
-
-      const overlapSetFor = () => {
-        const overlapping = new Set();
-        if (isLabel) return overlapping;
-        const entries = Array.from(boxByType.entries()).filter(([key]) => !String(key).startsWith("el:"));
-        for (let i = 0; i < entries.length; i += 1) {
-          const [ta, a] = entries[i];
-          for (let j = i + 1; j < entries.length; j += 1) {
-            const [tb, b] = entries[j];
-            const overlapX = a.x < b.x + b.w - 0.5 && a.x + a.w - 0.5 > b.x;
-            const overlapY = a.y < b.y + b.h - 0.5 && a.y + a.h - 0.5 > b.y;
-            if (overlapX && overlapY) {
-              overlapping.add(ta);
-              overlapping.add(tb);
-            }
-          }
-        }
-        return overlapping;
-      };
-
-      const updateOverlap = () => {
-        const overlapping = overlapSetFor();
-        for (const [type, frame] of frameByType) {
-          frame.classList.toggle("is-overlapping", overlapping.has(type));
-        }
-        layoutOverlap.value = overlapping.size;
-        return overlapping;
-      };
-
-      const hideGuides = () => {
-        if (guideV) guideV.style.display = "none";
-        if (guideH) guideH.style.display = "none";
-      };
-      const showGuides = (vx, hy) => {
-        if (guideV) {
-          if (vx == null) guideV.style.display = "none";
-          else {
-            guideV.style.display = "block";
-            guideV.style.left = `${vx}mm`;
-          }
-        }
-        if (guideH) {
-          if (hy == null) guideH.style.display = "none";
-          else {
-            guideH.style.display = "block";
-            guideH.style.top = `${hy}mm`;
-          }
-        }
-      };
-      const snapAxis = (anchors, targets, threshold = 2) => {
-        let best = null;
-        for (const anchor of anchors) {
-          for (const target of targets) {
-            const delta = target - anchor;
-            if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) {
-              best = { delta, target };
-            }
-          }
-        }
-        return best;
-      };
-      const snapTargetsFor = (excludeType, scopeId = "__page__") => {
-        const exclude = new Set(Array.isArray(excludeType) ? excludeType : [excludeType]);
-        let boundsW = a4ContentWidthMm;
-        let boundsH = a4ContentHeightMm;
-        if (scopeId && scopeId !== "__page__") {
-          const parentEl = elementList.value.find((item) => item && item.id === scopeId);
-          const b = elementBoundsFor(parentEl);
-          boundsW = b.w;
-          boundsH = b.h;
-        }
-        const xs = [0, boundsW / 2, boundsW];
-        const ys = [0, boundsH / 2, boundsH];
-        for (const [t, b] of boxByType) {
-          if (exclude.has(t)) continue;
-          if ((elementScopeByKey.get(t) || "__page__") !== scopeId) continue;
-          xs.push(b.x, b.x + b.w / 2, b.x + b.w);
-          ys.push(b.y, b.y + b.h / 2, b.y + b.h);
-        }
-        return { xs, ys };
-      };
-
-      for (const el of targetEls) {
-        const type = el.getAttribute("data-block-type") || "";
-        if (!type) continue;
-        elByType.set(type, el);
-        const raw = layoutBox(type) || {};
-        const min = minSizeFor(type);
-        let box;
-        if (isLabel) {
-          box = {
-            x: Math.max(0, Number(raw.x_mm) || 0),
-            y: Math.max(0, Number(raw.y_mm) || 0),
-            w: Math.max(min.w, Number(raw.w_mm) || min.w),
-            h: Math.max(min.h, Number(raw.h_mm) || min.h),
-          };
-        } else {
-          box = {
-            x: Math.max(0, Number(raw.x_mm) || 0),
-            y: Math.max(0, Number(raw.y_mm) || 0),
-            w: Math.max(min.w, Number(raw.w_mm) || a4ContentWidthMm),
-            h: Math.max(min.h, Number(raw.h_mm) || min.h),
-          };
-          box.w = Math.max(min.w, Math.min(box.w, a4ContentWidthMm));
-          box.h = Math.max(min.h, Math.min(box.h, a4ContentHeightMm));
-          box.x = Math.max(0, Math.min(box.x, Math.max(0, a4ContentWidthMm - box.w)));
-          box.y = Math.max(0, Math.min(box.y, Math.max(0, a4ContentHeightMm - box.h)));
-        }
-        boxByType.set(type, box);
-        const frame = doc.createElement("div");
-        frame.className = "layout-frame";
-        frame.setAttribute("data-layout-frame", type);
-        frame.setAttribute("style", frameStyleFor(box));
-        const resizeDirs = [
-          ["nw", "corner nw"], ["ne", "corner ne"], ["se", "corner se"], ["sw", "corner sw"],
-          ["n", "edge n"], ["s", "edge s"], ["e", "edge e"], ["w", "edge w"],
-        ];
-        for (const [dir, cls] of resizeDirs) {
-          const handle = doc.createElement("span");
-          handle.className = `layout-resize-handle ${cls}`;
-          handle.dataset.layoutResize = type;
-          handle.dataset.layoutDir = dir;
-          handle.title = localize("Arrastrar para cambiar tamaño · doble clic = restablecer");
-          frame.appendChild(handle);
-        }
-        (isLabel ? labelEl : canvasEl).appendChild(frame);
-        frameByType.set(type, frame);
-        layoutFrames.push(frame);
-        if (!isLabel) applyBlockDom(type, box);
-      }
-
-      if (!isLabel && canvasEl) {
-        const allElementDom = Array.from(canvasEl.querySelectorAll(".custom-el[data-element-id]"));
-        const findRootDom = (id) =>
-          allElementDom.find((node) => node.getAttribute("data-element-id") === id && !node.dataset.elementParent) || null;
-        const findChildDom = (parentDom, id) =>
-          Array.from(parentDom.querySelectorAll(".custom-el[data-element-id]")).find(
-            (node) => node.getAttribute("data-element-id") === id && node.dataset.elementParent,
-          ) || null;
-        const selectedIds = new Set(
-          selectedElementIds.value.length ? selectedElementIds.value : selectedElementId.value ? [selectedElementId.value] : [],
-        );
-        const resizeDirs = [
-          ["nw", "corner nw"], ["ne", "corner ne"], ["se", "corner se"], ["sw", "corner sw"],
-          ["n", "edge n"], ["s", "edge s"], ["e", "edge e"], ["w", "edge w"],
-        ];
-        const createElementFrame = (el, key, box, parentDom, locked) => {
-          const frame = doc.createElement("div");
-          frame.className = `layout-frame layout-frame-element${locked ? " is-locked" : ""}`;
-          frame.setAttribute("data-layout-frame", key);
-          frame.setAttribute("data-layout-element-frame", el.id);
-          frame.setAttribute("data-layout-label", locked ? `${elementLabel(el)} · ${localize("Bloqueado")}` : elementLabel(el));
-          frame.setAttribute("style", frameStyleFor(box));
-          if (selectedIds.has(el.id)) frame.classList.add("is-selected");
-          if (!locked) {
-            for (const [dir, cls] of resizeDirs) {
-              const handle = doc.createElement("span");
-              handle.className = `layout-resize-handle ${cls}`;
-              handle.dataset.layoutResize = key;
-              handle.dataset.layoutDir = dir;
-              handle.title = localize("Arrastrar para cambiar tamaño · doble clic = restablecer");
-              frame.appendChild(handle);
-            }
-          }
-          parentDom.appendChild(frame);
-          frameByType.set(key, frame);
-          layoutFrames.push(frame);
-        };
-        const customLayerEl = canvasEl.querySelector(".custom-el-layer");
-        const rootElements = (draft.value?.elements || []).filter(
-          (el) => el && typeof el === "object" && el.enabled !== false && !el.parent_id && el.id,
-        );
-        for (const el of rootElements) {
-          const dom = findRootDom(el.id);
-          if (!dom) continue;
-          const key = `el:${el.id}`;
-          const box = {
-            x: Math.max(0, Number(el.x_mm) || 0),
-            y: Math.max(0, Number(el.y_mm) || 0),
-            w: Math.max(1, Number(el.w_mm) || 1),
-            h: Math.max(0.5, Number(el.h_mm) || 0.5),
-          };
-          box.w = Math.max(1, Math.min(box.w, a4ContentWidthMm));
-          box.h = Math.max(0.5, Math.min(box.h, a4ContentHeightMm));
-          box.x = Math.max(0, Math.min(box.x, Math.max(0, a4ContentWidthMm - box.w)));
-          box.y = Math.max(0, Math.min(box.y, Math.max(0, a4ContentHeightMm - box.h)));
-          elementDomByKey.set(key, dom);
-          boxByType.set(key, box);
-          elementScopeByKey.set(key, "__page__");
-          // 根元素帧挂在自由元素层内，确保与子元素一起高于区块边框与缩放手柄。
-          createElementFrame(el, key, box, customLayerEl || canvasEl, isElementLocked(el));
-          // 自由容器的子元素：frame 挂到 .custom-el-body 内，坐标使用容器内部 mm 空间。
-          if (el.type === "group" && (el.group_layout || "free") === "free") {
-            const bounds = elementBoundsFor(el);
-            const childElements = (draft.value?.elements || []).filter(
-              (item) => item && item.parent_id === el.id && item.enabled !== false && item.id,
-            );
-            for (const child of childElements) {
-              const childDom = findChildDom(dom, child.id);
-              if (!childDom || !childDom.parentElement) continue;
-              const childKey = `el:${child.id}`;
-              const cbox = {
-                x: Math.max(0, Number(child.x_mm) || 0),
-                y: Math.max(0, Number(child.y_mm) || 0),
-                w: Math.max(1, Number(child.w_mm) || 1),
-                h: Math.max(0.5, Number(child.h_mm) || 0.5),
-              };
-              cbox.w = Math.max(1, Math.min(cbox.w, bounds.w));
-              cbox.h = Math.max(0.5, Math.min(cbox.h, bounds.h));
-              cbox.x = Math.max(0, Math.min(cbox.x, Math.max(0, bounds.w - cbox.w)));
-              cbox.y = Math.max(0, Math.min(cbox.y, Math.max(0, bounds.h - cbox.h)));
-              elementDomByKey.set(childKey, childDom);
-              boxByType.set(childKey, cbox);
-              elementScopeByKey.set(childKey, el.id);
-              createElementFrame(child, childKey, cbox, childDom.parentElement, isElementLocked(child));
-            }
-          }
-        }
-        guideV = doc.createElement("div");
-        guideV.className = "layout-guide v";
-        guideV.setAttribute("data-layout-guide", "v");
-        guideH = doc.createElement("div");
-        guideH.className = "layout-guide h";
-        guideH.setAttribute("data-layout-guide", "h");
-        canvasEl.appendChild(guideV);
-        canvasEl.appendChild(guideH);
-        marqueeEl = doc.createElement("div");
-        marqueeEl.className = "layout-marquee";
-        marqueeEl.style.cssText =
-          "position:absolute;display:none;border:1px dashed #2563eb;background:rgba(37,99,235,0.08);z-index:41;pointer-events:none;box-sizing:border-box;";
-        canvasEl.appendChild(marqueeEl);
-        layoutFrames.push(guideV, guideH, marqueeEl);
-        updateOverlap();
-      }
-
-      syncLayoutSelection = (ids) => {
-        const active = new Set((ids || []).map((id) => `el:${id}`));
-        for (const [k, f] of frameByType) {
-          if (k.startsWith("el:")) f.classList.toggle("is-selected", active.has(k));
-          else if (active.size) f.classList.remove("is-selected");
-        }
-      };
-      applyElementNudgeDom = (moves) => {
-        for (const move of moves) {
-          const key = `el:${move.el.id}`;
-          const box = { x: move.x, y: move.y, w: move.w, h: move.h };
-          const dom = elementDomByKey.get(key);
-          if (dom) {
-            dom.style.left = `${box.x}mm`;
-            dom.style.top = `${box.y}mm`;
-          }
-          const frame = frameByType.get(key);
-          if (frame) frame.setAttribute("style", frameStyleFor(box));
-          if (boxByType.has(key)) boxByType.set(key, { ...box });
-        }
-        updateOverlap();
-      };
-
-      const startMarquee = (startEvent) => {
-        if (!marqueeEl || !canvasEl) return;
-        const rect = canvasEl.getBoundingClientRect();
-        const additive = Boolean(startEvent.shiftKey || startEvent.metaKey || startEvent.ctrlKey);
-        const baseIds = additive ? [...selectedElementIds.value] : [];
-        const clampX = (px) => Math.max(0, Math.min(a4ContentWidthMm, (px - rect.left) * mmPerPx));
-        const clampY = (px) => Math.max(0, Math.min(a4ContentHeightMm, (px - rect.top) * mmPerPx));
-        const startX = clampX(startEvent.clientX);
-        const startY = clampY(startEvent.clientY);
-        let active = false;
-        const boxEl = marqueeEl;
-        const move = (ev) => {
-          const cx = clampX(ev.clientX);
-          const cy = clampY(ev.clientY);
-          if (!active && Math.hypot(ev.clientX - startEvent.clientX, ev.clientY - startEvent.clientY) < 3) return;
-          active = true;
-          doc.body.classList.add("is-layout-dragging");
-          hideGuides();
-          boxEl.style.display = "block";
-          boxEl.style.left = `${Math.min(startX, cx)}mm`;
-          boxEl.style.top = `${Math.min(startY, cy)}mm`;
-          boxEl.style.width = `${Math.abs(cx - startX)}mm`;
-          boxEl.style.height = `${Math.abs(cy - startY)}mm`;
-        };
-        const finish = (ev) => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          boxEl.style.display = "none";
-          doc.body.classList.remove("is-layout-dragging");
-          if (!active) {
-            if (!additive) {
-              selectedLayoutBlock.value = "";
-              clearElementSelection();
-            }
-            return;
-          }
-          active = false;
-          if (!ev || typeof ev.clientX !== "number" || typeof ev.clientY !== "number") return;
-          const endX = clampX(ev.clientX);
-          const endY = clampY(ev.clientY);
-          const mx1 = Math.min(startX, endX);
-          const my1 = Math.min(startY, endY);
-          const mx2 = Math.max(startX, endX);
-          const my2 = Math.max(startY, endY);
-          if (mx2 - mx1 < 1 && my2 - my1 < 1) return;
-          const hits = [];
-          for (const [key, b] of boxByType) {
-            if (!key.startsWith("el:")) continue;
-            if ((elementScopeByKey.get(key) || "__page__") !== "__page__") continue;
-            if (!frameByType.has(key)) continue;
-            const elId = key.slice(3);
-            const el = elementList.value.find((item) => item && item.id === elId);
-            if (!el || el.parent_id) continue;
-            if (b.x < mx2 && b.x + b.w > mx1 && b.y < my2 && b.y + b.h > my1) hits.push(elId);
-          }
-          const merged = [...baseIds];
-          for (const id of hits) if (!merged.includes(id)) merged.push(id);
-          if (merged.length) {
-            selectedLayoutBlock.value = "";
-            setElementSelection(merged, hits[hits.length - 1] || merged[merged.length - 1]);
-            activateElementLayout();
-          } else if (!additive) {
-            selectedLayoutBlock.value = "";
-            clearElementSelection();
-          }
-        };
-        win.addEventListener("pointermove", move);
-        win.addEventListener("pointerup", finish);
-        win.addEventListener("pointercancel", finish);
-        win.addEventListener("blur", finish);
-      };
-
-      const onLayoutPointerDown = (e) => {
-        if (e.button !== 0) return;
-        const handle = e.target?.closest?.(".layout-resize-handle");
-        const blockEl = e.target?.closest?.("[data-block-type]");
-        const clickedCustom = e.target?.closest?.(".custom-el[data-element-id]");
-        // 区块通常铺满页面，按住 Shift 拖动可直接框选元素，避免与区块拖动冲突。
-        if (!isLabel && e.shiftKey && !handle && !clickedCustom && canvasEl) {
-          e.preventDefault();
-          e.stopPropagation();
-          startMarquee(e);
-          return;
-        }
-        let type = handle?.dataset?.layoutResize || blockEl?.getAttribute?.("data-block-type") || "";
-        if (!type && clickedCustom && !isLabel) {
-          const clickedId = clickedCustom.getAttribute("data-element-id") || "";
-          if (clickedId && frameByType.has(`el:${clickedId}`)) {
-            type = `el:${clickedId}`;
-          } else if (clickedId) {
-            e.preventDefault();
-            e.stopPropagation();
-            selectElement(clickedId, e);
-            return;
-          }
-        }
-        if (!type) {
-          if (!isLabel && canvasEl && e.target && !e.target.closest?.(".custom-el[data-element-id]")) {
-            e.preventDefault();
-            e.stopPropagation();
-            startMarquee(e);
-          }
-          return;
-        }
-        const isElementTarget = type.startsWith("el:");
-        if (isElementTarget) {
-          if (!frameByType.has(type)) return;
-        } else if (!elByType.has(type)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const additive = Boolean(e.shiftKey || e.metaKey || e.ctrlKey);
-        if (isElementTarget) {
-          const clickedId = type.slice(3);
-          selectedLayoutBlock.value = "";
-          if (additive) {
-            toggleElementSelection(clickedId);
-            return;
-          }
-          if (!selectedElementIds.value.includes(clickedId)) {
-            setElementSelection([clickedId], clickedId);
-          } else {
-            selectedElementId.value = clickedId;
-            syncLayoutSelection?.(selectedElementIds.value);
-          }
-          for (const [k, f] of frameByType) if (!k.startsWith("el:")) f.classList.remove("is-selected");
-        } else if (!isLabel) {
-          selectedLayoutBlock.value = type;
-          clearElementSelection();
-          for (const [k, f] of frameByType) if (!k.startsWith("el:")) f.classList.toggle("is-selected", k === type);
-        }
-        let dragKeys = [];
-        if (isElementTarget) {
-          const clickedEl = elementList.value.find((el) => el && el.id === type.slice(3));
-          if (isElementLocked(clickedEl)) {
-            hideLayoutTip();
-            hideGuides();
-            return;
-          }
-          const resizeMode = Boolean(handle?.dataset?.layoutDir);
-          if (resizeMode) {
-            dragKeys = [type];
-          } else {
-            const selectedIdsNow = selectedElementIds.value.includes(type.slice(3))
-              ? selectedElementIds.value
-              : [type.slice(3)];
-            dragKeys = selectedIdsNow
-              .map((id) => `el:${id}`)
-              .filter((key) => frameByType.has(key) && boxByType.has(key) && elementDomByKey.has(key))
-              .filter((key) => {
-                const el = elementList.value.find((item) => item && item.id === key.slice(3));
-                return el && !isElementLocked(el);
-              })
-              .filter((key) => {
-                const el = elementList.value.find((item) => item && item.id === key.slice(3));
-                return !(el && el.parent_id && selectedIdsNow.includes(el.parent_id));
-              });
-            if (!dragKeys.includes(type)) return;
-          }
-        }
-        const now = Date.now();
-        if (
-          !isElementTarget &&
-          lastLayoutTap.type === type &&
-          now - lastLayoutTap.at < 350 &&
-          Math.hypot(e.clientX - lastLayoutTap.x, e.clientY - lastLayoutTap.y) < 6
-        ) {
-          lastLayoutTap = { type: "", at: 0, x: 0, y: 0 };
-          hideLayoutTip();
-          hideGuides();
-          restoreLayoutBlock(type);
-          return;
-        }
-        lastLayoutTap = { type, at: now, x: e.clientX, y: e.clientY };
-        const frame = frameByType.get(type);
-        const current = boxByType.get(type);
-        if (!frame || !current) return;
-        const startBox = { ...current };
-        const startX = e.clientX;
-        const startY = e.clientY;
-        const resizeDir = handle?.dataset?.layoutDir || "";
-        const isResize = Boolean(resizeDir);
-        const dirN = resizeDir.includes("n");
-        const dirS = resizeDir.includes("s");
-        const dirE = resizeDir.includes("e");
-        const dirW = resizeDir.includes("w");
-        const dragStarts = new Map();
-        if (isElementTarget && !isResize) {
-          for (const key of dragKeys) {
-            const b = boxByType.get(key);
-            const el = elementList.value.find((item) => item && item.id === key.slice(3));
-            if (!b || !el) continue;
-            dragStarts.set(key, { box: { ...b }, bounds: elementBoundsFor(el) });
-          }
-        }
-        const primaryBounds = isElementTarget
-          ? dragStarts.get(type)?.bounds || elementBoundsFor(elementList.value.find((item) => item && item.id === type.slice(3)))
-          : { w: a4ContentWidthMm, h: a4ContentHeightMm };
-        const primaryScope = isElementTarget ? elementScopeByKey.get(type) || "__page__" : "__page__";
-        const min = minSizeFor(type);
-        const limitText = localize(primaryScope === "__page__" ? "Límite de página" : "Límite del contenedor");
-        const overlapText = localize("Superpuesto");
-        const box = { ...startBox };
-        let active = false;
-
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          frame.classList.remove("is-active");
-          doc.body.classList.remove("is-layout-dragging");
-          hideLayoutTip();
-          hideGuides();
-          activeLayout = null;
-          if (!isLabel) updateOverlap();
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        const move = (ev) => {
-          const dx = ev.clientX - startX;
-          const dy = ev.clientY - startY;
-          if (!active && Math.hypot(dx, dy) < 2) return;
-          if (!active) {
-            active = true;
-            frozenPreviewHtml.value = previewHtml.value;
-            frame.classList.add("is-active");
-            doc.body.classList.add("is-layout-dragging");
-          }
-          const dxMm = dx * mmPerPx;
-          const dyMm = dy * mmPerPx;
-          if (isElementTarget) {
-            let wasClamped = false;
-            const minEl = { w: 1, h: 0.5 };
-            const boundsW = primaryBounds.w;
-            const boundsH = primaryBounds.h;
-            const targets = ev.altKey ? { xs: [], ys: [] } : snapTargetsFor(isResize ? [type] : dragKeys, primaryScope);
-            let snappedX = null;
-            let snappedY = null;
-            const snapEdge = (value, anchor, axis, minValue, maxValue) => {
-              const hit = snapAxis([anchor], targets[axis]);
-              if (!hit) return value;
-              const next = roundLayoutHalf(value + hit.delta);
-              if (next < minValue - 0.001 || next > maxValue + 0.001) return value;
-              if (axis === "xs") snappedX = hit.target;
-              else snappedY = hit.target;
-              return next;
-            };
-            const applyBox = (key, targetBox) => {
-              const elId = key.slice(3);
-              const elObj = elementList.value.find((el) => el && el.id === elId);
-              if (elObj) {
-                elObj.x_mm = targetBox.x;
-                elObj.y_mm = targetBox.y;
-                elObj.w_mm = targetBox.w;
-                elObj.h_mm = targetBox.h;
-              }
-              const dom = elementDomByKey.get(key);
-              if (dom) {
-                dom.style.left = `${targetBox.x}mm`;
-                dom.style.top = `${targetBox.y}mm`;
-                dom.style.width = `${targetBox.w}mm`;
-                dom.style.height = `${targetBox.h}mm`;
-              }
-              const targetFrame = frameByType.get(key) || frame;
-              targetFrame.setAttribute("style", frameStyleFor(targetBox));
-              boxByType.set(key, { ...targetBox });
-            };
-            if (isResize) {
-              const rightEdge = startBox.x + startBox.w;
-              const bottomEdge = startBox.y + startBox.h;
-              box.x = startBox.x;
-              box.y = startBox.y;
-              box.w = startBox.w;
-              box.h = startBox.h;
-              if (dirW) {
-                const rawX = startBox.x + dxMm;
-                if (rawX < 0) wasClamped = true;
-                let nextX = Math.max(0, Math.min(rightEdge - minEl.w, roundLayoutHalf(rawX)));
-                nextX = snapEdge(nextX, nextX, "xs", 0, rightEdge - minEl.w);
-                box.x = nextX;
-                box.w = rightEdge - nextX;
-              } else if (dirE) {
-                const maxW = Math.max(minEl.w, boundsW - startBox.x);
-                const rawW = startBox.w + dxMm;
-                if (rawW < minEl.w || rawW > maxW) wasClamped = true;
-                let nextW = Math.max(minEl.w, Math.min(maxW, roundLayoutHalf(rawW)));
-                nextW = snapEdge(nextW, startBox.x + nextW, "xs", minEl.w, maxW);
-                box.w = nextW;
-              }
-              if (dirN) {
-                const rawY = startBox.y + dyMm;
-                if (rawY < 0) wasClamped = true;
-                let nextY = Math.max(0, Math.min(bottomEdge - minEl.h, roundLayoutHalf(rawY)));
-                nextY = snapEdge(nextY, nextY, "ys", 0, bottomEdge - minEl.h);
-                box.y = nextY;
-                box.h = bottomEdge - nextY;
-              } else if (dirS) {
-                const maxH = Math.max(minEl.h, boundsH - startBox.y);
-                const rawH = startBox.h + dyMm;
-                if (rawH < minEl.h || rawH > maxH) wasClamped = true;
-                let nextH = Math.max(minEl.h, Math.min(maxH, roundLayoutHalf(rawH)));
-                nextH = snapEdge(nextH, startBox.y + nextH, "ys", minEl.h, maxH);
-                box.h = nextH;
-              }
-              applyBox(type, box);
-            } else {
-              const maxX = Math.max(0, boundsW - startBox.w);
-              const maxY = Math.max(0, boundsH - startBox.h);
-              const rawX = startBox.x + dxMm;
-              const rawY = startBox.y + dyMm;
-              if (rawX < 0 || rawX > maxX) wasClamped = true;
-              if (rawY < 0 || rawY > maxY) wasClamped = true;
-              let nextX = Math.max(0, Math.min(maxX, roundLayoutHalf(rawX)));
-              let nextY = Math.max(0, Math.min(maxY, roundLayoutHalf(rawY)));
-              const hitX = snapAxis([nextX, nextX + startBox.w / 2, nextX + startBox.w], targets.xs);
-              if (hitX) {
-                const candidate = roundLayoutHalf(nextX + hitX.delta);
-                if (candidate >= 0 && candidate <= maxX) {
-                  nextX = candidate;
-                  snappedX = hitX.target;
-                }
-              }
-              const hitY = snapAxis([nextY, nextY + startBox.h / 2, nextY + startBox.h], targets.ys);
-              if (hitY) {
-                const candidate = roundLayoutHalf(nextY + hitY.delta);
-                if (candidate >= 0 && candidate <= maxY) {
-                  nextY = candidate;
-                  snappedY = hitY.target;
-                }
-              }
-              box.x = nextX;
-              box.y = nextY;
-              box.w = startBox.w;
-              box.h = startBox.h;
-              const deltaX = box.x - startBox.x;
-              const deltaY = box.y - startBox.y;
-              if (dragStarts.size > 1) {
-                for (const [key, start] of dragStarts) {
-                  if (key === type) {
-                    applyBox(type, box);
-                    continue;
-                  }
-                  const maxTX = Math.max(0, start.bounds.w - start.box.w);
-                  const maxTY = Math.max(0, start.bounds.h - start.box.h);
-                  const moved = {
-                    w: start.box.w,
-                    h: start.box.h,
-                    x: Math.max(0, Math.min(maxTX, roundLayoutHalf(start.box.x + deltaX))),
-                    y: Math.max(0, Math.min(maxTY, roundLayoutHalf(start.box.y + deltaY))),
-                  };
-                  applyBox(key, moved);
-                }
-              } else {
-                applyBox(type, box);
-              }
-            }
-            if (primaryScope === "__page__") showGuides(snappedX, snappedY);
-            else hideGuides();
-            const suffix = wasClamped ? ` · ${limitText}` : "";
-            if (isResize) showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm${suffix}`);
-            else {
-              const countText = dragStarts.size > 1 ? ` · ${dragStarts.size}` : "";
-              showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm${countText}${suffix}`);
-            }
-            return;
-          }
-          if (isLabel) {
-            if (isResize) {
-              let nextX = startBox.x;
-              let nextY = startBox.y;
-              let nextW = startBox.w;
-              let nextH = startBox.h;
-              if (dirE) nextW = Math.max(min.w, Math.min(paperW - startBox.x, roundLayoutHalf(startBox.w + dxMm)));
-              if (dirS) nextH = Math.max(min.h, Math.min(paperH - startBox.y, roundLayoutHalf(startBox.h + dyMm)));
-              if (dirW) {
-                const right = startBox.x + startBox.w;
-                nextX = Math.max(0, Math.min(right - min.w, roundLayoutHalf(startBox.x + dxMm)));
-                nextW = right - nextX;
-              }
-              if (dirN) {
-                const bottom = startBox.y + startBox.h;
-                nextY = Math.max(0, Math.min(bottom - min.h, roundLayoutHalf(startBox.y + dyMm)));
-                nextH = bottom - nextY;
-              }
-              box.x = roundLayoutHalf(nextX);
-              box.y = roundLayoutHalf(nextY);
-              box.w = roundLayoutHalf(nextW);
-              box.h = roundLayoutHalf(nextH);
-              saveLabelLayoutBox(type, box);
-              applyBlockDom(type, box);
-              showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm`);
-            } else {
-              box.x = Math.max(0, Math.min(paperW - startBox.w, roundLayoutHalf(startBox.x + dxMm)));
-              box.y = Math.max(0, Math.min(paperH - startBox.h, roundLayoutHalf(startBox.y + dyMm)));
-              saveLabelLayoutBox(type, box);
-              applyBlockDom(type, box);
-              showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm`);
-            }
-            return;
-          }
-          const targets = ev.altKey ? { xs: [], ys: [] } : snapTargetsFor(type);
-          let snappedX = null;
-          let snappedY = null;
-          let clamped = false;
-          if (isResize) {
-            const rightEdge = startBox.x + startBox.w;
-            const bottomEdge = startBox.y + startBox.h;
-            box.x = startBox.x;
-            box.y = startBox.y;
-            box.w = startBox.w;
-            box.h = startBox.h;
-            if (dirW) {
-              const rawX = startBox.x + dxMm;
-              if (rawX < 0) clamped = true;
-              let nextX = Math.max(0, Math.min(rightEdge - min.w, roundLayoutHalf(rawX)));
-              const sx = snapAxis([nextX], targets.xs);
-              if (sx) {
-                nextX = Math.max(0, Math.min(rightEdge - min.w, roundLayoutHalf(nextX + sx.delta)));
-                snappedX = sx.target;
-              }
-              box.x = nextX;
-              box.w = rightEdge - nextX;
-            } else if (dirE) {
-              const maxW = Math.max(min.w, a4ContentWidthMm - startBox.x);
-              const rawW = startBox.w + dxMm;
-              if (rawW < min.w || rawW > maxW) clamped = true;
-              let nextW = Math.max(min.w, Math.min(maxW, roundLayoutHalf(rawW)));
-              const sx = snapAxis([startBox.x + nextW], targets.xs);
-              if (sx) {
-                nextW = Math.max(min.w, Math.min(maxW, roundLayoutHalf(nextW + sx.delta)));
-                snappedX = sx.target;
-              }
-              box.w = nextW;
-            }
-            if (dirN) {
-              const rawY = startBox.y + dyMm;
-              if (rawY < 0) clamped = true;
-              let nextY = Math.max(0, Math.min(bottomEdge - min.h, roundLayoutHalf(rawY)));
-              const sy = snapAxis([nextY], targets.ys);
-              if (sy) {
-                nextY = Math.max(0, Math.min(bottomEdge - min.h, roundLayoutHalf(nextY + sy.delta)));
-                snappedY = sy.target;
-              }
-              box.y = nextY;
-              box.h = bottomEdge - nextY;
-            } else if (dirS) {
-              const maxH = Math.max(min.h, a4ContentHeightMm - startBox.y);
-              const rawH = startBox.h + dyMm;
-              if (rawH < min.h || rawH > maxH) clamped = true;
-              let nextH = Math.max(min.h, Math.min(maxH, roundLayoutHalf(rawH)));
-              const sy = snapAxis([startBox.y + nextH], targets.ys);
-              if (sy) {
-                nextH = Math.max(min.h, Math.min(maxH, roundLayoutHalf(nextH + sy.delta)));
-                snappedY = sy.target;
-              }
-              box.h = nextH;
-            }
-          } else {
-            const maxX = Math.max(0, a4ContentWidthMm - startBox.w);
-            const maxY = Math.max(0, a4ContentHeightMm - startBox.h);
-            const rawX = startBox.x + dxMm;
-            const rawY = startBox.y + dyMm;
-            if (rawX < 0 || rawX > maxX) clamped = true;
-            if (rawY < 0 || rawY > maxY) clamped = true;
-            let nextX = roundLayoutHalf(rawX);
-            let nextY = roundLayoutHalf(rawY);
-            const sx = snapAxis([nextX, nextX + startBox.w / 2, nextX + startBox.w], targets.xs);
-            if (sx) {
-              nextX = roundLayoutHalf(nextX + sx.delta);
-              snappedX = sx.target;
-            }
-            const sy = snapAxis([nextY, nextY + startBox.h / 2, nextY + startBox.h], targets.ys);
-            if (sy) {
-              nextY = roundLayoutHalf(nextY + sy.delta);
-              snappedY = sy.target;
-            }
-            box.x = Math.max(0, Math.min(maxX, nextX));
-            box.y = Math.max(0, Math.min(maxY, nextY));
-            box.w = startBox.w;
-            box.h = startBox.h;
-            if (box.x !== nextX || box.y !== nextY) clamped = true;
-          }
-          showGuides(snappedX, snappedY);
-          saveA4LayoutBox(type, box);
-          applyBlockDom(type, box);
-          const overlapping = updateOverlap();
-          const suffixParts = [];
-          if (clamped) suffixParts.push(limitText);
-          if (overlapping.has(type)) suffixParts.push(overlapText);
-          const suffix = suffixParts.length ? ` · ${suffixParts.join(" · ")}` : "";
-          if (isResize) {
-            showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm${suffix}`);
-          } else {
-            showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm${suffix}`);
-          }
-        };
-        activeLayout = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          frame.classList.remove("is-active");
-          doc.body.classList.remove("is-layout-dragging");
-          hideLayoutTip();
-          hideGuides();
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
-        win.addEventListener("pointermove", move);
-        win.addEventListener("pointerup", finish);
-        win.addEventListener("pointercancel", finish);
-        win.addEventListener("blur", finish);
-      };
-
-      doc.addEventListener("pointerdown", onLayoutPointerDown);
-      activeLayoutCleanup = () => {
-        try {
-          activeLayout?.();
-          activeLayout = null;
-          layoutTip?.remove();
-          layoutTip = null;
-          marqueeEl?.remove();
-          marqueeEl = null;
-          doc.body.classList.remove("is-layout-editing", "is-layout-dragging");
-          doc.removeEventListener("pointerdown", onLayoutPointerDown);
-          for (const item of layoutFrames) item.remove();
-          layoutFrames.length = 0;
-          frameByType.clear();
-          boxByType.clear();
-          elementDomByKey.clear();
-          elementScopeByKey.clear();
-          layoutOverlap.value = 0;
-          if (syncLayoutSelection) syncLayoutSelection = null;
-          if (applyElementNudgeDom) applyElementNudgeDom = null;
-        } catch {
-          /* iframe 已销毁 */
-        }
-      };
-    }
-  }
-
-  bindPreviewScroll(doc);
-  previewCleanup = () => {
-    try {
-      activeLayoutCleanup?.();
-      activeLayoutCleanup = null;
-      activeCalibrationCleanup?.();
-      activeCalibrationCleanup = null;
-      activeColCleanup?.();
-      activeColCleanup = null;
-      doc.removeEventListener("pointerdown", onPanPointerDown, true);
-      doc.removeEventListener("pointermove", onPanPointerMove, true);
-      doc.removeEventListener("pointerup", onPanPointerUp, true);
-      doc.removeEventListener("pointercancel", onPanPointerUp, true);
-      doc.removeEventListener("pointerdown", onPointerDown);
-      doc.removeEventListener("pointermove", onMove);
-      doc.removeEventListener("pointerup", onUp);
-      doc.removeEventListener("keydown", onHistoryKeydown);
-      doc.removeEventListener("keydown", onElementKeydown);
-      doc.removeEventListener("keydown", onPanKeyDown);
-      doc.removeEventListener("keydown", onShortcutsKeydown);
-      doc.removeEventListener("keyup", onPanKeyUp);
-      doc.removeEventListener("wheel", onWheel);
-      previewScrollCleanup?.();
-      doc.body.classList.remove("is-panning", "is-pan-ready");
-      for (const handle of handles) handle.remove();
-      resizeTip?.remove();
-      resizeTip = null;
-      style.remove();
-    } catch {
-      /* iframe 已销毁 */
-    }
-  };
+  previewIframeBridge.onPreviewLoad();
 }
 
 function reorderByType(fromType, targetType, below) {
@@ -6659,7 +3464,7 @@ function focusBlock(type) {
 }
 
 onBeforeUnmount(() => {
-  if (previewCleanup) previewCleanup();
+  previewIframeBridge.cleanupPreview();
   if (elementNudgeTimer) clearTimeout(elementNudgeTimer);
   if (flashTimer) clearTimeout(flashTimer);
   if (samplePdfUrl.value) {

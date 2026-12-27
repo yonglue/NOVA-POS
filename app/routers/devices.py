@@ -72,14 +72,19 @@ def enroll_device(
     session: Session = Depends(get_session),
 ):
     """首次启动注册；同一 install_id 幂等返回同一 device_id。"""
+    fingerprint = devices.fingerprint_install_id(payload.install_id)
+    existing = session.exec(
+        select(PosDevice).where(PosDevice.fingerprint == fingerprint)
+    ).first()
     client_ip = request_client_ip(request) or "unknown"
-    wait = device_enroll_limiter.retry_after(client_ip)
-    if wait > 0:
-        raise HTTPException(
-            status_code=429,
-            detail=f"Demasiados registros de equipos desde esta dirección. Espere {wait}s.",
-            headers={"Retry-After": str(wait)},
-        )
+    if existing is None:
+        wait = device_enroll_limiter.retry_after(client_ip)
+        if wait > 0:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Demasiados registros de equipos desde esta dirección. Espere {wait}s.",
+                headers={"Retry-After": str(wait)},
+            )
     try:
         row, created = devices.enroll_device(
             session,
@@ -91,7 +96,6 @@ def enroll_device(
     except IntegrityError:
         # 两个标签页同时首次启动：唯一指纹只会让一个插入成功，另一个回读同一行。
         session.rollback()
-        fingerprint = devices.fingerprint_install_id(payload.install_id)
         row = session.exec(
             select(PosDevice).where(PosDevice.fingerprint == fingerprint)
         ).first()
