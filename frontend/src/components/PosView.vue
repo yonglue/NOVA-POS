@@ -497,14 +497,13 @@ import { formatMoney, formatNumber, toMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
 import AppButton from "./ui/AppButton.vue";
 import PosHeader from "./pos/PosHeader.vue";
-import PosReceivablesModal from "./pos/PosReceivablesModal.vue";
+const PosReceivablesModal = defineAsyncComponent(() => import("./pos/PosReceivablesModal.vue"));
 import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
 import PosGridFooter from "./pos/PosGridFooter.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";
 import PosClientPicker from "./pos/PosClientPicker.vue";
-import ClientFormModal from "./clients/ClientFormModal.vue";
-import PosShiftReportModal from "./pos/PosShiftReportModal.vue";
+const ClientFormModal = defineAsyncComponent(() => import("./clients/ClientFormModal.vue"));
 import {
   goodsTotalUsd as calcGoodsTotal,
   grossGoodsTotalUsd as calcGrossGoodsTotal,
@@ -536,7 +535,7 @@ import {
 
 const paymentPanelRef = ref(null);
 
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, watch, nextTick, defineAsyncComponent } from "vue";
 import { apiFetch, formatApiError } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -561,10 +560,10 @@ import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import PosPriceApprovalModal from "./pos/PosPriceApprovalModal.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
-import PosHistoryModal from "./pos/PosHistoryModal.vue";
-import QuotationHistoryModal from "./pos/QuotationHistoryModal.vue";
-import PosDailyFlowModal from "./pos/PosDailyFlowModal.vue";
-import PosShiftModal from "./pos/PosShiftModal.vue";
+const PosHistoryModal = defineAsyncComponent(() => import("./pos/PosHistoryModal.vue"));
+const QuotationHistoryModal = defineAsyncComponent(() => import("./pos/QuotationHistoryModal.vue"));
+const PosDailyFlowModal = defineAsyncComponent(() => import("./pos/PosDailyFlowModal.vue"));
+const PosShiftModal = defineAsyncComponent(() => import("./pos/PosShiftModal.vue"));
 import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 import { useCashControlMode } from "../composables/useCashControlMode";
