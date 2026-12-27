@@ -2318,8 +2318,6 @@ const sampleReceipt = {
   cashier: "María",
   date: "23/12/2026",
   print_time: "10:45",
-  non_fiscal: true,
-  document_title: "Recibo de venta",
   copy_label: "COPIA CLIENTE",
   exchange_rate: 36.5,
   items: [

@@ -47,8 +47,20 @@ def test_js_empty_when_everything_off():
         "block_translate": False,
         "allow_copy": True,
         "block_shortcuts": False,
+        "block_zoom": False,
     }
     assert build_js(cfg) == ""
+
+
+def test_js_blocks_zoom_by_default():
+    js = build_js(dict(DEFAULTS))
+    assert "wheel" in js and "ctrlKey" in js
+    assert "gesturestart" in js
+    assert "'0'" in js
+    # 显式关闭后不再注入缩放拦截
+    js_off = build_js(dict(DEFAULTS, block_zoom=False))
+    assert "gesturestart" not in js_off
+    assert "e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); }" not in js_off
 
 
 def test_devtools_off_but_shortcuts_on():

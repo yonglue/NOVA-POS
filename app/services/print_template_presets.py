@@ -193,7 +193,8 @@ def _thermal_compact(body: dict[str, Any]) -> None:
     _opt(body, "items", "name_lines", 1)
     _opt(body, "items", "show_code", False)
     _opt(body, "items", "show_unit", False)
-    _opt(body, "totals", "show_discount", False)
+    # 折扣行只在有折扣时输出，不占无折扣小票的纸，所以精简版式不再隐藏它。
+    _opt(body, "totals", "show_discount", True)
     _opt(body, "totals", "show_subtotal", False)
     _opt(body, "totals", "show_rate", False)
     _opt(body, "payments", "show_change", False)
@@ -214,7 +215,8 @@ def _thermal_minimal(body: dict[str, Any]) -> None:
     _opt(body, "items", "show_code", False)
     _opt(body, "items", "show_unit_price", False)
     _opt(body, "items", "show_unit", False)
-    _opt(body, "totals", "show_discount", False)
+    # 折扣行只在有折扣时输出，不占无折扣小票的纸，所以精简版式不再隐藏它。
+    _opt(body, "totals", "show_discount", True)
     _opt(body, "totals", "show_subtotal", False)
     _opt(body, "totals", "show_rate", False)
     _opt(body, "payments", "show_change", False)

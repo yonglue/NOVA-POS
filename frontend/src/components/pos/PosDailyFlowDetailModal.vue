@@ -292,7 +292,22 @@ const amountItems = computed(() => {
       d.status === "REFUNDED"
         ? 0
         : Math.max(0, Number(d.total_usd || 0) - Number(d.paid_at_sale_usd || 0));
+    const gross = Number(d.gross_amount_usd || 0);
+    const discount = Number(d.discount_amount_usd || 0);
+    const discountPct = Number(d.client_discount_percent || 0);
+    const discountRows =
+      discount > 0.005
+        ? [
+            ...(gross > 0 ? [{ label: localize("Bruto"), value: fmtUsd(gross) }] : []),
+            {
+              label: `${localize("Descuento")}${discountPct > 0 ? ` (${formatNumber(discountPct, 2)}%)` : ""}`,
+              value: `-${fmtUsd(discount)}`,
+              className: "text-warning",
+            },
+          ]
+        : [];
     return [
+      ...discountRows,
       { label: localize("Base"), value: fmtUsd(d.base_amount_usd) },
       { label: localize("IVA"), value: fmtUsd(d.tax_amount_usd) },
       { label: localize("IGTF"), value: fmtUsd(d.igtf_amount_usd) },

@@ -351,3 +351,21 @@ describe("thermal html item name columns (ESC/POS parity)", () => {
     expect(html).not.toContain(`${longName.slice(0, 39)}...<br>`);
   });
 });
+
+describe("internal receipt cleanup and discount visibility", () => {
+  it("shows client discount by default and never prints the non-fiscal banner", () => {
+    const html = renderThermalHtml(
+      { ...sampleData, client_discount_percent: 20, non_fiscal: true, document_title: "" },
+      { template: allBlocks() },
+    );
+    expect(html).toContain("Descuento cliente");
+    expect(html).not.toContain("NO VÁLIDO COMO FACTURA");
+    expect(html).not.toContain("RECIBO INTERNO");
+  });
+
+  it("drops the non-fiscal banner in the legacy layout as well", () => {
+    const html = renderThermalHtml({ ...sampleData, client_discount_percent: 20, non_fiscal: true });
+    expect(html).not.toContain("NO VÁLIDO COMO FACTURA");
+    expect(html).toContain("Descuento cliente");
+  });
+});

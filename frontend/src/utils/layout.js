@@ -5,7 +5,13 @@ export const MOBILE_LAYOUT_MAX_WIDTH = 1024;
 // 不能突然变成"手机版"，那是两套完全不同的导航。
 export function isDesktopShell() {
   if (typeof window === "undefined") return false;
-  return Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
+  // WebView2 的 UA 里没有 "WebView2" 字样（只有 Edg/xxx），但 window.chrome.webview
+  // 在页面脚本运行前就已同步存在，用它保证首帧就判成 PC 布局、不闪手机版。
+  return (
+    Boolean(window.pywebview) ||
+    Boolean(window.chrome && window.chrome.webview) ||
+    /WebView2/i.test(navigator.userAgent || "")
+  );
 }
 
 export function isMobileLayout() {

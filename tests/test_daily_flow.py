@@ -548,3 +548,33 @@ def test_daily_flow_search_matches_repayment_by_applied_order_no(session: Sessio
     assert flow["summary"]["collected_usd"] == 40.0
     assert {row["type"] for row in flow["timeline"]} == {"SALE", "REPAYMENT"}
     assert flow["repayments"][0]["orders"] == ["M-SRCH-9"]
+
+
+def test_daily_flow_order_rows_expose_discount_fields(session: Session):
+    """订单记录要把折扣三件套带给前端明细弹窗（Bruto / Descuento）。"""
+    day_dt = datetime(2026, 12, 19, 10, 0)
+    order = _make_order(
+        session,
+        "DET-DISC-1",
+        day=day_dt,
+        sales_channel="detal",
+        sale_mode="detal",
+        document_kind="QUOTE",
+        base=80.0,
+    )
+    order.gross_amount_usd = 100.0
+    order.discount_amount_usd = 20.0
+    order.client_discount_percent = 20.0
+    session.add(order)
+    session.commit()
+
+    flow = build_daily_flow(
+        session,
+        target_date=day_dt.date(),
+        scope="all",
+        can_view_all=True,
+    )
+    row = next(r for r in flow["orders"] if r["order_no"] == "DET-DISC-1")
+    assert row["gross_amount_usd"] == 100.0
+    assert row["discount_amount_usd"] == 20.0
+    assert row["client_discount_percent"] == 20.0

@@ -1,7 +1,8 @@
 // 运行：node --test print-agent/receipt.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { renderReceipt, renderLabelEscpos } = require("./agent.js");
+const iconv = require("iconv-lite");
+const { renderReceipt, renderLabelEscpos, toPrinterText, encodeEscPos } = require("./agent.js");
 
 const base = {
   company_name: "",
@@ -271,4 +272,38 @@ test("renderLabelEscpos: 条码可隐藏下方文字，份数按 copies 重复",
   assert.equal(two, one + one);
   const capped = renderLabelEscpos({ ...job, copies: 99 });
   assert.equal(capped.split("\x1B\x40").length - 1, 5, "copies 上限 5 份");
+});
+
+
+test("toPrinterText: CP850 不支持的标点/字符被替换，西语字符原样保留", () => {
+  assert.equal(toPrinterText("A — B • €10 …"), "A - B * EUR10 ...");
+  assert.equal(toPrinterText("“Hola” ‘x’"), '"Hola" \'x\'');
+  assert.equal(toPrinterText("á é í ó ú ñ · × ¿ ¡"), "á é í ó ú ñ · × ¿ ¡");
+  assert.equal(toPrinterText("Ąć"), "Ac");
+  assert.equal(toPrinterText("中文"), "??");
+});
+
+test("toPrinterText: 小票/标签模板里的动态文本不会打出乱码", () => {
+  const out = renderReceipt({
+    ...base,
+    client_name: "María José — Cliente",
+    items: [{ name: "Harina • 1 kg — Maíz", quantity: 1, price: 10 }],
+  });
+  const clean = toPrinterText(out);
+  assert.match(clean, /María José - Cliente/);
+  assert.doesNotMatch(clean, /[—•]/);
+});
+
+test("encodeEscPos: 标签按 CP850 编码（不是 latin1），重音与间隔号字节正确", () => {
+  const latin1 = Buffer.from("Maíz · 1", "latin1");
+  const cp850 = encodeEscPos("Maíz · 1");
+  assert.deepEqual(cp850, iconv.encode("Maíz · 1", "CP850"));
+  assert.ok(!cp850.equals(latin1), "CP850 字节不能与 latin1 相同");
+  // í: 0xA1、·: 0xFA、×: 0x9E（CP850 代码页）
+  assert.deepEqual([...encodeEscPos("í·×")], [0xa1, 0xfa, 0x9e]);
+});
+
+test("renderReceipt: 内部单不再输出 NO VÁLIDO COMO FACTURA", () => {
+  const out = renderReceipt({ ...base, non_fiscal: true });
+  assert.doesNotMatch(out, /NO VÁLIDO COMO FACTURA/);
 });

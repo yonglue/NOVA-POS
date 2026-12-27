@@ -455,7 +455,7 @@ export const PHRASEBOOK = {
   "Registros de Auditoría": { zh: "审计记录", en: "Audit Records", es: "Registros de auditoría" },
   "Regular": { zh: "零售", en: "Retail" },
   "Reimprimir": { zh: "重新打印", en: "Reprint" },
-  "Reimprimir ticket": { zh: "重新打印小票", en: "Reprint ticket", es: "Reimprimir recibo" },
+  "Reimprimir ticket": { zh: "重打小票", en: "Reprint ticket", es: "Reimprimir recibo" },
   "Reimprimir ticket 80mm": { zh: "补打小票 (80mm)", en: "Reprint 80mm receipt", es: "Reimprimir recibo 80mm" },
   "Imprimir ticket 80mm": { zh: "打印 80mm 热敏票", en: "Print 80mm receipt", es: "Imprimir recibo 80mm" },
   "Sin artículos": { zh: "无明细", en: "No items" },

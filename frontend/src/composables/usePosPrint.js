@@ -9,7 +9,9 @@ import { localize } from "./useI18n";
 
 const isDesktopShell = () =>
   typeof window !== "undefined" &&
-  (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
+  (Boolean(window.pywebview) ||
+    Boolean(window.chrome && window.chrome.webview) ||
+    /WebView2/i.test(navigator.userAgent || ""));
 
 export function usePosPrint(showToast, systemConfig) {
   const {
@@ -81,18 +83,12 @@ export function usePosPrint(showToast, systemConfig) {
 
   const fiscalDocMeta = (order = {}) => {
     const kind = order.document_kind || order.documentKind || "INTERNAL_SALE";
-    const title =
-      kind === "FISCAL_INVOICE"
-        ? "FACTURA"
-        : systemConfig.value?.fiscal_mode_enabled
-          ? "RECIBO INTERNO"
-          : "";
+    // 内部单不再打印 "RECIBO INTERNO" 标题和 "NON VÁLIDO COMO FACTURA" 横幅；只有税控发票保留标题。
+    const title = kind === "FISCAL_INVOICE" ? "FACTURA" : "";
     return {
       document_kind: kind,
       document_title: title,
-      non_fiscal: Boolean(
-        systemConfig.value?.fiscal_mode_enabled && kind === "INTERNAL_SALE",
-      ),
+      non_fiscal: false,
       is_mock: Boolean(order.is_mock || order.mock),
     };
   };

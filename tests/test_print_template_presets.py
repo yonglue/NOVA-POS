@@ -60,6 +60,9 @@ def test_thermal_presets_adjust_fonts_fields_and_footer():
     assert compact["header"]["options"]["show_address"] is False
     assert compact["items"]["options"]["name_lines"] == 1
     assert compact["totals"]["options"]["show_subtotal"] is False
+    # 精简版式也不能隐藏折扣行（折扣行只在有折扣时输出）
+    assert compact["totals"]["options"]["show_discount"] is True
+    assert minimal["totals"]["options"]["show_discount"] is True
 
     assert minimal["header"]["options"]["show_copy_label"] is False
     assert minimal["meta"]["options"]["show_cashier"] is False

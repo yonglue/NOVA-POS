@@ -75,17 +75,19 @@
       <div
         class="w-full h-10 bg-surface/80 backdrop-blur-md rounded-xl flex items-center justify-center border border-line/80 shadow-sm text-xs font-mono font-semibold text-primary transition-all overflow-hidden"
         :class="isCollapsed ? 'px-0' : 'px-3 gap-2'"
+        :title="currentDateTime"
       >
         <span
           v-show="!isCollapsed"
           class="truncate tabular-nums tracking-wide"
           >{{ currentDateTime }}</span
         >
+        <!-- 收起态内宽只有 40px：只放 HH:MM 并禁止换行，避免 HH:MM:SS 被裁切/挤成两行 -->
         <span
           v-if="isCollapsed"
-          class="text-[10px] text-center leading-tight text-muted tabular-nums"
+          class="text-[11px] text-center leading-none whitespace-nowrap tabular-nums"
         >
-          {{ currentDateTime.split(" ")[1] || "⏱" }}
+          {{ collapsedTime }}
         </span>
       </div>
     </div>
@@ -120,6 +122,12 @@ const emit = defineEmits([
   "update:is-collapsed",
   "menu-click",
 ]);
+
+// 收起态只显示 HH:MM（完整日期时间在悬浮 title 里）。
+const collapsedTime = computed(() => {
+  const time = String(props.currentDateTime || "").split(" ")[1] || "";
+  return time.slice(0, 5) || "--:--";
+});
 
 const { t } = useI18n();
 const { currentUserObj } = useAuth();

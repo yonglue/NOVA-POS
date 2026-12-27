@@ -65,6 +65,79 @@ function loadConfig() {
 const CONFIG = loadConfig();
 const LINE_WIDTH = Number(CONFIG.lineWidth) || 42;
 const LEFT_PAD = "  ";
+const PRINTER_ENCODING = CONFIG.encoding || "CP850";
+
+// ───────────────────────── CP850 文本清洗与编码 ─────────────────────────
+// 打印机代码页是 CP850（ESC t 2）。小票与标签都必须先清洗、再按同一代码页编码：
+// 不能用 latin1 直发（西语重音会变成别的符号），也不能把 CP850 以外的字符
+// （— • € emoji 等）原样丢给 iconv，否则会打出 "?"。
+const CP850_TEXT_MAP = new Map([
+  ["\u2014", "-"], // —
+  ["\u2013", "-"], // –
+  ["\u2212", "-"], // −
+  ["\u2010", "-"],
+  ["\u2011", "-"],
+  ["\u201c", '"'],
+  ["\u201d", '"'],
+  ["\u201e", '"'],
+  ["\u2018", "'"],
+  ["\u2019", "'"],
+  ["\u201a", "'"],
+  ["\u2026", "..."],
+  ["\u2022", "*"], // •
+  ["\u20ac", "EUR"], // €
+  ["\u2122", "TM"],
+  ["\u00a9", "(c)"],
+  ["\u00ae", "(R)"],
+  ["\u2192", "->"],
+  ["\u2190", "<-"],
+  ["\u2713", "OK"],
+  ["\u2714", "OK"],
+  ["\u00a0", " "],
+  ["\u200b", ""],
+  ["\u200c", ""],
+  ["\u200d", ""],
+  ["\ufeff", ""],
+]);
+
+function isEncodableInPrinter(ch) {
+  if (ch === "?") return true;
+  const buf = iconv.encode(ch, PRINTER_ENCODING);
+  return buf.length === 1 && buf[0] !== 0x3f;
+}
+
+/** 把任意文本清洗成打印机代码页可表示的文本；仍无法表示的字符退为 "?"。 */
+function toPrinterText(input) {
+  const text = String(input ?? "");
+  let out = "";
+  for (const ch of text) {
+    if (ch.codePointAt(0) < 0x80) {
+      out += ch;
+      continue;
+    }
+    if (CP850_TEXT_MAP.has(ch)) {
+      out += CP850_TEXT_MAP.get(ch);
+      continue;
+    }
+    if (isEncodableInPrinter(ch)) {
+      out += ch;
+      continue;
+    }
+    // 尝试去重音（ą→a、ŕ→r 等 CP850 没收录的带音标字母）。
+    const stripped = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (stripped && stripped !== ch && [...stripped].every(isEncodableInPrinter)) {
+      out += stripped;
+      continue;
+    }
+    out += "?";
+  }
+  return out;
+}
+
+/** 所有 ESC/POS 字节流的唯一出口：清洗 + 代码页编码。 */
+function encodeEscPos(text) {
+  return iconv.encode(toPrinterText(text), PRINTER_ENCODING);
+}
 
 // ───────────────────────── 42 / 32 列排版 ─────────────────────────
 // 80mm 默认 42 列，58mm 为 32 列；每次渲染按纸宽生成一组排版函数。
@@ -339,17 +412,14 @@ function renderReceipt(data) {
   const docTitle = pick(data.document_title, "");
   if (docTitle) s += center(docTitle);
 
-  // 与浏览器预览保持一致：三种作废提示只取最优先的一种。
+  // 与浏览器预览保持一致：只保留演练/测试票据的作废提示，内部单不再打 NON-fiscal 横幅。
   const isMock = Boolean(data.is_mock || data.mock);
   const isTest = Boolean(data.is_test);
-  const nonFiscal = Boolean(data.non_fiscal || data.nonFiscal);
   const fiscalWarning = isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
     : isTest
       ? "PRUEBA · NO VÁLIDO COMO FACTURA"
-      : nonFiscal
-        ? "NO VÁLIDO COMO FACTURA"
-        : "";
+      : "";
   if (fiscalWarning) s += center(fiscalWarning);
 
   // 离线排队的小票：必须和浏览器预览一样醒目提示“待同步”。
@@ -667,14 +737,11 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
 
   const isMock = Boolean(data.is_mock || data.mock);
   const isTest = Boolean(data.is_test);
-  const nonFiscal = Boolean(data.non_fiscal || data.nonFiscal);
   const fiscalWarning = isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
     : isTest
       ? "PRUEBA · NO VÁLIDO COMO FACTURA"
-      : nonFiscal
-        ? "NO VÁLIDO COMO FACTURA"
-        : "";
+      : "";
   const offlinePending = Boolean(data.offline_pending || data.offlinePending);
   const offlineNote = String(pick(data.offline_note, data.offlineNote, "") || "").trim();
 
@@ -950,7 +1017,7 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
 // ───────────────────────── 送打印机 ─────────────────────────
 function writeTempTicket(payload) {
   const tmpFile = path.join(os.tmpdir(), `tos-print-${process.pid}-${Date.now()}.bin`);
-  const buffer = iconv.encode(renderReceipt(payload), CONFIG.encoding);
+  const buffer = encodeEscPos(renderReceipt(payload));
   fs.writeFileSync(tmpFile, buffer);
   return tmpFile;
 }
@@ -1054,7 +1121,8 @@ function handlePrintLabel(job) {
   const printer = resolvePrinter();
   if (!printer) throw new Error("No se encontró una impresora POS-80 en el sistema");
   assertPrinterReady(printer);
-  const bytes = Buffer.from(renderLabelEscpos(job), "latin1");
+  // 与热敏小票同一出口：先清洗再按 CP850 编码，不能用 latin1 直发（重音会错位）。
+  const bytes = encodeEscPos(renderLabelEscpos(job));
   spoolRawBuffer(printer, bytes);
   return printer;
 }
@@ -1285,4 +1353,4 @@ if (require.main !== module) {
   });
 }
 
-module.exports = { renderReceipt, renderLabelEscpos };
+module.exports = { renderReceipt, renderLabelEscpos, toPrinterText, encodeEscPos };

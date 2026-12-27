@@ -40,3 +40,37 @@ describe("usePosPrint.buildOrderReceiptData", () => {
     expect(data.payment.cashUsd).toBe(10);
   });
 });
+
+describe("usePosPrint.buildOrderReceiptData fiscal meta", () => {
+  const settings = ref({ company_name: "Tienda X", bcv_rate: 100, fiscal_mode_enabled: true });
+
+  it("internal sales carry no RECIBO INTERNO title and no non-fiscal flag", () => {
+    const print = usePosPrint(() => {}, settings);
+    const data = print.buildOrderReceiptData({
+      orderId: "D-9",
+      totalUsd: 10,
+      document_kind: "INTERNAL_SALE",
+      gross_amount_usd: 12,
+      discount_amount_usd: 2,
+      client_discount_percent: 16.67,
+    });
+    expect(data.document_title).toBe("");
+    expect(data.non_fiscal).toBe(false);
+    expect(data.gross_amount_usd).toBe(12);
+    expect(data.discount_amount_usd).toBe(2);
+    expect(data.client_discount_percent).toBe(16.67);
+  });
+
+  it("fiscal invoices keep the FACTURA title but still never flag non-fiscal", () => {
+    const print = usePosPrint(() => {}, settings);
+    const data = print.buildOrderReceiptData({
+      orderId: "F-1",
+      totalUsd: 10,
+      document_kind: "FISCAL_INVOICE",
+      fiscal_invoice_no: "00000123",
+    });
+    expect(data.document_title).toBe("FACTURA");
+    expect(data.non_fiscal).toBe(false);
+    expect(data.is_mock).toBe(false);
+  });
+});

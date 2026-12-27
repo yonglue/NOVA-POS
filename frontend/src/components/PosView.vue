@@ -1955,8 +1955,8 @@ const confirmAndPrint = async (approval = null) => {
       });
       const offlinePrint = {
         order_no: offlineData.order_no || null,
-        document_title: localize("RECIBO INTERNO"),
-        non_fiscal: true,
+        document_title: "",
+        non_fiscal: false,
         is_mock: false,
         is_test: false,
         fiscal_invoice_no: "",
@@ -1973,6 +1973,10 @@ const confirmAndPrint = async (approval = null) => {
         payment_terms: 0,
         client_debt_after: 0,
         paid_amount_usd: Number(totalPaidUsd.value || 0),
+        // 离线单也必须带折扣三件套，否则小票看不到折扣行（与在线小票同口径）。
+        gross_amount_usd: Number(grossGoodsUsd.value || 0),
+        discount_amount_usd: Number(discountAmountUsd.value || 0),
+        client_discount_percent: Number(effectiveDiscountPercent.value || 0),
         total_usd: Number(totalUsd.value || 0),
         total_bs: Number(totalUsd.value || 0) * Number(props.bcvRate || 0),
         base_usd: Number(totalBaseUsd.value || 0),
@@ -2111,14 +2115,9 @@ const confirmAndPrint = async (approval = null) => {
             : localize("FACTURA")
           : data.document_kind === "FISCAL_INVOICE"
             ? localize("FACTURA")
-            : isFiscalMode.value
-              ? localize("RECIBO INTERNO")
-              : "",
-      non_fiscal: Boolean(
-        !fiscalDoc &&
-          isFiscalMode.value &&
-          (data.document_kind || "INTERNAL_SALE") === "INTERNAL_SALE"
-      ),
+            : "",
+      // 内部单不再打印 "NO VÁLIDO COMO FACTURA" 横幅。
+      non_fiscal: false,
       // Mock 税控只用于演练；小票必须明确标注，不能看起来像真发票。
       is_mock: Boolean(fiscalDoc?.mock),
       is_test: fiscalDoc?.status === "TEST_ISSUED",

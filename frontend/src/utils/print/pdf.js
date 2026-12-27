@@ -4,7 +4,9 @@
 
 export const isDesktopShell = () =>
   typeof window !== "undefined" &&
-  (Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || ""));
+  (Boolean(window.pywebview) ||
+    Boolean(window.chrome && window.chrome.webview) ||
+    /WebView2/i.test(navigator.userAgent || ""));
 
 const downloadUrl = (url, filename) => {
   const link = document.createElement("a");

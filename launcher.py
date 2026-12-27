@@ -313,6 +313,51 @@ def _bootstrap(service_mode: bool):
     return base_dir, log_file, logger
 
 
+def _desktop_token(win, timeout: float = 1.0) -> str:
+    """在关闭前的窗口里读当前登录 token（桌面端存在 sessionStorage）。
+
+    evaluate_js 在 WebView 事件循环异常时会一直等信号量，所以放到子线程里
+    最多等 timeout 秒；读不到就返回空串，绝不阻塞关窗。
+    """
+    holder: dict[str, str] = {}
+
+    def _read():
+        try:
+            value = win.evaluate_js(
+                "(function(){try{return sessionStorage.getItem('tostiyk_token')"
+                "||localStorage.getItem('tostiyk_token')||'';}catch(e){return '';}})()"
+            )
+            holder["token"] = str(value or "").strip()
+        except Exception:
+            pass
+
+    t = threading.Thread(target=_read, daemon=True)
+    t.start()
+    t.join(timeout)
+    token = holder.get("token", "")
+    return "" if token in ("", "null", "undefined") else token
+
+
+def _post_desktop_logout(host: str, port: int, token: str, logger) -> None:
+    """关窗即退时给后端补一条 LOGOUT 审计（桌面端登录态在 sessionStorage，关窗即清）。"""
+    if not token:
+        return
+    import urllib.request
+
+    req = urllib.request.Request(
+        f"http://{host}:{port}/api/auth/logout",
+        data=b"",
+        method="POST",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1.5) as resp:
+            resp.read()
+        logger.info("关窗已写入退出登录审计")
+    except Exception as exc:
+        logger.warning("关窗退出审计请求失败: %s", exc)
+
+
 def main_service():
     """无界面服务模式：仅跑 uvicorn（供 NSSM 使用）。"""
     _base_dir, log_file, logger = _bootstrap(service_mode=True)
@@ -468,7 +513,14 @@ def main():
                         0x0030, 0, ctypes.byref(rect), 0
                     ):
                         win.resize(rect.right - rect.left, rect.bottom - rect.top)
-                        win.move(rect.left, rect.top)
+                        # SPI_GETWORKAREA 是物理像素；pywebview 的 move() 会自己乘
+                        # scale_factor，这里先除回去，避免高 DPI 下窗口偏移。
+                        sf = 1.0
+                        try:
+                            sf = float(getattr(getattr(win, "native", None), "scale_factor", 1) or 1)
+                        except Exception:
+                            sf = 1.0
+                        win.move(int(round(rect.left / sf)), int(round(rect.top / sf)))
                     else:
                         win.maximize()
                 else:
@@ -491,7 +543,14 @@ def main():
 
                     sw = ctypes.windll.user32.GetSystemMetrics(0)
                     sh = ctypes.windll.user32.GetSystemMetrics(1)
-                    win.move(max(0, (sw - LOGIN_WIDTH) // 2), max(0, (sh - LOGIN_HEIGHT) // 2))
+                    sf = 1.0
+                    try:
+                        sf = float(getattr(getattr(win, "native", None), "scale_factor", 1) or 1)
+                    except Exception:
+                        sf = 1.0
+                    x = max(0, (sw - LOGIN_WIDTH) // 2)
+                    y = max(0, (sh - LOGIN_HEIGHT) // 2)
+                    win.move(int(round(x / sf)), int(round(y / sf)))
                 logger.info("已回到登录卡片尺寸")
                 return True
             except Exception as exc:
@@ -664,6 +723,38 @@ def main():
         except Exception:
             _apply()
 
+    # 关窗即退：桌面端登录态存在 sessionStorage（关窗自动清空），
+    # 但后端需要一条 LOGOUT 审计。closing 事件是同步的，先取消这次关闭，
+    # 后台线程读 token → POST /api/auth/logout（最多等 1 秒）→ 再真正销毁窗口。
+    close_state = {"logging_out": False, "done": False}
+
+    def _on_main_closing():
+        if close_state["done"]:
+            return None
+        if close_state["logging_out"]:
+            # 二次触发（后台线程收尾时的 destroy）才放行
+            close_state["done"] = True
+            return None
+        close_state["logging_out"] = True
+        win = _holders.get("window")
+
+        def _worker():
+            try:
+                token = _desktop_token(win) if win is not None else ""
+                _post_desktop_logout(HOST, PORT, token, logger)
+            except Exception as exc:
+                logger.warning("关窗退出登录处理失败: %s", exc)
+            finally:
+                close_state["done"] = True
+                try:
+                    if win is not None:
+                        win.destroy()
+                except Exception as exc:
+                    logger.warning("关窗收尾失败: %s", exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return False
+
     def _boot():
         # 如果端口已经有后台服务在跑（比如安装器注册的 Windows 服务），直接跳过启动
         started_local = False
@@ -712,6 +803,7 @@ def main():
         if splash is not None:
             window.events.loaded += _on_main_loaded
         window.events.loaded += _hide_window_border
+        window.events.closing += _on_main_closing
         if lock_js:
             window.events.loaded += _apply_lock
 

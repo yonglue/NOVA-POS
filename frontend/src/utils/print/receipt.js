@@ -347,13 +347,12 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     has(type) && opts[type] && opts[type][key] !== undefined ? opts[type][key] : fallback;
 
   const hasDebt = totals.debt > 0.01;
+  // 内部单不再打印 "NO VÁLIDO COMO FACTURA" 横幅；只保留演练/测试票据的作废提示。
   const fiscalWarning = doc.isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
     : doc.isTest
       ? "PRUEBA · NO VÁLIDO COMO FACTURA"
-      : doc.nonFiscal
-        ? "NO VÁLIDO COMO FACTURA"
-        : "";
+      : "";
   const render_header = () => {
     const head = [];
     if (opt("header", "show_company", true) && company.name) {
@@ -612,13 +611,12 @@ export function renderThermalHtml(data = {}, options = {}) {
   if (blocks) return renderThermalTemplateHtml(model, blocks, paper === "thermal58", template.settings || {});
   const { company, doc, client, items, totals, payments } = model;
   const hasDebt = totals.debt > 0.01;
+  // 内部单不再打印 "NO VÁLIDO COMO FACTURA" 横幅；只保留演练/测试票据的作废提示。
   const fiscalWarning = doc.isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
     : doc.isTest
       ? "PRUEBA · NO VÁLIDO COMO FACTURA"
-      : doc.nonFiscal
-        ? "NO VÁLIDO COMO FACTURA"
-        : "";
+      : "";
 
   return `<!DOCTYPE html>
 <html>

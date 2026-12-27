@@ -142,6 +142,13 @@
           <!-- 右侧：金额与操作 -->
           <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-3 shrink-0 md:w-[400px]">
             <div class="flex flex-col items-start md:items-end">
+              <div v-if="orderDiscount(order) > 0.005" class="text-[11px] font-mono text-muted">
+                <template v-if="orderGross(order) > 0">
+                  {{ $tv("Bruto") }} {{ formatMoney(orderGross(order)) }} ·
+                </template>
+                {{ $tv("Descuento") }}<template v-if="orderDiscountPercent(order) > 0"> ({{ formatNumber(orderDiscountPercent(order), 2) }}%)</template>
+                <span class="font-bold text-warning">-{{ formatMoney(orderDiscount(order)) }}</span>
+              </div>
               <div
                 :class="[
                   'text-base font-black font-mono',
@@ -169,31 +176,34 @@
                 </span>
               </template>
               <template v-else>
+                <!-- A4 只属于 Mayor（批发）历史；Detal 历史只留 80mm 小票入口。 -->
+                <template v-if="isWholesale">
+                  <AppButton
+                    variant="secondary"
+                    size="lg"
+                    data-testid="pos-preview-a4-btn"
+                    :icon="FileText"
+                    :loading="printingA4"
+                    :disabled="printingA4"
+                    @click.stop="$emit('preview', order)"
+                  >
+                    {{ $tv("Ver A4") }}
+                  </AppButton>
+                  <AppButton
+                    variant="secondary"
+                    size="lg"
+                    data-testid="pos-reprint-a4-btn"
+                    :icon="Printer"
+                    :loading="printingA4"
+                    :disabled="printingA4"
+                    @click.stop="$emit('reprint', order)"
+                  >
+                    {{ $tv("Imprimir A4") }}
+                  </AppButton>
+                </template>
                 <AppButton
                   variant="secondary"
-                  size="md"
-                  data-testid="pos-preview-a4-btn"
-                  :icon="FileText"
-                  :loading="printingA4"
-                  :disabled="printingA4"
-                  @click.stop="$emit('preview', order)"
-                >
-                  {{ $tv("Ver A4") }}
-                </AppButton>
-                <AppButton
-                  variant="secondary"
-                  size="md"
-                  data-testid="pos-reprint-a4-btn"
-                  :icon="Printer"
-                  :loading="printingA4"
-                  :disabled="printingA4"
-                  @click.stop="$emit('reprint', order)"
-                >
-                  {{ $tv("Imprimir A4") }}
-                </AppButton>
-                <AppButton
-                  variant="secondary"
-                  size="md"
+                  size="lg"
                   data-testid="pos-preview-thermal-btn"
                   :icon="Eye"
                   @click.stop="$emit('thermal-preview', order)"
@@ -202,12 +212,12 @@
                 </AppButton>
                 <AppButton
                   variant="secondary"
-                  size="md"
+                  size="lg"
                   data-testid="pos-reprint-thermal-btn"
                   :icon="Receipt"
                   @click.stop="$emit('thermal', order)"
                 >
-                  {{ $tv("Ticket 80mm") }}
+                  {{ $tv("Reimprimir ticket") }}
                 </AppButton>
               </template>
               <AppButton
@@ -299,7 +309,7 @@ import AppEmptyState from "../ui/AppEmptyState.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
 import { useI18n, localize } from "../../composables/useI18n";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, formatNumber } from "../../utils/money";
 import ConfirmDialog from "../ConfirmDialog.vue";
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
@@ -391,6 +401,13 @@ const setDateAll = () => {
 
 const refundedAmount = (order) =>
   Math.max(0, Number(order.refundedAmountUsd ?? order.refunded_amount_usd ?? 0));
+// 折扣三件套：历史接口返回 grossAmountUsd / discountAmountUsd / clientDiscountPercent。
+const orderGross = (order) =>
+  Number(order.grossAmountUsd ?? order.gross_amount_usd ?? 0);
+const orderDiscount = (order) =>
+  Number(order.discountAmountUsd ?? order.discount_amount_usd ?? 0);
+const orderDiscountPercent = (order) =>
+  Number(order.clientDiscountPercent ?? order.client_discount_percent ?? 0);
 const netOrderTotal = (order) =>
   Math.max(0, Number(order.totalUsd || order.total_usd || 0) - refundedAmount(order));
 

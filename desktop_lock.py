@@ -20,6 +20,7 @@ DEFAULTS = {
     "block_translate": True,      # 禁翻译弹窗
     "allow_copy": True,           # 允许 Ctrl+C 复制
     "block_shortcuts": True,      # 禁 Ctrl+U 看源码 / Ctrl+S 存网页
+    "block_zoom": True,           # 禁页面缩放：Ctrl+滚轮 / 触控板捏合 / Ctrl + + - 0
 }
 
 CONFIG_FILENAME = "desktop_lock.json"
@@ -99,6 +100,26 @@ def build_js(cfg: dict) -> str:
                 "true" if block_devtools else "false",
                 "true" if block_shortcuts else "false",
             )
+        )
+
+    if cfg.get("block_zoom"):
+        body.append(
+            """
+  // 禁页面缩放：Ctrl+滚轮、触控板捏合（Chromium 里捏合也发 ctrl+wheel）、
+  // Ctrl/Cmd + + - = _ 0，以及 WebKit 的 gesture 事件。
+  window.addEventListener('wheel', function (e) {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); e.stopPropagation(); }
+  }, { passive: false, capture: true });
+  document.addEventListener('keydown', function (e) {
+    var ctrl = e.ctrlKey || e.metaKey;
+    var k = e.key || '';
+    if (ctrl && ['+', '-', '=', '_', '0', 'Add', 'Subtract'].indexOf(k) !== -1) {
+      e.preventDefault(); e.stopPropagation();
+    }
+  }, true);
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { e.preventDefault(); }, true);
+  });"""
         )
 
     if not cfg.get("allow_copy"):
