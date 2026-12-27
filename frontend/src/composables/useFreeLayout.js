@@ -10,6 +10,7 @@ export function useFreeLayout(ctx) {
     LABEL_LAYOUT_BLOCKS,
     LAYOUT_STYLE_DEFAULTS,
     LAYOUT_STYLE_KEYS,
+    a4ContentSize,
     clearElementSelection,
     draft,
     editorOpen,
@@ -24,7 +25,6 @@ export function useFreeLayout(ctx) {
     layoutMode,
     layoutOverlap,
     onPreviewLoad,
-    orientationSupported,
     previewEditPage,
     resetHistory,
     savedSnapshot,
@@ -87,19 +87,6 @@ const selectedLayoutStyleBlock = computed(() => {
 
 const selectedLayoutStyle = computed(() => layoutStyleFor(selectedLayoutStyleBlock.value || ""));
 
-/** 与 pdfPreview 的页面边距/内容区算法保持一致（订单类 PDF 自由排版逻辑内容区）。 */
-const a4ContentSize = computed(() => {
-  const headerBlock = (draft.value?.blocks || []).find((block) => block && block.type === "header");
-  const rawMargin = Number(headerBlock?.options?.page_margin_mm) || 0;
-  const margin = rawMargin >= 5 && rawMargin <= 20 ? rawMargin : 16;
-  const landscape = orientationSupported.value && draft.value?.orientation === "landscape";
-  const pageW = landscape ? 297 : 210;
-  const pageH = landscape ? 210 : 297;
-  return {
-    w: Math.max(20, pageW - 2 * margin),
-    h: Math.max(20, pageH - margin - 34),
-  };
-});
 const selectedLayoutBox = computed(() => {
   const type = selectedLayoutStyleBlock.value;
   if (!type) return null;
@@ -405,7 +392,6 @@ watch(isLayoutActive, () => {
 
 
   return {
-    a4ContentSize,
     captureA4LayoutPositions,
     captureLabelLayoutPositions,
     clearLayoutEntryState,

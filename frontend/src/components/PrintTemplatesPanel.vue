@@ -1318,6 +1318,19 @@ const orientationSupported = computed(() => {
   const families = meta.value?.orientation?.supported_families || ["pdf", "statement", "report", "payslip"];
   return families.includes(family.value);
 });
+/** 与 pdfPreview 的页面边距/内容区算法保持一致（订单类 PDF 自由排版逻辑内容区）。 */
+const a4ContentSize = computed(() => {
+  const headerBlock = (draft.value?.blocks || []).find((block) => block && block.type === "header");
+  const rawMargin = Number(headerBlock?.options?.page_margin_mm) || 0;
+  const margin = rawMargin >= 5 && rawMargin <= 20 ? rawMargin : 16;
+  const landscape = orientationSupported.value && draft.value?.orientation === "landscape";
+  const pageW = landscape ? 297 : 210;
+  const pageH = landscape ? 210 : 297;
+  return {
+    w: Math.max(20, pageW - 2 * margin),
+    h: Math.max(20, pageH - margin - 34),
+  };
+});
 const orientationDefault = computed(
   () => meta.value?.orientation?.defaults?.[current.value?.doc_type] || (current.value?.doc_type === "client_statement" ? "landscape" : "portrait"),
 );
@@ -2465,7 +2478,7 @@ const {
   ELEMENT_FALLBACK_DEFAULTS,
   ELEMENT_SNIPPET_LIMIT,
   ELEMENT_SNIPPET_STORAGE_KEY,
-  a4ContentSize: computed(() => a4ContentSize.value),
+  a4ContentSize,
   activateElementLayout,
   draft,
   elementFieldDefs,
@@ -2499,7 +2512,7 @@ const {
   resetSelectedElementPosition,
   setSelectedElementsLocked,
 } = useElementActions({
-  a4ContentSize: computed(() => a4ContentSize.value),
+  a4ContentSize,
   clearElementSelection,
   draft,
   elementBoundsFor,
@@ -2741,7 +2754,6 @@ const isLayoutTarget = computed(() => isLabelLayoutTarget.value || isA4LayoutTar
 const isLayoutActive = computed(() => layoutMode.value && isLayoutTarget.value);
 
 const {
-  a4ContentSize,
   captureA4LayoutPositions,
   captureLabelLayoutPositions,
   clearLayoutEntryState,
@@ -2766,6 +2778,7 @@ const {
   LABEL_LAYOUT_BLOCKS,
   LAYOUT_STYLE_DEFAULTS,
   LAYOUT_STYLE_KEYS,
+  a4ContentSize,
   clearElementSelection,
   draft,
   editorOpen,
@@ -2780,7 +2793,6 @@ const {
   layoutMode,
   layoutOverlap,
   onPreviewLoad,
-  orientationSupported,
   previewEditPage,
   resetHistory: (...args) => resetHistory(...args),
   savedSnapshot,
