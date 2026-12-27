@@ -14,29 +14,24 @@
     
     <!-- 纯表格区域：滚到底自动补行（审计 4.12 P1-3） -->
     <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-      <div
-        class="min-h-0 flex-1 overflow-auto"
-        data-testid="audit-table-scroll"
-      >
-        <table class="w-full min-w-[1040px] text-left border-collapse erp-table-sticky">
-          <thead>
-            <tr class="font-semibold text-secondary">
-              <th class="px-4 w-12 text-center">#</th>
-              <th class="px-4 w-56">{{ $tv('Código') }}</th>
-              <th class="px-4">{{ $tv('Producto') }}</th>
-              <th class="px-4 text-center w-32">{{ $tv('Stock Sistema') }}</th>
-              <th class="px-4 text-center w-32">{{ $tv('Cant. Real') }}</th>
-              <th class="px-4 text-center w-32">{{ $tv('Diferencia') }}</th>
-              <th class="px-4 w-56">{{ $tv('Motivo (si hay diferencia)') }}</th>
-              <th class="w-10" aria-label="remove"></th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line/60 text-sm">
-            <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
-            <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
-            
-            <!-- 1. Código 搜索输入框 -->
-            <td class=" px-2 relative">
+      <div data-testid="audit-table-scroll" class="flex min-h-0 flex-1 flex-col">
+        <BaseTable
+          fill
+          embedded
+          class="text-sm"
+          :columns="auditColumns"
+          :data="rows"
+          row-key="__key"
+          min-width="min-w-[1040px]"
+          :sticky-first-column="false"
+          :is-row-active="(row) => rows.indexOf(row) === activeRowIndex"
+          :empty-text="localize('Sin líneas')"
+        >
+          <template #cell-index="{ index }">
+            <span class="font-mono text-muted">{{ index + 1 }}</span>
+          </template>
+          <template #cell-code="{ row, index }">
+            <div class="relative">
               <input
                 :ref="el => setCodeRef(el, index)"
                 v-model="row.codeQuery"
@@ -47,7 +42,6 @@
                 :placeholder="$tv('Buscar código...')"
                 class="erp-cell-input font-semibold"
               />
-              
               <!-- 下拉搜索结果 -->
               <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
                 <ul class="overflow-y-auto" :style="dropdownListStyle">
@@ -60,86 +54,73 @@
                   </li>
                 </ul>
               </div>
-            </td>
-            
-            <!-- 2. 产品名称 -->
-            <td class="px-2">
-              <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
-            </td>
-            
-            <!-- 3. 系统库存 -->
-            <td class="px-2">
-              <div class="erp-cell-input flex items-center justify-center font-mono text-muted">
-                {{ row.part ? formatQty(row.part.stock) : '-' }}
-              </div>
-            </td>
-            
-            <!-- 4. 实际数量输入 -->
-            <td class=" px-2">
-              <input
-                :ref="el => setQtyRef(el, index)"
-                v-model.number="row.actual_qty"
-                @keydown="handleQtyKeydown($event, index)"
-                @input="onQtyInput(index)"
-                @focus="handleFocus(index)"
-                type="number"
-                min="0"
-                :step="qtyStep(Boolean(row.part?.base_unit_allows_decimal))"
-                :inputmode="qtyInputMode(Boolean(row.part?.base_unit_allows_decimal))"
-                placeholder="0"
-                class="erp-cell-input text-center font-bold"
-                :disabled="!row.part"
-              />
-            </td>
-            
-            <!-- 5. 差异计算 -->
-            <td class="px-2">
-              <div
-                class="erp-cell-input flex items-center justify-center font-mono font-black"
-                :class="
-                  !row.part || row.actual_qty === null || row.actual_qty === '' || getDiff(row) === 0
-                    ? 'text-muted'
-                    : getDiff(row) > 0
-                      ? 'text-success'
-                      : 'text-danger'
-                "
-              >
-                <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''">-</span>
-                <span v-else-if="getDiff(row) === 0">0</span>
-                <span v-else-if="getDiff(row) > 0">+{{ formatQty(getDiff(row)) }}</span>
-                <span v-else>{{ formatQty(getDiff(row)) }}</span>
-              </div>
-            </td>
-            
-            <!-- 6. 原因输入 -->
-            <td class=" px-2">
-              <input
-                :ref="el => setReasonRef(el, index)"
-                v-model="row.reason"
-                @keydown="handleReasonKeydown($event, index)"
-                @focus="handleFocus(index)"
-                type="text"
-                :placeholder="$tv('Ej: Producto dañado...')"
-                class="erp-cell-input text-secondary"
-                :disabled="!row.part || row.actual_qty === null || row.actual_qty === ''"
-              />
-            </td>
-
-            <!-- 7. 删除行（审计 4.12 P1-3：选错商品可清掉，不再只能覆盖） -->
-            <td class="px-2 text-center">
-              <AppButton
-                variant="danger-soft"
-                size="xs"
-                icon-only
-                :icon="Trash2"
-                :tooltip="$tv('Eliminar fila')"
-                :data-testid="'audit-remove-row-' + index"
-                @click="removeRow(index)"
-              />
-            </td>
-          </tr>
-        </tbody>
-        </table>
+            </div>
+          </template>
+          <template #cell-product="{ row }">
+            <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
+          </template>
+          <template #cell-system_stock="{ row }">
+            <div class="erp-cell-input flex items-center justify-center font-mono text-muted">
+              {{ row.part ? formatQty(row.part.stock) : '-' }}
+            </div>
+          </template>
+          <template #cell-actual_qty="{ row, index }">
+            <input
+              :ref="el => setQtyRef(el, index)"
+              v-model.number="row.actual_qty"
+              @keydown="handleQtyKeydown($event, index)"
+              @input="onQtyInput(index)"
+              @focus="handleFocus(index)"
+              type="number"
+              min="0"
+              :step="qtyStep(Boolean(row.part?.base_unit_allows_decimal))"
+              :inputmode="qtyInputMode(Boolean(row.part?.base_unit_allows_decimal))"
+              placeholder="0"
+              class="erp-cell-input text-center font-bold"
+              :disabled="!row.part"
+            />
+          </template>
+          <template #cell-diff="{ row }">
+            <div
+              class="erp-cell-input flex items-center justify-center font-mono font-black"
+              :class="
+                !row.part || row.actual_qty === null || row.actual_qty === '' || getDiff(row) === 0
+                  ? 'text-muted'
+                  : getDiff(row) > 0
+                    ? 'text-success'
+                    : 'text-danger'
+              "
+            >
+              <span v-if="!row.part || row.actual_qty === null || row.actual_qty === ''">-</span>
+              <span v-else-if="getDiff(row) === 0">0</span>
+              <span v-else-if="getDiff(row) > 0">+{{ formatQty(getDiff(row)) }}</span>
+              <span v-else>{{ formatQty(getDiff(row)) }}</span>
+            </div>
+          </template>
+          <template #cell-reason="{ row, index }">
+            <input
+              :ref="el => setReasonRef(el, index)"
+              v-model="row.reason"
+              @keydown="handleReasonKeydown($event, index)"
+              @focus="handleFocus(index)"
+              type="text"
+              :placeholder="$tv('Ej: Producto dañado...')"
+              class="erp-cell-input text-secondary"
+              :disabled="!row.part || row.actual_qty === null || row.actual_qty === ''"
+            />
+          </template>
+          <template #cell-remove="{ index }">
+            <AppButton
+              variant="danger-soft"
+              size="xs"
+              icon-only
+              :icon="Trash2"
+              :tooltip="$tv('Eliminar fila')"
+              :data-testid="'audit-remove-row-' + index"
+              @click.stop="removeRow(index)"
+            />
+          </template>
+        </BaseTable>
       </div>
 
       <!-- 上一笔盘点结果：batch_no 可追溯（审计 4.12 P2） -->
@@ -199,6 +180,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { useFixedDropdown } from "../composables/useFixedDropdown";
 import { notifyInventoryChanged } from "../composables/useInventorySync";
 import AppButton from "./ui/AppButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
 
 const { showToast } = useNotifications();
 const submissionId = ref("");
@@ -214,7 +196,9 @@ const isSubmitting = ref(false);
 const lastResult = ref(null);
 let searchTimer;
 
+let rowSeq = 0;
 const emptyRow = () => ({
+  __key: ++rowSeq,
   codeQuery: "",
   part: null,
   actual_qty: null,
@@ -225,6 +209,17 @@ const emptyRow = () => ({
 
 const initRows = () => Array.from({ length: INITIAL_ROWS }, emptyRow);
 const rows = ref(initRows());
+
+const auditColumns = computed(() => [
+  { key: "index", label: "#", align: "center", headerClass: "px-4 w-12", cellClass: "px-4" },
+  { key: "code", label: localize("Código"), headerClass: "px-2 w-56", cellClass: "px-2" },
+  { key: "product", label: localize("Producto"), headerClass: "px-2", cellClass: "px-2" },
+  { key: "system_stock", label: localize("Stock Sistema"), align: "center", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "actual_qty", label: localize("Cant. Real"), align: "center", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "diff", label: localize("Diferencia"), align: "center", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "reason", label: localize("Motivo (si hay diferencia)"), headerClass: "px-2 w-56", cellClass: "px-2" },
+  { key: "remove", label: "", align: "center", headerClass: "px-2 w-10", cellClass: "px-2 text-center" },
+]);
 
 // Refs 用于键盘导航
 const codeRefs = ref([]);

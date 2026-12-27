@@ -86,66 +86,63 @@
             <p class="text-sm font-semibold text-secondary">{{ $tv('Sin movimientos') }}</p>
             <p class="mt-1 text-xs text-muted">{{ $tv('Este cliente todavía no tiene cargos ni cobros.') }}</p>
           </div>
-          <div v-else class="max-h-[calc(90vh-380px)] overflow-y-auto">
-            <table class="w-full min-w-[520px] border-collapse text-left text-sm">
-              <thead class="sticky top-0 z-10">
-                <tr class="border-b border-line bg-surface-raised text-[11px] font-bold uppercase tracking-wider text-muted">
-                  <th class="px-3 py-2">{{ $tv('Fecha') }}</th>
-                  <th class="px-3 py-2">{{ $tv('Documento') }}</th>
-                  <th class="px-3 py-2 text-right">{{ $tv('Cargo') }}</th>
-                  <th class="px-3 py-2 text-right">{{ $tv('Abono') }}</th>
-                  <th class="px-3 py-2 text-right">{{ $tv('Saldo') }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-line">
-                <tr v-for="tx in ledger" :key="tx.key" class="hover:bg-surface-raised/60">
-                  <td class="whitespace-nowrap px-3 py-2 font-mono text-[11px] text-muted">
-                    {{ shortDate(tx.timestamp) }}
-                  </td>
-                  <td class="px-3 py-2">
-                    <div class="flex flex-wrap items-center gap-1">
-                      <p class="font-mono text-xs font-semibold text-primary">{{ tx.reference || '—' }}</p>
-                      <span
-                        v-if="tx.voided"
-                        class="rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger"
-                      >{{ $tv('Anulado') }}</span>
-                    </div>
-                    <p class="text-[10px] text-muted">
-                      {{ typeLabel(tx.type) }}
-                      <span v-if="tx.type === 'CLIENT_REPAYMENT' && tx.bcv_rate">
-                        · {{ rateText(tx.bcv_rate) }}
-                      </span>
-                      <span v-if="tx.payment_method" class="uppercase"> · {{ localize(tx.payment_method) }}</span>
-                    </p>
-                    <p v-if="tx.voided" class="mt-0.5 text-[10px] text-danger">
-                      {{ $tv('Anulado por') }} {{ tx.voided_by || '—' }}
-                      <span v-if="tx.voided_at"> · {{ shortDate(tx.voided_at) }}</span>
-                    </p>
-                    <p v-if="tx.voided && tx.void_reason" class="mt-0.5 text-[10px] text-danger">
-                      {{ $tv('Motivo') }}: {{ tx.void_reason }}
-                    </p>
-                  </td>
-                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono text-danger">
-                    {{ tx.balance_change_usd > 0 ? money(tx.balance_change_usd) : '' }}
-                  </td>
-                  <td
-                    class="whitespace-nowrap px-3 py-2 text-right font-mono"
-                    :class="tx.voided ? 'text-muted line-through' : 'text-success'"
-                  >
-                    <template v-if="tx.voided">
-                      {{ money(Number(tx.amount_usd || 0) - Number(tx.change_usd || 0)) }}
-                    </template>
-                    <template v-else>
-                      {{ tx.balance_change_usd < 0 ? money(-tx.balance_change_usd) : '' }}
-                    </template>
-                  </td>
-                  <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold text-primary">
-                    {{ money(tx.balance_after_usd) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <BaseTable
+            v-else
+            embedded
+            :columns="ledgerColumns"
+            :data="ledger"
+            row-key="key"
+            min-width="min-w-[520px]"
+            max-height="calc(90vh - 380px)"
+            :sticky-first-column="false"
+            :empty-text="$tv('Sin movimientos')"
+          >
+            <template #cell-timestamp="{ row: tx }">
+              <span class="whitespace-nowrap font-mono text-[11px] text-muted">{{ shortDate(tx.timestamp) }}</span>
+            </template>
+            <template #cell-reference="{ row: tx }">
+              <div class="flex flex-wrap items-center gap-1">
+                <p class="font-mono text-xs font-semibold text-primary">{{ tx.reference || '—' }}</p>
+                <span
+                  v-if="tx.voided"
+                  class="rounded bg-danger/15 px-1.5 py-0.5 text-[10px] font-bold text-danger"
+                >{{ $tv('Anulado') }}</span>
+              </div>
+              <p class="text-[10px] text-muted">
+                {{ typeLabel(tx.type) }}
+                <span v-if="tx.type === 'CLIENT_REPAYMENT' && tx.bcv_rate">
+                  · {{ rateText(tx.bcv_rate) }}
+                </span>
+                <span v-if="tx.payment_method" class="uppercase"> · {{ localize(tx.payment_method) }}</span>
+              </p>
+              <p v-if="tx.voided" class="mt-0.5 text-[10px] text-danger">
+                {{ $tv('Anulado por') }} {{ tx.voided_by || '—' }}
+                <span v-if="tx.voided_at"> · {{ shortDate(tx.voided_at) }}</span>
+              </p>
+              <p v-if="tx.voided && tx.void_reason" class="mt-0.5 text-[10px] text-danger">
+                {{ $tv('Motivo') }}: {{ tx.void_reason }}
+              </p>
+            </template>
+            <template #cell-charge="{ row: tx }">
+              <span class="whitespace-nowrap font-mono text-danger">{{ tx.balance_change_usd > 0 ? money(tx.balance_change_usd) : '' }}</span>
+            </template>
+            <template #cell-payment="{ row: tx }">
+              <span
+                class="whitespace-nowrap font-mono"
+                :class="tx.voided ? 'text-muted line-through' : 'text-success'"
+              >
+                <template v-if="tx.voided">
+                  {{ money(Number(tx.amount_usd || 0) - Number(tx.change_usd || 0)) }}
+                </template>
+                <template v-else>
+                  {{ tx.balance_change_usd < 0 ? money(-tx.balance_change_usd) : '' }}
+                </template>
+              </span>
+            </template>
+            <template #cell-balance="{ row: tx }">
+              <span class="whitespace-nowrap font-mono font-semibold text-primary">{{ money(tx.balance_after_usd) }}</span>
+            </template>
+          </BaseTable>
         </section>
 
         <!-- 右：操作 / 未付单据 / 资料 -->
@@ -300,6 +297,7 @@ import { clientDisplayName, clientSecondaryName, formatDiscountPercent } from ".
 import { normalizeTier } from "../../utils/pricing";
 import AppButton from "../ui/AppButton.vue";
 import DialogShell from "../ui/DialogShell.vue";
+import BaseTable from "../ui/BaseTable.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
 const props = defineProps({
@@ -382,6 +380,14 @@ const shortDate = (iso) => {
     .split("-");
   return `${day}/${month}/${year}`;
 };
+
+const ledgerColumns = computed(() => [
+  { key: "timestamp", label: localize("Fecha"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "reference", label: localize("Documento"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "charge", label: localize("Cargo"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "payment", label: localize("Abono"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "balance", label: localize("Saldo"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
 
 const ledger = computed(() => {
   const rows = (props.statement?.transactions || []).map((tx, index) => ({

@@ -12,141 +12,137 @@
 
       <div :class="embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs' : 'flex min-h-0 flex-1 flex-col overflow-hidden'">
 
-        <div :class="embedded ? 'min-h-0 flex-1 overflow-auto' : 'min-h-0 flex-1 overflow-auto p-4 md:p-5'">
-          <table class="w-full min-w-[1040px] text-left border-collapse erp-table-sticky">
-            <thead>
-              <tr class="font-semibold text-secondary">
-                <th class="px-4 w-12 text-center">#</th>
-                <th class="px-4 w-56">{{ $tv('Código') }}</th>
-                <th class="px-4 min-w-[220px]">{{ $tv('Producto') }}</th>
-                <th class="px-4 text-center w-24">{{ $tv('Stock') }}</th>
-                <th class="px-4 w-28 text-center">{{ $tv('Cant.') }}</th>
-                <th class="px-4 w-32">{{ $tv('Unidad') }}</th>
-                <th class="px-4 w-32 text-right">{{ $tv('Precio') }}</th>
-                <th class="px-4 w-32 text-right">{{ $tv('Subtotal') }}</th>
-                <th class="px-4 w-12 text-center"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line/60 text-sm">
-              <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
-                <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
-                
-                <!-- 1. Código 列 -->
-                <td class=" px-2 relative">
-                  <input
-                    :ref="el => setCodeRef(el, index)"
-                    v-model="row.codeQuery"
-                    @input="handleInput(index)"
-                    @keydown="handleCodeKeydown($event, index)"
-                    @focus="handleCodeFocus(index)"
-                    type="text"
-                    :placeholder="$tv('Buscar código o nombre')"
-                    class="erp-cell-input font-semibold"
-                  />
-                  
-                  <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
-                    <ul v-if="row.searchResults.length > 0" class="overflow-y-auto" :style="dropdownListStyle">
-                      <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex items-center justify-between gap-3', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
-                        :data-batch-row="index"
-                        :data-idx="i">
-                        <div class="min-w-0">
-                          <span class="font-bold text-primary block truncate">{{ item.name }}</span>
-                          <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
-                        </div>
-                        <span class="shrink-0 font-mono text-[10px] text-muted">{{ $tv('Stock') }}: {{ formatQty(item.stock) }}</span>
-                      </li>
-                    </ul>
-                    <p v-else-if="row.searching" class="px-3 py-3 text-xs text-muted">{{ $tv('Buscando...') }}</p>
-                    <p v-else-if="row.searchError" class="px-3 py-3 text-xs text-danger">{{ $tv('No se pudo buscar. Intente de nuevo.') }}</p>
-                    <p v-else class="px-3 py-3 text-xs text-muted">{{ $tv('Sin resultados') }}</p>
-                    <p v-if="row.searchResults.length > 0" class="border-t border-line px-3 py-1.5 text-[10px] text-muted">
-                      {{ row.searchResults.length }} / {{ row.searchTotal }} {{ $tv('resultados') }} · {{ $tv('Use ↑↓ y Enter') }}
-                    </p>
-                  </div>
-                </td>
+        <div :class="embedded ? 'flex min-h-0 flex-1 flex-col' : 'flex min-h-0 flex-1 flex-col overflow-hidden p-4 md:p-5'">
+          <BaseTable
+            fill
+            embedded
+            class="text-sm"
+            :columns="batchColumns"
+            :data="rows"
+            row-key="__key"
+            min-width="min-w-[1040px]"
+            :sticky-first-column="false"
+            :is-row-active="(row) => rows.indexOf(row) === activeRowIndex"
+            :empty-text="$tv('Sin líneas')"
+          >
+            <template #cell-index="{ index }">
+              <span class="font-mono text-muted">{{ index + 1 }}</span>
+            </template>
 
-                <!-- 2. Producto -->
-                <td class="px-2">
-                  <div class="erp-cell-input flex items-center truncate font-semibold" :class="row.part ? 'text-primary' : 'text-muted'" :title="row.part?.name || ''">{{ row.part?.name || '—' }}</div>
-                </td>
+            <!-- 1. Código 列 -->
+            <template #cell-code="{ row, index }">
+              <input
+                :ref="el => setCodeRef(el, index)"
+                v-model="row.codeQuery"
+                @input="handleInput(index)"
+                @keydown="handleCodeKeydown($event, index)"
+                @focus="handleCodeFocus(index)"
+                type="text"
+                :placeholder="$tv('Buscar código o nombre')"
+                class="erp-cell-input font-semibold"
+              />
 
-                <!-- 3. 库存只读 -->
-                <td class="px-2">
-                  <div class="erp-cell-input flex items-center justify-center font-mono" :class="row.part && isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">
-                    {{ row.part ? formatQty(row.part.stock) : '-' }}
-                  </div>
-                </td>
+              <div v-if="activeDropdownIndex === index && (row.searchResults.length > 0 || row.searching || row.searchError || row.searchTouched)" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
+                <ul v-if="row.searchResults.length > 0" class="overflow-y-auto" :style="dropdownListStyle">
+                  <li v-for="(item, i) in row.searchResults" :key="item.id" @mousedown.prevent="selectPart(index, item)" :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex items-center justify-between gap-3', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
+                    :data-batch-row="index"
+                    :data-idx="i">
+                    <div class="min-w-0">
+                      <span class="font-bold text-primary block truncate">{{ item.name }}</span>
+                      <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
+                    </div>
+                    <span class="shrink-0 font-mono text-[10px] text-muted">{{ $tv('Stock') }}: {{ formatQty(item.stock) }}</span>
+                  </li>
+                </ul>
+                <p v-else-if="row.searching" class="px-3 py-3 text-xs text-muted">{{ $tv('Buscando...') }}</p>
+                <p v-else-if="row.searchError" class="px-3 py-3 text-xs text-danger">{{ $tv('No se pudo buscar. Intente de nuevo.') }}</p>
+                <p v-else class="px-3 py-3 text-xs text-muted">{{ $tv('Sin resultados') }}</p>
+                <p v-if="row.searchResults.length > 0" class="border-t border-line px-3 py-1.5 text-[10px] text-muted">
+                  {{ row.searchResults.length }} / {{ row.searchTotal }} {{ $tv('resultados') }} · {{ $tv('Use ↑↓ y Enter') }}
+                </p>
+              </div>
+            </template>
 
-                <!-- 4. 数量列 -->
-                <td class=" px-2">
-                  <input
-                    :ref="el => setQtyRef(el, index)"
-                    v-model.number="row.quantity"
-                    @keydown="handleQtyKeydown($event, index)"
-                    @focus="handleFocus(index)"
-                    type="number"
-                    :min="allowDecimalForRow(row) ? '0.001' : '1'"
-                    :step="qtyStep(allowDecimalForRow(row))"
-                    :inputmode="allowDecimalForRow(row) ? 'decimal' : 'numeric'"
-                    placeholder="0"
-                    class="erp-cell-input text-center font-bold"
-                    :disabled="!row.part"
-                    @change="normalizeRowQty(row)"
-                  />
-                </td>
+            <!-- 2. Producto -->
+            <template #cell-product="{ row }">
+              <div class="erp-cell-input flex items-center truncate font-semibold" :class="row.part ? 'text-primary' : 'text-muted'" :title="row.part?.name || ''">{{ row.part?.name || '—' }}</div>
+            </template>
 
-                <!-- 5. 单位列 -->
-                <td class=" px-2">
-                  <select
-                    :ref="el => setUnitRef(el, index)"
-                    v-model="row.unit"
-                    @change="normalizeRowQty(row)"
-                    @keydown="handleUnitKeydown($event, index)"
-                    @focus="handleFocus(index)"
-                    class="erp-cell-input font-bold text-secondary"
-                    :disabled="!row.part"
-                  >
-                    <option value="base">{{ $tv('Unidad') }}</option>
-                    <option v-if="row.part?.packaging_qty > 1" value="packaging">{{ localizeTemplate("Empaque (x{qty})", { qty: row.part.packaging_qty }) }}</option>
-                  </select>
-                </td>
+            <!-- 3. 库存只读 -->
+            <template #cell-stock="{ row }">
+              <div class="erp-cell-input flex items-center justify-center font-mono" :class="row.part && isInsufficient(row) ? 'text-danger font-bold' : 'text-muted'">
+                {{ row.part ? formatQty(row.part.stock) : '-' }}
+              </div>
+            </template>
 
-                <!-- 6. 价格列 -->
-                <td class=" px-2">
-                  <input
-                    :ref="el => setPriceRef(el, index)"
-                    v-model.number="row.unit_price"
-                    @keydown="handlePriceKeydown($event, index)"
-                    @focus="handleFocus(index)"
-                    type="number" step="0.01" placeholder="0.00"
-                    class="erp-cell-input text-right font-bold text-secondary"
-                    :disabled="!row.part"
-                  />
-                </td>
+            <!-- 4. 数量列 -->
+            <template #cell-quantity="{ row, index }">
+              <input
+                :ref="el => setQtyRef(el, index)"
+                v-model.number="row.quantity"
+                @keydown="handleQtyKeydown($event, index)"
+                @focus="handleFocus(index)"
+                type="number"
+                :min="allowDecimalForRow(row) ? '0.001' : '1'"
+                :step="qtyStep(allowDecimalForRow(row))"
+                :inputmode="allowDecimalForRow(row) ? 'decimal' : 'numeric'"
+                placeholder="0"
+                class="erp-cell-input text-center font-bold"
+                :disabled="!row.part"
+                @change="normalizeRowQty(row)"
+              />
+            </template>
 
-                <!-- 7. 小计 -->
-                <td class="px-2">
-                  <div class="erp-cell-input flex items-center justify-end font-mono font-bold text-accent">
-                    <span v-if="row.part">${{ formatMoney(lineTotal(row), { withSymbol: false }) }}</span>
-                    <span v-else>-</span>
-                  </div>
-                </td>
+            <!-- 5. 单位列 -->
+            <template #cell-unit="{ row, index }">
+              <select
+                :ref="el => setUnitRef(el, index)"
+                v-model="row.unit"
+                @change="normalizeRowQty(row)"
+                @keydown="handleUnitKeydown($event, index)"
+                @focus="handleFocus(index)"
+                class="erp-cell-input font-bold text-secondary"
+                :disabled="!row.part"
+              >
+                <option value="base">{{ $tv('Unidad') }}</option>
+                <option v-if="row.part?.packaging_qty > 1" value="packaging">{{ localizeTemplate("Empaque (x{qty})", { qty: row.part.packaging_qty }) }}</option>
+              </select>
+            </template>
 
-                <!-- 8. 删除 -->
-                <td class=" px-2 text-center">
-                  <AppButton
-                    v-if="row.part"
-                    variant="danger-soft"
-                    size="xs"
-                    icon-only
-                    :icon="Trash2"
-                    :tooltip="$tv('Eliminar')"
-                    @click="clearRow(index)"
-                  />
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <!-- 6. 价格列 -->
+            <template #cell-unit_price="{ row, index }">
+              <input
+                :ref="el => setPriceRef(el, index)"
+                v-model.number="row.unit_price"
+                @keydown="handlePriceKeydown($event, index)"
+                @focus="handleFocus(index)"
+                type="number" step="0.01" placeholder="0.00"
+                class="erp-cell-input text-right font-bold text-secondary"
+                :disabled="!row.part"
+              />
+            </template>
+
+            <!-- 7. 小计 -->
+            <template #cell-subtotal="{ row }">
+              <div class="erp-cell-input flex items-center justify-end font-mono font-bold text-accent">
+                <span v-if="row.part">${{ formatMoney(lineTotal(row), { withSymbol: false }) }}</span>
+                <span v-else>-</span>
+              </div>
+            </template>
+
+            <!-- 8. 删除 -->
+            <template #cell-remove="{ row, index }">
+              <AppButton
+                v-if="row.part"
+                variant="danger-soft"
+                size="xs"
+                icon-only
+                :icon="Trash2"
+                :tooltip="$tv('Eliminar')"
+                @click.stop="clearRow(index)"
+              />
+            </template>
+          </BaseTable>
         </div>
 
         <div class="grid shrink-0 grid-cols-1 gap-3 border-t border-line bg-surface-raised/30 px-4 py-3 md:grid-cols-3">
@@ -192,6 +188,7 @@ import { apiFetch, readApiError } from "../utils/api";
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import AppButton from "./ui/AppButton.vue";
+import BaseTable from "./ui/BaseTable.vue";
 import { formatMoney } from "../utils/money";
 import { formatQty, qtyStep, normalizeQty } from "../utils/quantity";
 import { useFixedDropdown } from "../composables/useFixedDropdown";
@@ -208,10 +205,12 @@ const MAX_ROWS = 12;
 const activeRowIndex = ref(0);
 const activeDropdownIndex = ref(-1);
 
+let rowSeq = 0;
 const initRows = () => {
   const arr = [];
   for (let i = 0; i < MAX_ROWS; i++) {
     arr.push({
+      __key: ++rowSeq,
       codeQuery: "",
       part: null,
       quantity: 1,
@@ -228,6 +227,18 @@ const initRows = () => {
   return arr;
 };
 const rows = ref(initRows());
+
+const batchColumns = computed(() => [
+  { key: "index", label: "#", align: "center", headerClass: "px-4 w-12", cellClass: "px-4" },
+  { key: "code", label: localize("Código"), headerClass: "px-2 w-56", cellClass: "px-2" },
+  { key: "product", label: localize("Producto"), headerClass: "px-2 min-w-[220px]", cellClass: "px-2" },
+  { key: "stock", label: localize("Stock"), align: "center", headerClass: "px-2 w-24", cellClass: "px-2" },
+  { key: "quantity", label: localize("Cant."), align: "center", headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "unit", label: localize("Unidad"), headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "unit_price", label: localize("Precio"), align: "right", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "subtotal", label: localize("Subtotal"), align: "right", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "remove", label: "", align: "center", headerClass: "px-2 w-12", cellClass: "px-2" },
+]);
 
 // 定义所有输入框的 Ref
 const codeRefs = ref([]);
@@ -412,6 +423,7 @@ const selectPart = (index, part) => {
 
 const clearRow = (index) => {
   rows.value[index] = {
+    __key: rows.value[index]?.__key ?? ++rowSeq,
     codeQuery: "",
     part: null,
     quantity: 1,

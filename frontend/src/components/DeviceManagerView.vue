@@ -49,124 +49,119 @@
           <div v-else-if="!devices.length" class="p-10 text-center text-sm text-muted">
             {{ $tv("Todavía no hay equipos registrados.") }}
           </div>
-          <div v-else class="overflow-x-auto">
-            <table class="w-full min-w-[920px] text-left text-sm">
-              <thead class="border-b border-line/60 bg-surface-raised/50 text-[10px] uppercase tracking-wider text-muted">
-                <tr>
-                  <th class="px-5 py-3 font-bold">{{ $tv("Equipo") }}</th>
-                  <th class="px-5 py-3 font-bold">{{ $tv("Estado") }}</th>
-                  <th class="px-5 py-3 font-bold">{{ $tv("Caja") }}</th>
-                  <th class="px-5 py-3 font-bold">{{ $tv("Última conexión") }}</th>
-                  <th class="px-5 py-3 text-right font-bold">{{ $tv("Acciones") }}</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-line/50">
-                <tr v-for="row in devices" :key="row.device_id" class="hover:bg-surface-raised/30">
-                  <td class="px-5 py-3">
-                    <div class="flex items-center gap-1.5">
-                      <p class="font-bold text-primary">{{ displayName(row) }}</p>
-                      <AppButton
-                        variant="ghost"
-                        size="xs"
-                        icon-only
-                        :icon="Pencil"
-                        :tooltip="$tv('Renombrar')"
-                        class="text-muted hover:bg-accent/10 hover:text-accent"
-                        @click="openRename(row)"
-                      />
-                    </div>
-                    <p v-if="row.alias && row.hostname" class="mt-0.5 text-[11px] text-secondary">
-                      {{ row.hostname }}
-                    </p>
-                    <p class="mt-0.5 font-mono text-[11px] text-muted">{{ row.device_id }}</p>
-                  </td>
-                  <td class="px-5 py-3">
-                    <span
-                      class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide"
-                      :class="statusClass(row.status)"
-                    >
-                      {{ statusLabel(row.status) }}
-                    </span>
-                    <p v-if="row.recovery_code" class="mt-1.5 text-[11px] font-bold text-warning">
-                      {{ $tv("Solicita recuperar") }} {{ row.recovery_code }}
-                    </p>
-                  </td>
-                  <td class="px-5 py-3">
-                    <span v-if="row.register_code" class="font-mono font-bold text-primary">
-                      {{ row.register_code }}
-                    </span>
-                    <span v-else class="text-muted">—</span>
-                  </td>
-                  <td class="px-5 py-3 text-xs text-secondary">{{ row.last_seen_at || "—" }}</td>
-                  <td class="px-5 py-3">
-                    <div class="flex flex-wrap items-center justify-end gap-1">
-                      <AppButton
-                        v-if="row.status === 'PENDING' && row.recovery_code"
-                        variant="ghost"
-                        size="xs"
-                        class="text-success hover:bg-success/10"
-                        @click="approveRecovery(row)"
-                      >
-                        {{ $tv("Aprobar recuperación") }}
-                      </AppButton>
-                      <AppButton
-                        v-if="row.status === 'PENDING' && row.recovery_code"
-                        variant="ghost"
-                        size="xs"
-                        @click="cancelRecovery(row)"
-                      >
-                        {{ $tv("Rechazar") }}
-                      </AppButton>
-                      <AppButton
-                        v-if="row.status !== 'DISABLED'"
-                        variant="ghost"
-                        size="xs"
-                        class="text-accent hover:bg-accent/10"
-                        @click="openBind(row)"
-                      >
-                        {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
-                      </AppButton>
-                      <AppButton
-                        v-else
-                        variant="ghost"
-                        size="xs"
-                        class="text-success hover:bg-success/10"
-                        @click="openBind(row)"
-                      >
-                        {{ $tv("Volver a vincular") }}
-                      </AppButton>
-                      <AppButton
-                        v-if="row.status === 'BOUND'"
-                        variant="ghost"
-                        size="xs"
-                        class="text-accent hover:bg-accent/10"
-                        @click="openReplace(row)"
-                      >
-                        {{ $tv("Reemplazar") }}
-                      </AppButton>
-                      <AppButton
-                        v-if="row.status === 'BOUND'"
-                        variant="ghost"
-                        size="xs"
-                        @click="release(row)"
-                      >
-                        {{ $tv("Liberar") }}
-                      </AppButton>
-                      <AppButton
-                        v-if="row.status !== 'DISABLED'"
-                        variant="ghost"
-                        size="xs"
-                        class="text-danger hover:bg-danger/10"
-                        @click="disable(row)"
-                      >
-                        {{ $tv("Deshabilitar") }}
-                      </AppButton>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <BaseTable
+            v-else
+            embedded
+            :columns="deviceColumns"
+            :data="devices"
+            row-key="device_id"
+            min-width="min-w-[920px]"
+            :empty-text="$tv('Todavía no hay equipos registrados.')"
+          >
+            <template #cell-device="{ row }">
+              <div class="flex items-center gap-1.5">
+                <p class="font-bold text-primary">{{ displayName(row) }}</p>
+                <AppButton
+                  variant="ghost"
+                  size="xs"
+                  icon-only
+                  :icon="Pencil"
+                  :tooltip="$tv('Renombrar')"
+                  class="text-muted hover:bg-accent/10 hover:text-accent"
+                  @click.stop="openRename(row)"
+                />
+              </div>
+              <p v-if="row.alias && row.hostname" class="mt-0.5 text-[11px] text-secondary">
+                {{ row.hostname }}
+              </p>
+              <p class="mt-0.5 font-mono text-[11px] text-muted">{{ row.device_id }}</p>
+            </template>
+            <template #cell-status="{ row }">
+              <span
+                class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wide"
+                :class="statusClass(row.status)"
+              >
+                {{ statusLabel(row.status) }}
+              </span>
+              <p v-if="row.recovery_code" class="mt-1.5 text-[11px] font-bold text-warning">
+                {{ $tv("Solicita recuperar") }} {{ row.recovery_code }}
+              </p>
+            </template>
+            <template #cell-register_code="{ row }">
+              <span v-if="row.register_code" class="font-mono font-bold text-primary">
+                {{ row.register_code }}
+              </span>
+              <span v-else class="text-muted">—</span>
+            </template>
+            <template #cell-last_seen_at="{ row }">
+              <span class="text-xs text-secondary">{{ row.last_seen_at || "—" }}</span>
+            </template>
+            <template #cell-actions="{ row }">
+              <div class="flex flex-wrap items-center justify-end gap-1">
+                <AppButton
+                  v-if="row.status === 'PENDING' && row.recovery_code"
+                  variant="ghost"
+                  size="xs"
+                  class="text-success hover:bg-success/10"
+                  @click.stop="approveRecovery(row)"
+                >
+                  {{ $tv("Aprobar recuperación") }}
+                </AppButton>
+                <AppButton
+                  v-if="row.status === 'PENDING' && row.recovery_code"
+                  variant="ghost"
+                  size="xs"
+                  @click.stop="cancelRecovery(row)"
+                >
+                  {{ $tv("Rechazar") }}
+                </AppButton>
+                <AppButton
+                  v-if="row.status !== 'DISABLED'"
+                  variant="ghost"
+                  size="xs"
+                  class="text-accent hover:bg-accent/10"
+                  @click.stop="openBind(row)"
+                >
+                  {{ row.register_code ? $tv("Cambiar caja") : $tv("Vincular") }}
+                </AppButton>
+                <AppButton
+                  v-else
+                  variant="ghost"
+                  size="xs"
+                  class="text-success hover:bg-success/10"
+                  @click.stop="openBind(row)"
+                >
+                  {{ $tv("Volver a vincular") }}
+                </AppButton>
+                <AppButton
+                  v-if="row.status === 'BOUND'"
+                  variant="ghost"
+                  size="xs"
+                  class="text-accent hover:bg-accent/10"
+                  @click.stop="openReplace(row)"
+                >
+                  {{ $tv("Reemplazar") }}
+                </AppButton>
+                <AppButton
+                  v-if="row.status === 'BOUND'"
+                  variant="ghost"
+                  size="xs"
+                  @click.stop="release(row)"
+                >
+                  {{ $tv("Liberar") }}
+                </AppButton>
+                <AppButton
+                  v-if="row.status !== 'DISABLED'"
+                  variant="ghost"
+                  size="xs"
+                  class="text-danger hover:bg-danger/10"
+                  @click.stop="disable(row)"
+                >
+                  {{ $tv("Deshabilitar") }}
+                </AppButton>
+              </div>
+            </template>
+          </BaseTable>
         </div>
       </div>
 
@@ -358,10 +353,19 @@ import { AlertTriangle, Monitor, Pencil, RefreshCw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import BaseTable from "./ui/BaseTable.vue";
 import PageHeader from "./ui/PageHeader.vue";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
+
+const deviceColumns = computed(() => [
+  { key: "device", label: localize("Equipo"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "status", label: localize("Estado"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "register_code", label: localize("Caja"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "last_seen_at", label: localize("Última conexión"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-5", cellClass: "px-5" },
+]);
 
 const { showToast } = useNotifications();
 

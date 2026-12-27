@@ -78,34 +78,30 @@
             {{ items.length }}
           </span>
         </div>
-        <div v-if="items.length" class="overflow-x-auto rounded-xl border border-line">
-          <table class="w-full min-w-[460px] text-left text-xs">
-            <thead class="bg-surface-muted text-[10px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Productos") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Cant.") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Precio") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Subtotal") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr v-for="(it, idx) in items" :key="it.id ?? idx" class="bg-surface">
-                <td class="px-3 py-2">
-                  <div class="font-mono text-[10px] text-muted">{{ it.code || "-" }}</div>
-                  <div class="mt-0.5 text-primary">{{ it.name || "-" }}</div>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">
-                  {{ fmtQty(it.quantity) }} {{ it.unit_code || "u" }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">
-                  {{ fmtUsd(it.price_usd) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-primary">
-                  {{ fmtUsd(it.subtotal_usd) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-if="items.length" class="overflow-hidden rounded-xl border border-line">
+          <BaseTable
+            embedded
+            :columns="itemColumns"
+            :data="itemRows"
+            row-key="__key"
+            min-width="min-w-[460px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin líneas')"
+          >
+            <template #cell-product="{ row: it }">
+              <div class="font-mono text-[10px] text-muted">{{ it.code || "-" }}</div>
+              <div class="mt-0.5 text-primary">{{ it.name || "-" }}</div>
+            </template>
+            <template #cell-quantity="{ row: it }">
+              {{ fmtQty(it.quantity) }} {{ it.unit_code || "u" }}
+            </template>
+            <template #cell-price_usd="{ row: it }">
+              {{ fmtUsd(it.price_usd) }}
+            </template>
+            <template #cell-subtotal_usd="{ row: it }">
+              {{ fmtUsd(it.subtotal_usd) }}
+            </template>
+          </BaseTable>
         </div>
         <div v-else class="rounded-xl border border-line px-3 py-6 text-center text-[11px] text-muted">
           {{ localize("Sin líneas") }}
@@ -143,6 +139,7 @@
 <script setup>
 import { computed } from "vue";
 import BaseModal from "../ui/BaseModal.vue";
+import BaseTable from "../ui/BaseTable.vue";
 import { formatBsAmount, formatMoney, formatNumber } from "../../utils/money";
 import { localize } from "../../composables/useI18n";
 
@@ -353,6 +350,35 @@ const items = computed(() => {
 
 const invoiceList = computed(() =>
   Array.isArray(data.value?.orders) ? data.value.orders : []
+);
+
+const itemColumns = computed(() => [
+  { key: "product", label: localize("Productos"), headerClass: "px-3", cellClass: "px-3" },
+  {
+    key: "quantity",
+    label: localize("Cant."),
+    align: "right",
+    headerClass: "px-3",
+    cellClass: "px-3 whitespace-nowrap font-mono tabular-nums text-secondary",
+  },
+  {
+    key: "price_usd",
+    label: localize("Precio"),
+    align: "right",
+    headerClass: "px-3",
+    cellClass: "px-3 whitespace-nowrap font-mono tabular-nums text-secondary",
+  },
+  {
+    key: "subtotal_usd",
+    label: localize("Subtotal"),
+    align: "right",
+    headerClass: "px-3",
+    cellClass: "px-3 whitespace-nowrap font-mono font-semibold tabular-nums text-primary",
+  },
+]);
+
+const itemRows = computed(() =>
+  items.value.map((it, idx) => ({ ...it, __key: it.id ?? `line-${idx}` })),
 );
 
 function close() {

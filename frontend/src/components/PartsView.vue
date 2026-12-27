@@ -398,38 +398,40 @@
       <div v-else-if="!archivedParts.length" class="p-10 text-center text-sm text-muted">
         {{ $tv("No hay productos archivados.") }}
       </div>
-      <div v-else class="max-h-[60vh] overflow-auto">
-        <table class="w-full min-w-[680px] text-left text-sm">
-          <thead class="sticky top-0 border-b border-line/60 bg-surface-raised text-[10px] uppercase tracking-wider text-muted">
-            <tr>
-              <th class="px-5 py-3 font-bold">Código</th>
-              <th class="px-5 py-3 font-bold">{{ $tv("Producto") }}</th>
-              <th class="px-5 py-3 text-right font-bold">{{ $tv("Precio") }}</th>
-              <th class="px-5 py-3 text-right font-bold">{{ $tv("Stock") }}</th>
-              <th class="px-5 py-3 text-right font-bold">{{ $tv("Acciones") }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line/50">
-            <tr v-for="row in archivedParts" :key="row.id">
-              <td class="px-5 py-3 font-mono font-bold text-primary">{{ row.code }}</td>
-              <td class="px-5 py-3 text-primary">{{ row.name }}</td>
-              <td class="px-5 py-3 text-right font-mono text-accent">{{ formatMoney(row.price) }}</td>
-              <td class="px-5 py-3 text-right font-mono">{{ formatQty(row.stock) }}</td>
-              <td class="px-5 py-3 text-right">
-                <AppButton
-                  variant="secondary"
-                  size="sm"
-                  :icon="RotateCcw"
-                  :disabled="restoringId === row.id"
-                  @click="restoreArchived(row)"
-                >
-                  {{ restoringId === row.id ? $tv("Restaurando...") : $tv("Restaurar") }}
-                </AppButton>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        v-else
+        embedded
+        :columns="archivedColumns"
+        :data="archivedParts"
+        row-key="id"
+        min-width="min-w-[680px]"
+        max-height="60vh"
+        :empty-text="$tv('No hay productos archivados.')"
+      >
+        <template #cell-code="{ row }">
+          <span class="font-mono font-bold text-primary">{{ row.code }}</span>
+        </template>
+        <template #cell-name="{ row }">
+          <span class="text-primary">{{ row.name }}</span>
+        </template>
+        <template #cell-price="{ row }">
+          <span class="font-mono text-accent">{{ formatMoney(row.price) }}</span>
+        </template>
+        <template #cell-stock="{ row }">
+          <span class="font-mono">{{ formatQty(row.stock) }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <AppButton
+            variant="secondary"
+            size="sm"
+            :icon="RotateCcw"
+            :disabled="restoringId === row.id"
+            @click.stop="restoreArchived(row)"
+          >
+            {{ restoringId === row.id ? $tv("Restaurando...") : $tv("Restaurar") }}
+          </AppButton>
+        </template>
+      </BaseTable>
       <template #footer>
         <div class="flex justify-end">
           <AppButton variant="secondary" size="md" @click="archivedVisible = false">
@@ -896,6 +898,14 @@ const partColumns = computed(() => {
     return true;
   });
 });
+
+const archivedColumns = computed(() => [
+  { key: "code", label: localize("Código"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "name", label: localize("Producto"), headerClass: "px-5", cellClass: "px-5" },
+  { key: "price", label: localize("Precio"), align: "right", headerClass: "px-5", cellClass: "px-5" },
+  { key: "stock", label: localize("Stock"), align: "right", headerClass: "px-5", cellClass: "px-5" },
+  { key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-5", cellClass: "px-5" },
+]);
 
 // E2E 依赖的行标识，迁移后保留
 const partRowAttrs = (row) => ({ "data-testid": "part-row-" + row.code });

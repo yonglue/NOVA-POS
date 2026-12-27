@@ -9,6 +9,8 @@
       成品行为像一张“可编辑的发票明细纸”：
       空白行永远铺满可视区，每行第一列就是扫码/搜索入口。
     -->
+    <!-- POS 收银车型表格：与滚动容器/行交替/键盘焦点(data-row-index, ref)深度耦合，
+         不迁 BaseTable（BaseTable 用于标准数据列表）。 -->
     <table
       data-testid="cart-table"
       class="w-full text-left border-collapse table-fixed"

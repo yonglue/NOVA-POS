@@ -211,183 +211,148 @@
         </div>
 
         <!-- 行内编辑表格 -->
-        <div class="overflow-auto rounded-xl border border-line bg-surface" style="max-height: 42vh" data-testid="bulk-table-scroll">
-          <table class="w-full border-collapse text-xs" style="min-width: 1200px; table-layout: fixed" data-testid="bulk-products-table">
-            <colgroup>
-              <col style="width: 112px" />
-              <col />
-              <col style="width: 92px" />
-              <col style="width: 122px" />
-              <col style="width: 94px" />
-              <col style="width: 120px" />
-              <col style="width: 68px" />
-              <col style="width: 68px" />
-              <col style="width: 82px" />
-              <col style="width: 66px" />
-              <col style="width: 88px" />
-              <col style="width: 106px" />
-              <col style="width: 38px" />
-            </colgroup>
-            <thead>
-              <tr class="bg-surface-raised text-left text-[10px] font-black uppercase tracking-wide text-secondary">
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Código") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Descripción") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Marca") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Categoría") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Unidad") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Empaque") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2 text-center">{{ $tv("Uds./Emp.") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("IVA") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Costo") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Margen") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Precio reg.") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-2 py-2">{{ $tv("Estado") }}</th>
-                <th class="sticky top-0 z-10 bg-surface-raised px-1 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr
-                v-for="(row, index) in rows"
-                :key="row.uid"
-                class="border-t border-line/60 align-middle"
-                :class="rowStatus(row).type === 'error' ? 'bg-danger/[0.025]' : rowStatus(row).type === 'existing' ? 'bg-warning/[0.035]' : ''"
-                :data-testid="`bulk-row-${index}`"
-              >
-                <td class="px-1.5 py-1.5">
-                  <input
-                    v-model="row.code"
-                    type="text"
-                    spellcheck="false"
-                    class="h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-[11px] font-bold uppercase text-primary outline-none transition-colors focus:border-accent"
-                    :title="row.code"
-                    :aria-label="$tv('Código')"
-                    @blur="normalizeRowCode(row)"
-                  />
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <input
-                    v-model="row.name"
-                    type="text"
-                    class="h-8 w-full rounded-md border border-line bg-surface px-2 text-xs font-semibold text-primary outline-none transition-colors focus:border-accent"
-                    :title="row.name"
-                    :aria-label="$tv('Descripción')"
-                  />
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <input
-                    v-model="row.brand"
-                    type="text"
-                    spellcheck="false"
-                    class="h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-[11px] font-bold uppercase text-primary outline-none transition-colors focus:border-accent"
-                    :title="row.brand"
-                    :aria-label="$tv('Marca')"
-                    @blur="normalizeRowBrand(row)"
-                  />
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <select v-model="row.category" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Categoría')">
-                    <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-                  </select>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <select v-model="row.base_unit" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Unidad')">
-                    <option v-for="unit in unitOptions" :key="unit" :value="unit">{{ unit }}</option>
-                  </select>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <select v-model="row.packaging_unit" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Empaque')" @change="onPackagingChange(row)">
-                    <option value="">{{ $tv("Sin empaque") }}</option>
-                    <option v-for="pack in packagingOptions" :key="pack" :value="pack">{{ pack }}</option>
-                  </select>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <input
-                    v-model="row.packaging_qty"
-                    type="number"
-                    min="1"
-                    step="1"
-                    :disabled="!row.packaging_unit"
-                    class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-center font-mono text-[11px] font-bold text-primary outline-none focus:border-accent disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted"
-                    :aria-label="$tv('Uds./Emp.')"
-                  />
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <select v-model="row.iva_pct" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 font-mono text-[11px] font-bold text-primary outline-none focus:border-accent" :aria-label="$tv('IVA')">
-                    <option v-for="iva in ivaOptionsFor(row)" :key="iva" :value="iva">{{ iva === "0" ? $tv("0%") : iva + "%" }}</option>
-                  </select>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <div class="relative">
-                    <span class="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">$</span>
-                    <input
-                      v-model="row.cost_price"
-                      type="text"
-                      inputmode="decimal"
-                      class="h-8 w-full rounded-md border border-line bg-surface pl-4 pr-1.5 text-right font-mono text-[11px] font-bold text-primary outline-none transition-colors focus:border-accent"
-                      :aria-label="$tv('Costo')"
-                      @input="onCostInput(row)"
-                    />
-                  </div>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <div class="relative">
-                    <input
-                      v-model="row.margin_pct"
-                      type="text"
-                      inputmode="decimal"
-                      class="h-8 w-full rounded-md border border-line bg-surface pl-1.5 pr-4 text-right font-mono text-[11px] font-bold text-primary outline-none transition-colors focus:border-accent"
-                      :aria-label="$tv('Margen')"
-                      @input="onMarginInput(row)"
-                    />
-                    <span class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">%</span>
-                  </div>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <div class="relative">
-                    <span class="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">$</span>
-                    <input
-                      v-model="row.price"
-                      type="text"
-                      inputmode="decimal"
-                      class="h-8 w-full rounded-md border border-line bg-surface pl-4 pr-1.5 text-right font-mono text-[11px] font-black text-primary outline-none transition-colors focus:border-accent"
-                      :aria-label="$tv('Precio regular')"
-                      @input="onPriceInput(row)"
-                    />
-                  </div>
-                </td>
-                <td class="px-1.5 py-1.5">
-                  <span
-                    class="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold"
-                    :class="statusClass(rowStatus(row).type)"
-                    :title="rowStatus(row).detail || rowStatus(row).label"
-                  >
-                    <CheckCircle2 v-if="rowStatus(row).type === 'ready'" :size="11" />
-                    <AlertTriangle v-else-if="rowStatus(row).type === 'error'" :size="11" />
-                    <Clock3 v-else :size="11" />
-                    <span class="truncate">{{ rowStatus(row).label }}</span>
-                  </span>
-                </td>
-                <td class="px-1 py-1.5 text-center">
-                  <button
-                    type="button"
-                    :data-testid="`bulk-remove-${index}`"
-                    class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
-                    :title="$tv('Quitar fila')"
-                    :aria-label="$tv('Quitar fila')"
-                    @click="removeRow(index)"
-                  >
-                    <Trash2 :size="14" />
-                  </button>
-                </td>
-              </tr>
-              <tr v-if="!rows.length">
-                <td colspan="13" class="px-3 py-10 text-center text-xs font-semibold text-muted">
-                  {{ $tv("No hay filas. Agrega una fila o cambia el origen.") }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <BaseTable
+          embedded
+          fixed
+          class="rounded-xl border border-line bg-surface text-xs"
+          data-testid="bulk-products-table"
+          :columns="bulkColumns"
+          :data="rows"
+          row-key="uid"
+          min-width="min-w-[1200px]"
+          max-height="42vh"
+          :sticky-first-column="false"
+          :row-class="(row) => rowStatus(row).type === 'error' ? 'bg-danger/[0.025]' : rowStatus(row).type === 'existing' ? 'bg-warning/[0.035]' : ''"
+          :row-attrs="(row) => ({ 'data-testid': `bulk-row-${rows.indexOf(row)}` })"
+          :empty-text="$tv('No hay filas. Agrega una fila o cambia el origen.')"
+        >
+          <template #cell-code="{ row }">
+            <input
+              v-model="row.code"
+              type="text"
+              spellcheck="false"
+              class="h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-[11px] font-bold uppercase text-primary outline-none transition-colors focus:border-accent"
+              :title="row.code"
+              :aria-label="$tv('Código')"
+              @blur="normalizeRowCode(row)"
+            />
+          </template>
+          <template #cell-name="{ row }">
+            <input
+              v-model="row.name"
+              type="text"
+              class="h-8 w-full rounded-md border border-line bg-surface px-2 text-xs font-semibold text-primary outline-none transition-colors focus:border-accent"
+              :title="row.name"
+              :aria-label="$tv('Descripción')"
+            />
+          </template>
+          <template #cell-brand="{ row }">
+            <input
+              v-model="row.brand"
+              type="text"
+              spellcheck="false"
+              class="h-8 w-full rounded-md border border-line bg-surface px-2 font-mono text-[11px] font-bold uppercase text-primary outline-none transition-colors focus:border-accent"
+              :title="row.brand"
+              :aria-label="$tv('Marca')"
+              @blur="normalizeRowBrand(row)"
+            />
+          </template>
+          <template #cell-category="{ row }">
+            <select v-model="row.category" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Categoría')">
+              <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+            </select>
+          </template>
+          <template #cell-base_unit="{ row }">
+            <select v-model="row.base_unit" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Unidad')">
+              <option v-for="unit in unitOptions" :key="unit" :value="unit">{{ unit }}</option>
+            </select>
+          </template>
+          <template #cell-packaging_unit="{ row }">
+            <select v-model="row.packaging_unit" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-[11px] font-semibold text-primary outline-none focus:border-accent" :aria-label="$tv('Empaque')" @change="onPackagingChange(row)">
+              <option value="">{{ $tv("Sin empaque") }}</option>
+              <option v-for="pack in packagingOptions" :key="pack" :value="pack">{{ pack }}</option>
+            </select>
+          </template>
+          <template #cell-packaging_qty="{ row }">
+            <input
+              v-model="row.packaging_qty"
+              type="number"
+              min="1"
+              step="1"
+              :disabled="!row.packaging_unit"
+              class="h-8 w-full rounded-md border border-line bg-surface px-1.5 text-center font-mono text-[11px] font-bold text-primary outline-none focus:border-accent disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-muted"
+              :aria-label="$tv('Uds./Emp.')"
+            />
+          </template>
+          <template #cell-iva_pct="{ row }">
+            <select v-model="row.iva_pct" class="h-8 w-full rounded-md border border-line bg-surface px-1.5 font-mono text-[11px] font-bold text-primary outline-none focus:border-accent" :aria-label="$tv('IVA')">
+              <option v-for="iva in ivaOptionsFor(row)" :key="iva" :value="iva">{{ iva === "0" ? $tv("0%") : iva + "%" }}</option>
+            </select>
+          </template>
+          <template #cell-cost_price="{ row }">
+            <div class="relative">
+              <span class="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">$</span>
+              <input
+                v-model="row.cost_price"
+                type="text"
+                inputmode="decimal"
+                class="h-8 w-full rounded-md border border-line bg-surface pl-4 pr-1.5 text-right font-mono text-[11px] font-bold text-primary outline-none transition-colors focus:border-accent"
+                :aria-label="$tv('Costo')"
+                @input="onCostInput(row)"
+              />
+            </div>
+          </template>
+          <template #cell-margin_pct="{ row }">
+            <div class="relative">
+              <input
+                v-model="row.margin_pct"
+                type="text"
+                inputmode="decimal"
+                class="h-8 w-full rounded-md border border-line bg-surface pl-1.5 pr-4 text-right font-mono text-[11px] font-bold text-primary outline-none transition-colors focus:border-accent"
+                :aria-label="$tv('Margen')"
+                @input="onMarginInput(row)"
+              />
+              <span class="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">%</span>
+            </div>
+          </template>
+          <template #cell-price="{ row }">
+            <div class="relative">
+              <span class="pointer-events-none absolute left-1.5 top-1/2 -translate-y-1/2 text-[10px] font-bold text-muted">$</span>
+              <input
+                v-model="row.price"
+                type="text"
+                inputmode="decimal"
+                class="h-8 w-full rounded-md border border-line bg-surface pl-4 pr-1.5 text-right font-mono text-[11px] font-black text-primary outline-none transition-colors focus:border-accent"
+                :aria-label="$tv('Precio regular')"
+                @input="onPriceInput(row)"
+              />
+            </div>
+          </template>
+          <template #cell-status="{ row }">
+            <span
+              class="inline-flex max-w-full items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold"
+              :class="statusClass(rowStatus(row).type)"
+              :title="rowStatus(row).detail || rowStatus(row).label"
+            >
+              <CheckCircle2 v-if="rowStatus(row).type === 'ready'" :size="11" />
+              <AlertTriangle v-else-if="rowStatus(row).type === 'error'" :size="11" />
+              <Clock3 v-else :size="11" />
+              <span class="truncate">{{ rowStatus(row).label }}</span>
+            </span>
+          </template>
+          <template #cell-remove="{ index }">
+            <button
+              type="button"
+              :data-testid="`bulk-remove-${index}`"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-danger/10 hover:text-danger"
+              :title="$tv('Quitar fila')"
+              :aria-label="$tv('Quitar fila')"
+              @click.stop="removeRow(index)"
+            >
+              <Trash2 :size="14" />
+            </button>
+          </template>
+        </BaseTable>
 
         <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-[10px] text-muted">
           <span>{{ $tv("El precio regular se calcula sobre el costo y puedes ajustarlo fila por fila.") }}</span>
@@ -433,6 +398,7 @@
 
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from "vue";
+import BaseTable from "../ui/BaseTable.vue";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -479,6 +445,22 @@ const sourceKind = ref("file"); // file | paste | manual | context
 const activeSourceName = ref("");
 const pasteText = ref("");
 const rows = ref([]);
+
+const bulkColumns = computed(() => [
+  { key: "code", label: localize("Código"), headerClass: "px-2 w-[112px]", cellClass: "px-1.5" },
+  { key: "name", label: localize("Descripción"), headerClass: "px-2", cellClass: "px-1.5" },
+  { key: "brand", label: localize("Marca"), headerClass: "px-2 w-[92px]", cellClass: "px-1.5" },
+  { key: "category", label: localize("Categoría"), headerClass: "px-2 w-[122px]", cellClass: "px-1.5" },
+  { key: "base_unit", label: localize("Unidad"), headerClass: "px-2 w-[94px]", cellClass: "px-1.5" },
+  { key: "packaging_unit", label: localize("Empaque"), headerClass: "px-2 w-[120px]", cellClass: "px-1.5" },
+  { key: "packaging_qty", label: localize("Uds./Emp."), align: "center", headerClass: "px-2 w-[68px]", cellClass: "px-1.5" },
+  { key: "iva_pct", label: localize("IVA"), headerClass: "px-2 w-[68px]", cellClass: "px-1.5" },
+  { key: "cost_price", label: localize("Costo"), headerClass: "px-2 w-[82px]", cellClass: "px-1.5" },
+  { key: "margin_pct", label: localize("Margen"), headerClass: "px-2 w-[66px]", cellClass: "px-1.5" },
+  { key: "price", label: localize("Precio reg."), headerClass: "px-2 w-[88px]", cellClass: "px-1.5" },
+  { key: "status", label: localize("Estado"), headerClass: "px-2 w-[106px]", cellClass: "px-1.5" },
+  { key: "remove", label: "", align: "center", headerClass: "px-1 w-[38px]", cellClass: "px-1" },
+]);
 let uidSeed = 1;
 
 const applyForm = reactive({

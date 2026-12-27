@@ -18,95 +18,94 @@
     <!-- Tab 1: Excel 极速录入 -->
     <!-- ========================================== -->
     <div v-if="activeTab === 'seleccion'" class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-      <div class="min-h-0 flex-1 overflow-auto">
-        <table class="w-full min-w-[900px] text-left border-collapse erp-table-sticky">
-          <thead>
-            <tr class="font-semibold text-secondary">
-              <th class="px-4 w-12 text-center">#</th>
-              <th class="px-4 w-56">{{ $tv('Código') }}</th>
-              <th class="px-4">{{ $tv('Producto') }}</th>
-              <th class="px-4 text-right w-32">{{ $tv('Precio de lista actual') }}</th>
-              <th class="px-4 text-right w-28">{{ $tv('% Ajuste') }}</th>
-              <th class="px-4 text-right w-40 text-accent">{{ $tv('Nuevo precio de lista') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line/60 text-sm">
-            <tr v-for="(row, index) in rows" :key="index" :class="index === activeRowIndex ? 'bg-accent/5' : 'transition-colors hover:bg-surface-raised/40'">
-              <td class=" px-4 text-center font-mono text-muted">{{ index + 1 }}</td>
-              
-              <!-- Código 输入框（带下拉预览） -->
-              <td class=" px-2 relative">
-                <input
-                  :ref="el => setCodeRef(el, index)"
-                  v-model="row.codeQuery"
-                  @input="handleInput(index)"
-                  @keydown="handleCodeKeydown($event, index)"
-                  @focus="handleFocus(index)"
-                  type="text"
-                  :placeholder="$tv('Buscar código...')"
-                  class="erp-cell-input font-bold"
-                />
-                
-                <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
-                  <ul class="overflow-y-auto" :style="dropdownListStyle">
-                    <li 
-                      v-for="(item, i) in row.searchResults" 
-                      :key="item.id"
-                      @mousedown.prevent="selectPart(index, item)"
-                      :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
-                    >
-                      <div class="min-w-0">
-                        <span class="font-bold text-primary block truncate">{{ item.name }}</span>
-                        <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
-                      </div>
-                      <span class="shrink-0 text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
-                    </li>
-                  </ul>
-                </div>
-              </td>
-              
-              <td class="px-2">
-                <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
-              </td>
-              
-              <td class="px-2">
-                <div class="erp-cell-input flex items-center justify-end font-mono text-muted">
-                  <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
-                  <span v-else>-</span>
-                </div>
-              </td>
+      <div class="flex min-h-0 flex-1 flex-col">
+        <BaseTable
+          fill
+          embedded
+          class="text-sm"
+          :columns="adjustColumns"
+          :data="rows"
+          row-key="__key"
+          min-width="min-w-[900px]"
+          :sticky-first-column="false"
+          :is-row-active="(row) => rows.indexOf(row) === activeRowIndex"
+          :empty-text="localize('Sin líneas')"
+        >
+          <template #cell-index="{ index }">
+            <span class="font-mono text-muted">{{ index + 1 }}</span>
+          </template>
 
-              <td class=" px-2">
-                <div class="relative">
-                  <input
-                    v-model.number="row.percent"
-                    type="number"
-                    step="0.1"
-                    placeholder="0"
-                    :disabled="!row.part"
-                    class="erp-cell-input text-right font-bold text-accent"
-                    style="padding-right: 20px; -moz-appearance: textfield;"
-                    @input="applyRowPercent(row)"
-                  />
-                  <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>
-                </div>
-              </td>
+          <!-- Código 输入框（带下拉预览） -->
+          <template #cell-code="{ row, index }">
+            <input
+              :ref="el => setCodeRef(el, index)"
+              v-model="row.codeQuery"
+              @input="handleInput(index)"
+              @keydown="handleCodeKeydown($event, index)"
+              @focus="handleFocus(index)"
+              type="text"
+              :placeholder="$tv('Buscar código...')"
+              class="erp-cell-input font-bold"
+            />
 
-              <td class=" px-2">
-                <input
-                  :ref="el => setPriceRef(el, index)"
-                  v-model.number="row.newPrice"
-                  @keydown="handlePriceKeydown($event, index)"
-                  @focus="handleFocus(index)"
-                  type="number"
-                  placeholder="0.00"
-                  class="erp-cell-input text-right font-bold text-success"
-                  :disabled="!row.part"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
+            <div v-if="activeDropdownIndex === index && row.searchResults.length > 0" class="fixed z-[70] bg-surface border border-line rounded-lg shadow-xl overflow-hidden" :style="dropdownStyle">
+              <ul class="overflow-y-auto" :style="dropdownListStyle">
+                <li
+                  v-for="(item, i) in row.searchResults"
+                  :key="item.id"
+                  @mousedown.prevent="selectPart(index, item)"
+                  :class="['px-3 py-2 cursor-pointer border-b border-line last:border-0 text-xs flex justify-between', row.highlightedIndex === i ? 'bg-accent/10' : 'hover:bg-surface-raised']"
+                >
+                  <div class="min-w-0">
+                    <span class="font-bold text-primary block truncate">{{ item.name }}</span>
+                    <span class="font-mono text-[10px] text-muted">{{ item.code }}</span>
+                  </div>
+                  <span class="shrink-0 text-accent font-mono">${{ formatMoney(item.price, { withSymbol: false }) }}</span>
+                </li>
+              </ul>
+            </div>
+          </template>
+
+          <template #cell-product="{ row }">
+            <div class="erp-cell-input flex items-center truncate" :class="row.part ? 'text-primary font-semibold' : 'text-muted'" :title="row.part?.name || ''">{{ row.part ? row.part.name : '—' }}</div>
+          </template>
+
+          <template #cell-current_price="{ row }">
+            <div class="erp-cell-input flex items-center justify-end font-mono text-muted">
+              <span v-if="row.part">${{ formatMoney(row.part.price, { withSymbol: false }) }}</span>
+              <span v-else>-</span>
+            </div>
+          </template>
+
+          <template #cell-percent="{ row }">
+            <div class="relative">
+              <input
+                v-model.number="row.percent"
+                type="number"
+                step="0.1"
+                placeholder="0"
+                :disabled="!row.part"
+                class="erp-cell-input text-right font-bold text-accent"
+                style="padding-right: 20px; -moz-appearance: textfield;"
+                @input="applyRowPercent(row)"
+              />
+              <span class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-bold text-muted">%</span>
+            </div>
+          </template>
+
+          <template #cell-new_price="{ row, index }">
+            <input
+              :ref="el => setPriceRef(el, index)"
+              v-model.number="row.newPrice"
+              @keydown="handlePriceKeydown($event, index)"
+              @focus="handleFocus(index)"
+              type="number"
+              placeholder="0.00"
+              class="erp-cell-input text-right font-bold text-success"
+              :disabled="!row.part"
+            />
+          </template>
+        </BaseTable>
       </div>
 
       <div class="flex shrink-0 justify-end border-t border-line bg-surface px-4 py-3">
@@ -120,52 +119,44 @@
     <!-- Tab 2: 批量分类调价 -->
     <!-- ========================================== -->
     <div v-if="activeTab === 'masivo'" class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
-      <div class="overflow-x-auto">
-        <table class="w-full min-w-[760px] text-left border-collapse erp-table-sticky">
-          <thead>
-            <tr class="font-semibold text-secondary">
-              <th class="px-4 w-12 text-center">#</th>
-              <th class="px-4 w-64">{{ $tv('Categoría') }}</th>
-              <th class="px-4 w-48">{{ $tv('Tipo de Ajuste') }}</th>
-              <th class="px-4 w-40 text-accent">{{ $tv('Valor') }}</th>
-              <th class="px-4 text-center">{{ $tv('Afectados') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-line/60 text-sm">
-            <tr class="h-16 transition-colors hover:bg-surface-raised/40">
-              <td class=" px-4 text-center font-mono text-muted">1</td>
-              
-              <td class=" px-2">
-                <select v-model="masivoForm.category" class="erp-cell-input font-bold">
-                  <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                </select>
-              </td>
-              
-              <td class=" px-2">
-                <select v-model="masivoForm.type" class="erp-cell-input font-bold text-secondary">
-                  <option value="percent">{{ $tv('% Porcentaje') }}</option>
-                  <option value="fixed">{{ $tv('$ Monto Fijo') }}</option>
-                </select>
-              </td>
-              
-              <td class=" px-2">
-                <input
-                  v-model.number="masivoForm.value"
-                  type="number"
-                  placeholder="0"
-                  class="erp-cell-input text-right font-bold text-success"
-                  style="-moz-appearance: textfield;"
-                  @keydown.enter.prevent="askConfirm('masivo')"
-                />
-              </td>
-              
-              <td class=" px-4 text-center font-mono font-bold text-primary">
-                {{ masivoAffectedCount }} items
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        embedded
+        class="text-sm"
+        :columns="masivoColumns"
+        :data="masivoRows"
+        row-key="id"
+        min-width="min-w-[760px]"
+        :sticky-first-column="false"
+        :empty-text="localize('Sin datos')"
+      >
+        <template #cell-index>
+          <span class="font-mono text-muted">1</span>
+        </template>
+        <template #cell-category>
+          <select v-model="masivoForm.category" class="erp-cell-input font-bold">
+            <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+          </select>
+        </template>
+        <template #cell-type>
+          <select v-model="masivoForm.type" class="erp-cell-input font-bold text-secondary">
+            <option value="percent">{{ $tv('% Porcentaje') }}</option>
+            <option value="fixed">{{ $tv('$ Monto Fijo') }}</option>
+          </select>
+        </template>
+        <template #cell-value>
+          <input
+            v-model.number="masivoForm.value"
+            type="number"
+            placeholder="0"
+            class="erp-cell-input text-right font-bold text-success"
+            style="-moz-appearance: textfield;"
+            @keydown.enter.prevent="askConfirm('masivo')"
+          />
+        </template>
+        <template #cell-affected>
+          <span class="font-mono font-bold text-primary">{{ masivoAffectedCount }} items</span>
+        </template>
+      </BaseTable>
 
       <div class="flex shrink-0 justify-end border-t border-line bg-surface px-4 py-3">
         <AppButton variant="primary" size="lg" write-action :loading="isProcessing" :disabled="masivoAffectedCount === 0 || masivoForm.value === 0" @click="askConfirm('masivo')">
@@ -191,6 +182,7 @@
 
 <script setup>
 import AppButton from "../ui/AppButton.vue";
+import BaseTable from "../ui/BaseTable.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 import { ref, computed, onMounted, nextTick, watch } from "vue";
 import BaseLabel from "../ui/BaseLabel.vue";
@@ -225,14 +217,34 @@ const MAX_ROWS = 12;
 const activeRowIndex = ref(0);
 const activeDropdownIndex = ref(-1);
 
+let rowSeq = 0;
 const initRows = () => {
   const arr = [];
   for (let i = 0; i < MAX_ROWS; i++) {
-    arr.push({ codeQuery: "", part: null, newPrice: null, percent: null, searchResults: [], highlightedIndex: 0 });
+    arr.push({ __key: ++rowSeq, codeQuery: "", part: null, newPrice: null, percent: null, searchResults: [], highlightedIndex: 0 });
   }
   return arr;
 };
 const rows = ref(initRows());
+
+const adjustColumns = computed(() => [
+  { key: "index", label: "#", align: "center", headerClass: "px-4 w-12", cellClass: "px-4" },
+  { key: "code", label: localize("Código"), headerClass: "px-2 w-56", cellClass: "px-2" },
+  { key: "product", label: localize("Producto"), headerClass: "px-2", cellClass: "px-2" },
+  { key: "current_price", label: localize("Precio de lista actual"), align: "right", headerClass: "px-2 w-32", cellClass: "px-2" },
+  { key: "percent", label: localize("% Ajuste"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "new_price", label: localize("Nuevo precio de lista"), align: "right", headerClass: "px-2 w-40 text-accent", cellClass: "px-2" },
+]);
+
+const masivoColumns = computed(() => [
+  { key: "index", label: "#", align: "center", headerClass: "px-4 w-12", cellClass: "px-4" },
+  { key: "category", label: localize("Categoría"), headerClass: "px-2 w-64", cellClass: "px-2" },
+  { key: "type", label: localize("Tipo de Ajuste"), headerClass: "px-2 w-48", cellClass: "px-2" },
+  { key: "value", label: localize("Valor"), headerClass: "px-2 w-40 text-accent", cellClass: "px-2" },
+  { key: "affected", label: localize("Afectados"), align: "center", headerClass: "px-4", cellClass: "px-4" },
+]);
+
+const masivoRows = computed(() => [{ id: "masivo" }]);
 
 const codeRefs = ref([]);
 const priceRefs = ref([]);

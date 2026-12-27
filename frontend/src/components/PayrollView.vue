@@ -223,170 +223,159 @@
             </span>
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs min-w-[1120px]">
-              <thead>
-                <tr class="border-b border-line text-[10px] uppercase tracking-wider text-muted">
-                  <th class="text-left py-2 pr-3 font-black">{{ $tv('Empleado') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Sueldo base') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Bono') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Otras deducciones') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Aportes') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-28">{{ $tv('Costo empresa') }}</th>
-                  <th class="text-right py-2 px-2 font-black w-24">{{ $tv('Neto') }}</th>
-                  <th class="text-left py-2 px-2 font-black w-24">{{ $tv('Moneda') }}</th>
-                  <th class="text-left py-2 px-2 font-black w-28">{{ $tv('Forma de pago') }}</th>
-                  <th class="text-left py-2 px-2 font-black w-28">{{ $tv('Pago') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="row in items"
-                  :key="row.id"
-                  class="border-b border-line/60 align-middle"
-                  :data-testid="`payroll-item-${row.id}`"
+          <BaseTable
+            embedded
+            class="text-xs"
+            :columns="payrollColumns"
+            :data="items"
+            row-key="id"
+            min-width="min-w-[1120px]"
+            :sticky-first-column="false"
+            :row-attrs="(row) => ({ 'data-testid': `payroll-item-${row.id}` })"
+            :empty-text="$tv('Sin empleados en este período')"
+          >
+            <template #cell-employee="{ row }">
+              <p class="font-bold text-primary">{{ row.employee_name || row.staff_full_name || row.staff_username }}</p>
+              <p class="text-[10px] font-mono text-muted">{{ row.employee_code || row.staff_username }}</p>
+              <div class="mt-1 flex items-center gap-2">
+                <AppButton
+                  variant="link"
+                  size="xs"
+                  class="!text-muted hover:!text-primary"
+                  :data-testid="`payroll-payslip-${row.id}`"
+                  @click.stop="downloadPayslip(row)"
+                >{{ $tv('Recibo A4') }}</AppButton>
+                <AppButton
+                  variant="link"
+                  size="xs"
+                  class="!text-muted hover:!text-primary"
+                  :data-testid="`payroll-payslip80-${row.id}`"
+                  @click.stop="downloadPayslip80(row)"
+                >{{ $tv('Recibo 80mm') }}</AppButton>
+                <AppButton
+                  variant="link"
+                  size="xs"
+                  class="!text-muted hover:!text-primary"
+                  :data-testid="`payroll-payslip-issues-${row.id}`"
+                  @click.stop="openPayslipHistory(row)"
+                >{{ $tv('Recibos') }}</AppButton>
+              </div>
+            </template>
+            <template #cell-base="{ row }">
+              <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+            </template>
+            <template #cell-bonus="{ row }">
+              <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+            </template>
+            <template #cell-deductions="{ row }">
+              <BaseInput v-model="row.manual_deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
+              <p v-if="legalDeductionsOf(row) > 0" class="text-[10px] text-muted mt-0.5">
+                {{ $tv('Legal') }}: {{ money(legalDeductionsOf(row), row.currency) }}
+              </p>
+            </template>
+            <template #cell-contributions="{ row }">
+              <span class="font-mono tabular-nums text-warning">
+                {{ money(row.employer_contributions || 0, row.currency) }}
+              </span>
+            </template>
+            <template #cell-cost="{ row }">
+              <span class="font-mono tabular-nums font-bold text-primary">
+                {{ money(companyCostOf(row), row.currency) }}
+              </span>
+            </template>
+            <template #cell-net="{ row }">
+              <span class="font-mono tabular-nums font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
+                {{ money(netOf(row), isLegalPeriod ? 'VES' : row.currency) }}
+                <span v-if="isLegalPeriod && Number(row.net_usd || 0) > 0" class="block text-[10px] text-muted font-normal">
+                  {{ money(row.net_usd, 'USD') }}
+                </span>
+                <span
+                  v-if="Number(row.advance_deduction_ves || 0) > 0 || Number(row.advance_deduction_usd || 0) > 0"
+                  class="block text-[10px] text-warning font-normal"
                 >
-                  <td class="py-2 pr-3">
-                    <p class="font-bold text-primary">{{ row.employee_name || row.staff_full_name || row.staff_username }}</p>
-                    <p class="text-[10px] font-mono text-muted">{{ row.employee_code || row.staff_username }}</p>
-                    <div class="mt-1 flex items-center gap-2">
-                      <AppButton
-                        variant="link"
-                        size="xs"
-                        class="!text-muted hover:!text-primary"
-                        :data-testid="`payroll-payslip-${row.id}`"
-                        @click.stop="downloadPayslip(row)"
-                      >{{ $tv('Recibo A4') }}</AppButton>
-                      <AppButton
-                        variant="link"
-                        size="xs"
-                        class="!text-muted hover:!text-primary"
-                        :data-testid="`payroll-payslip80-${row.id}`"
-                        @click.stop="downloadPayslip80(row)"
-                      >{{ $tv('Recibo 80mm') }}</AppButton>
-                      <AppButton
-                        variant="link"
-                        size="xs"
-                        class="!text-muted hover:!text-primary"
-                        :data-testid="`payroll-payslip-issues-${row.id}`"
-                        @click.stop="openPayslipHistory(row)"
-                      >{{ $tv('Recibos') }}</AppButton>
-                    </div>
-                  </td>
-                  <td class="py-2 px-2">
-                    <BaseInput v-model="row.base_salary" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                  </td>
-                  <td class="py-2 px-2">
-                    <BaseInput v-model="row.bonus" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                  </td>
-                  <td class="py-2 px-2">
-                    <BaseInput v-model="row.manual_deductions" type="number" size="sm" :disabled="!editable" @update:modelValue="markDirty" />
-                    <p v-if="legalDeductionsOf(row) > 0" class="text-[10px] text-muted mt-0.5">
-                      {{ $tv('Legal') }}: {{ money(legalDeductionsOf(row), row.currency) }}
-                    </p>
-                  </td>
-                  <td class="py-2 px-2 text-right font-mono tabular-nums text-warning">
-                    {{ money(row.employer_contributions || 0, row.currency) }}
-                  </td>
-                  <td class="py-2 px-2 text-right font-mono tabular-nums font-bold text-primary">
-                    {{ money(companyCostOf(row), row.currency) }}
-                  </td>
-                  <td class="py-2 px-2 text-right font-mono tabular-nums font-bold" :class="netOf(row) < 0 ? 'text-danger' : 'text-primary'">
-                    {{ money(netOf(row), isLegalPeriod ? 'VES' : row.currency) }}
-                    <span v-if="isLegalPeriod && Number(row.net_usd || 0) > 0" class="block text-[10px] text-muted font-normal">
-                      {{ money(row.net_usd, 'USD') }}
-                    </span>
-                    <span
-                      v-if="Number(row.advance_deduction_ves || 0) > 0 || Number(row.advance_deduction_usd || 0) > 0"
-                      class="block text-[10px] text-warning font-normal"
-                    >
-                      {{ $tv('Anticipo') }}:
-                      <template v-if="Number(row.advance_deduction_ves || 0) > 0">{{ money(row.advance_deduction_ves, 'VES') }}</template>
-                      <template v-if="Number(row.advance_deduction_usd || 0) > 0"> {{ money(row.advance_deduction_usd, 'USD') }}</template>
-                    </span>
-                  </td>
-                  <td class="py-2 px-2">
-                    <BaseSelect
-                      v-model="row.currency"
-                      :options="currencyOptions"
-                      size="sm"
-                      :disabled="!editable"
-                      @update:modelValue="markDirty"
-                    />
-                  </td>
-                  <td class="py-2 px-2">
-                    <BaseSelect
-                      v-model="row.payment_method"
-                      :options="paymentOptionsFor(row)"
-                      size="sm"
-                      :disabled="!editable"
-                      @update:modelValue="markDirty"
-                    />
-                  </td>
-                  <td class="py-2 px-2">
-                    <div class="space-y-1.5">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span
-                          v-if="row.payment_status === 'PAID'"
-                          class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-success/10 text-success border-success/40"
-                        >{{ $tv('Pagado') }}</span>
-                        <span
-                          v-else
-                          class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
-                          :class="row.payment_status === 'PARTIAL' ? 'bg-accent/10 text-accent border-accent/30' : 'bg-warning/10 text-warning border-warning/40'"
-                        >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
-                        <AppButton
-                          v-if="(row.payments || []).length > 0"
-                          variant="link"
-                          size="xs"
-                          class="!text-muted hover:!text-primary"
-                          :data-testid="`payroll-payments-${row.id}`"
-                          @click.stop="openPaymentHistory(row)"
-                        >{{ $tv('Pagos') }}</AppButton>
-                      </div>
-                      <p v-if="row.payment_status === 'PAID'" class="text-[10px] text-muted font-mono">
-                        {{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}
-                      </p>
-                      <div v-if="isLegalPeriod && row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono space-y-0.5">
-                        <p v-if="remainingOf(row, 'VES') > 0">{{ $tv('Saldo VES') }}: {{ money(remainingOf(row, 'VES'), 'VES') }}</p>
-                        <p v-if="remainingOf(row, 'USD') > 0">{{ $tv('Saldo USD') }}: {{ money(remainingOf(row, 'USD'), 'USD') }}</p>
-                      </div>
-                      <p v-else-if="row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono">
-                        {{ $tv('Saldo') }}: {{ money(remainingOf(row), row.currency) }}
-                      </p>
-                      <AppButton
-                        v-if="canPay && selectedPeriod.status === 'APPROVED' && hasRemaining(row)"
-                        variant="success"
-                        size="xs"
-                        :icon="Banknote"
-                        write-action
-                        :data-testid="`payroll-pay-${row.id}`"
-                        @click.stop="openPayment(row)"
-                      >{{ $tv('Registrar pago') }}</AppButton>
-                    </div>
-                  </td>
-                </tr>
-                <tr v-if="items.length === 0">
-                  <td colspan="10" class="py-8 text-center text-muted text-xs">{{ $tv('Sin empleados en este período') }}</td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr class="border-t border-line">
-                  <td class="py-3 pr-3 text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.base) }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.bonus) }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs">{{ money(totals.manual) }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums text-xs text-warning">{{ money(totals.employer) }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums font-bold text-primary">{{ money(totals.cost) }}</td>
-                  <td class="py-3 px-2 text-right font-mono tabular-nums font-black text-accent">
-                    {{ money(totals.net) }}
-                    <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
-                  </td>
-                  <td colspan="3"></td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
+                  {{ $tv('Anticipo') }}:
+                  <template v-if="Number(row.advance_deduction_ves || 0) > 0">{{ money(row.advance_deduction_ves, 'VES') }}</template>
+                  <template v-if="Number(row.advance_deduction_usd || 0) > 0"> {{ money(row.advance_deduction_usd, 'USD') }}</template>
+                </span>
+              </span>
+            </template>
+            <template #cell-currency="{ row }">
+              <BaseSelect
+                v-model="row.currency"
+                :options="currencyOptions"
+                size="sm"
+                :disabled="!editable"
+                @update:modelValue="markDirty"
+              />
+            </template>
+            <template #cell-method="{ row }">
+              <BaseSelect
+                v-model="row.payment_method"
+                :options="paymentOptionsFor(row)"
+                size="sm"
+                :disabled="!editable"
+                @update:modelValue="markDirty"
+              />
+            </template>
+            <template #cell-pay="{ row }">
+              <div class="space-y-1.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span
+                    v-if="row.payment_status === 'PAID'"
+                    class="px-2 py-0.5 rounded-sm text-[10px] font-bold border bg-success/10 text-success border-success/40"
+                  >{{ $tv('Pagado') }}</span>
+                  <span
+                    v-else
+                    class="px-2 py-0.5 rounded-sm text-[10px] font-bold border"
+                    :class="row.payment_status === 'PARTIAL' ? 'bg-accent/10 text-accent border-accent/30' : 'bg-warning/10 text-warning border-warning/40'"
+                  >{{ row.payment_status === 'PARTIAL' ? $tv('Parcial') : $tv('Pendiente') }}</span>
+                  <AppButton
+                    v-if="(row.payments || []).length > 0"
+                    variant="link"
+                    size="xs"
+                    class="!text-muted hover:!text-primary"
+                    :data-testid="`payroll-payments-${row.id}`"
+                    @click.stop="openPaymentHistory(row)"
+                  >{{ $tv('Pagos') }}</AppButton>
+                </div>
+                <p v-if="row.payment_status === 'PAID'" class="text-[10px] text-muted font-mono">
+                  {{ row.payment_reference || '—' }} · {{ row.paid_by || '—' }}
+                </p>
+                <div v-if="isLegalPeriod && row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono space-y-0.5">
+                  <p v-if="remainingOf(row, 'VES') > 0">{{ $tv('Saldo VES') }}: {{ money(remainingOf(row, 'VES'), 'VES') }}</p>
+                  <p v-if="remainingOf(row, 'USD') > 0">{{ $tv('Saldo USD') }}: {{ money(remainingOf(row, 'USD'), 'USD') }}</p>
+                </div>
+                <p v-else-if="row.payment_status !== 'PAID'" class="text-[10px] text-muted font-mono">
+                  {{ $tv('Saldo') }}: {{ money(remainingOf(row), row.currency) }}
+                </p>
+                <AppButton
+                  v-if="canPay && selectedPeriod.status === 'APPROVED' && hasRemaining(row)"
+                  variant="success"
+                  size="xs"
+                  :icon="Banknote"
+                  write-action
+                  :data-testid="`payroll-pay-${row.id}`"
+                  @click.stop="openPayment(row)"
+                >{{ $tv('Registrar pago') }}</AppButton>
+              </div>
+            </template>
+            <template #footer="{ column }">
+              <template v-if="column === 'employee'">
+                <span class="text-[11px] font-black text-secondary uppercase tracking-wider">{{ $tv('Totales') }}</span>
+              </template>
+              <template v-else-if="column === 'base'">{{ money(totals.base) }}</template>
+              <template v-else-if="column === 'bonus'">{{ money(totals.bonus) }}</template>
+              <template v-else-if="column === 'deductions'">{{ money(totals.manual) }}</template>
+              <template v-else-if="column === 'contributions'"><span class="text-warning">{{ money(totals.employer) }}</span></template>
+              <template v-else-if="column === 'cost'">{{ money(totals.cost) }}</template>
+              <template v-else-if="column === 'net'">
+                <span class="font-black text-accent">
+                  {{ money(totals.net) }}
+                  <span v-if="totals.vesNet > 0" class="block text-[10px] text-muted font-normal">{{ money(totals.vesNet, 'VES') }}</span>
+                </span>
+              </template>
+            </template>
+          </BaseTable>
 
           <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <p class="text-[11px] text-muted max-w-2xl">
@@ -698,6 +687,19 @@ const viewMode = ref(
 const periods = ref([]);
 const selectedId = ref(null);
 const items = ref([]);
+
+const payrollColumns = computed(() => [
+  { key: "employee", label: localize("Empleado"), headerClass: "px-2", cellClass: "px-2" },
+  { key: "base", label: localize("Sueldo base"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "bonus", label: localize("Bono"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
+  { key: "deductions", label: localize("Otras deducciones"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "contributions", label: localize("Aportes"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
+  { key: "cost", label: localize("Costo empresa"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "net", label: localize("Neto"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
+  { key: "currency", label: localize("Moneda"), headerClass: "px-2 w-24", cellClass: "px-2" },
+  { key: "method", label: localize("Forma de pago"), headerClass: "px-2 w-28", cellClass: "px-2" },
+  { key: "pay", label: localize("Pago"), headerClass: "px-2 w-28", cellClass: "px-2" },
+]);
 const dirty = ref(false);
 const saving = ref(false);
 const statusBusy = ref(false);

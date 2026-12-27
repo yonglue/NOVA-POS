@@ -192,7 +192,8 @@
               </div>
               <!-- 商品明细区：如果商品过多，内部滚动，不顶出底部的合计 -->
               <div class="max-h-[35vh] overflow-y-auto mb-3 pr-1 [&::-webkit-scrollbar]:hidden">
-                <table class="w-full text-left">
+                <!-- 票据版式（截图导出 PNG 用），非数据表格，不迁 BaseTable -->
+<table class="w-full text-left">
                   <thead class="sticky top-0 bg-surface shadow-sm z-10">
                     <tr class="border-b border-line-strong text-[10px] text-muted uppercase">
                       <th class="">{{ $tv("Descripción") }}</th>

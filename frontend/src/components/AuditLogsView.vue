@@ -200,22 +200,26 @@
         </div>
 
         <div v-if="detailRows.length" class="overflow-hidden rounded-lg border border-line/80">
-          <table class="w-full table-fixed text-xs">
-            <thead class="bg-surface-raised/60 text-[10px] uppercase tracking-wide text-muted">
-              <tr>
-                <th class="w-1/4 px-3 py-2 text-left font-bold">{{ tExt.fieldHeader }}</th>
-                <th class="w-[37.5%] px-3 py-2 text-left font-bold">{{ tExt.beforeHeader }}</th>
-                <th class="w-[37.5%] px-3 py-2 text-left font-bold">{{ tExt.afterHeader }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in detailRows" :key="row.field" class="border-t border-line/60 align-top">
-                <td class="px-3 py-2 font-mono text-[11px] text-muted">{{ row.field }}</td>
-                <td class="px-3 py-2 break-words text-secondary line-through decoration-danger/40">{{ row.before }}</td>
-                <td class="px-3 py-2 break-words font-semibold text-primary">{{ row.after }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <BaseTable
+            embedded
+            fixed
+            :columns="detailColumns"
+            :data="detailRows"
+            row-key="field"
+            min-width="min-w-0"
+            :sticky-first-column="false"
+            :empty-text="tExt.noSnapshot"
+          >
+            <template #cell-field="{ row }">
+              <span class="font-mono text-[11px] text-muted">{{ row.field }}</span>
+            </template>
+            <template #cell-before="{ row }">
+              <span class="break-words text-secondary line-through decoration-danger/40">{{ row.before }}</span>
+            </template>
+            <template #cell-after="{ row }">
+              <span class="break-words font-semibold text-primary">{{ row.after }}</span>
+            </template>
+          </BaseTable>
         </div>
         <div v-else class="rounded-lg border border-dashed border-line px-3 py-6 text-center text-xs text-muted">
           {{ tExt.noSnapshot }}
@@ -959,6 +963,27 @@ function prettifyValue(value) {
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
+
+const detailColumns = computed(() => [
+  {
+    key: "field",
+    label: tExt.value.fieldHeader,
+    headerClass: "w-1/4 px-3",
+    cellClass: "px-3 align-top",
+  },
+  {
+    key: "before",
+    label: tExt.value.beforeHeader,
+    headerClass: "w-[37.5%] px-3",
+    cellClass: "px-3 align-top",
+  },
+  {
+    key: "after",
+    label: tExt.value.afterHeader,
+    headerClass: "w-[37.5%] px-3",
+    cellClass: "px-3 align-top",
+  },
+]);
 
 const detailRows = computed(() => {
   const before = parseSnapshot(detailLog.value?.before_json) || {};

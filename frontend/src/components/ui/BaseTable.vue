@@ -30,12 +30,17 @@ const props = defineProps({
   stickyFirstColumn: { type: Boolean, default: true },
   // 额外的行属性（如 data-testid），返回对象会被 v-bind 到 <tr>
   rowAttrs: { type: Function, default: null },
+  // 额外的行 class（如按行状态着色），返回字符串会拼到 <tr> 的 class 上
+  rowClass: { type: Function, default: null },
   // 卡片内滚动：给一个 max-height（如 calc(100vh - 340px)），表体自己滚，
   // 表头吸顶、分页条留在卡片底部——长列表不用一路滚到底找翻页。
   maxHeight: { type: String, default: "" },
   // 固定列宽布局：列宽按 headerClass 里的 w-[..] 生效，长文案走 truncate，
   // 适合列多、需要一次排开的表（流水/日志）。
   fixed: { type: Boolean, default: false },
+  // 填满父级 flex 列容器：表体自己纵向滚动、表头吸顶（弹窗 tab 内整块表格用），
+  // 与 maxHeight 不同，高度由外层 flex 布局决定而不是写死 calc。
+  fill: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(["update:selectedIds", "sort", "row-click"]);
@@ -135,29 +140,35 @@ function isSelected(row) {
   return props.selectedIds.includes(row[props.rowKey]);
 }
 
-function rowClass(row) {
+function computeRowClass(row) {
+  let base;
   if (props.isRowActive && props.isRowActive(row)) {
-    return "erp-table-row is-active border-l-accent";
+    base = "erp-table-row is-active border-l-accent";
+  } else if (isSelected(row)) {
+    base = "erp-table-row is-selected border-l-transparent";
+  } else {
+    base = "erp-table-row border-l-transparent";
   }
-  if (isSelected(row)) {
-    return "erp-table-row is-selected border-l-transparent";
-  }
-  return "erp-table-row border-l-transparent";
+  const extra = props.rowClass ? props.rowClass(row) : "";
+  return extra ? `${base} ${extra}` : base;
 }
 </script>
 
 <template>
-  <div :class="[wrapperClass, 'relative']">
+  <div :class="[wrapperClass, 'relative', fill ? 'flex min-h-0 flex-1 flex-col' : '']">
     <div
       ref="scrollRef"
       class="overflow-x-auto"
-      :class="maxHeight ? 'erp-table-scroll overflow-y-auto' : ''"
+      :class="[
+        maxHeight ? 'erp-table-scroll overflow-y-auto' : '',
+        fill ? 'min-h-0 flex-1 overflow-y-auto' : '',
+      ]"
       :style="maxHeight ? { maxHeight } : undefined"
       @scroll="updateScrollState"
     >
       <table
         class="w-full text-left border-collapse"
-        :class="[minWidth, maxHeight ? 'erp-table-sticky' : '', fixed ? 'table-fixed' : '']"
+        :class="[minWidth, maxHeight || fill ? 'erp-table-sticky' : '', fixed ? 'table-fixed' : '']"
       >
         <thead>
           <tr class="font-semibold text-secondary">
@@ -222,12 +233,12 @@ function rowClass(row) {
           </tr>
 
           <tr
-            v-for="row in data"
+            v-for="(row, rowIndex) in data"
             :key="row[rowKey]"
             v-bind="rowAttrs ? rowAttrs(row) : {}"
             :class="[
               'transition-colors cursor-pointer border-l-2 align-middle',
-              rowClass(row),
+              computeRowClass(row),
             ]"
             @click="$emit('row-click', row)"
           >
@@ -264,7 +275,7 @@ function rowClass(row) {
               ]"
               :style="stickyLeftStyle(col)"
             >
-              <slot :name="'cell-' + col.key" :row="row" :value="row[col.key]">
+              <slot :name="'cell-' + col.key" :row="row" :value="row[col.key]" :index="rowIndex">
                 {{ row[col.key] }}
               </slot>
             </td>

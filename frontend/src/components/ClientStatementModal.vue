@@ -85,80 +85,63 @@
           />
         </div>
 
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[1050px] border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-line bg-surface-raised text-[11px] font-bold text-muted uppercase tracking-wider">
-                <th class="px-3">{{ $tv("Fecha") }}</th>
-                <th class="px-3">{{ $tv("Tipo") }}</th>
-                <th class="px-3">{{ $tv("Nro. Referencia") }}</th>
-                <th class="px-3 text-right">{{ $tv("Monto") }}</th>
-                <th class="px-3 text-right">{{ $tv("Tasa") }}</th>
-                <th class="px-3 text-right">{{ $tv("Efectivo devuelto") }}</th>
-                <th class="px-3 text-right">{{ $tv("Deuda cancelada") }}</th>
-                <th class="px-3 text-right">{{ $tv("Variación del saldo") }}</th>
-                <th class="px-3 text-right">{{ $tv("Saldo después del movimiento") }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="tx in visibleTransactions"
-                :key="`${tx.type}-${tx.reference}-${tx.timestamp}`"
-                class="hover:bg-surface-raised/60"
-              >
-                <td class="whitespace-nowrap px-3 font-mono text-xs text-muted">
-                  {{ localeDateTime(tx.timestamp) }}
-                </td>
-                <td class="px-3">
-                  <span
-                    class="inline-flex whitespace-nowrap rounded-sm px-2 py-0.5 text-[11px] font-bold"
-                    :class="badgeClass(tx.type)"
-                  >
-                    {{ $tv(typeLabel(tx.type)) }}
-                  </span>
-                </td>
-                <td class="px-3 font-mono text-xs font-semibold text-primary">
-                  {{ tx.reference || "—" }}
-                </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono">
-                  {{ formatUsd(tx.amount_usd) }}
-                </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono text-xs text-muted">
-                  {{
-                    tx.type === "CLIENT_REPAYMENT" && Number(tx.bcv_rate) > 0
-                      ? formatMoney(tx.bcv_rate, { withSymbol: false })
-                      : "—"
-                  }}
-                </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono text-success">
-                  {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
-                </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono text-accent">
-                  {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.reversed_debt_usd) : "—" }}
-                </td>
-                <td
-                  class="whitespace-nowrap px-3 text-right font-mono font-semibold"
-                  :class="Number(tx.balance_change_usd) > 0 ? 'text-danger ' : 'text-success'"
-                >
-                  {{ formatUsd(tx.balance_change_usd, true) }}
-                </td>
-                <td class="whitespace-nowrap px-3 text-right font-mono font-bold">
-                  {{ formatUsd(tx.balance_after_usd) }}
-                </td>
-              </tr>
-              <tr v-if="loading">
-                <td colspan="9" class="px-3 text-center text-sm text-muted">
-                  {{ $tv("Cargando estado de cuenta...") }}
-                </td>
-              </tr>
-              <tr v-else-if="visibleTransactions.length === 0">
-                <td colspan="9" class="px-3 text-center text-sm text-muted">
-                  {{ $tv("No hay movimientos") }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <BaseTable
+          embedded
+          :columns="statementColumns"
+          :data="statementRows"
+          row-key="__key"
+          min-width="min-w-[1050px]"
+          :sticky-first-column="false"
+          :empty-text="loading ? $tv('Cargando estado de cuenta...') : $tv('No hay movimientos')"
+        >
+          <template #cell-timestamp="{ row: tx }">
+            <span class="whitespace-nowrap font-mono text-xs text-muted">{{ localeDateTime(tx.timestamp) }}</span>
+          </template>
+          <template #cell-type="{ row: tx }">
+            <span
+              class="inline-flex whitespace-nowrap rounded-sm px-2 py-0.5 text-[11px] font-bold"
+              :class="badgeClass(tx.type)"
+            >
+              {{ $tv(typeLabel(tx.type)) }}
+            </span>
+          </template>
+          <template #cell-reference="{ row: tx }">
+            <span class="font-mono text-xs font-semibold text-primary">{{ tx.reference || "—" }}</span>
+          </template>
+          <template #cell-amount="{ row: tx }">
+            <span class="whitespace-nowrap font-mono">{{ formatUsd(tx.amount_usd) }}</span>
+          </template>
+          <template #cell-rate="{ row: tx }">
+            <span class="whitespace-nowrap font-mono text-xs text-muted">
+              {{
+                tx.type === "CLIENT_REPAYMENT" && Number(tx.bcv_rate) > 0
+                  ? formatMoney(tx.bcv_rate, { withSymbol: false })
+                  : "—"
+              }}
+            </span>
+          </template>
+          <template #cell-returned="{ row: tx }">
+            <span class="whitespace-nowrap font-mono text-success">
+              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.returned_paid_usd) : "—" }}
+            </span>
+          </template>
+          <template #cell-reversed="{ row: tx }">
+            <span class="whitespace-nowrap font-mono text-accent">
+              {{ tx.type === "ORDER_REFUND" ? formatUsd(tx.reversed_debt_usd) : "—" }}
+            </span>
+          </template>
+          <template #cell-change="{ row: tx }">
+            <span
+              class="whitespace-nowrap font-mono font-semibold"
+              :class="Number(tx.balance_change_usd) > 0 ? 'text-danger' : 'text-success'"
+            >
+              {{ formatUsd(tx.balance_change_usd, true) }}
+            </span>
+          </template>
+          <template #cell-balance="{ row: tx }">
+            <span class="whitespace-nowrap font-mono font-bold">{{ formatUsd(tx.balance_after_usd) }}</span>
+          </template>
+        </BaseTable>
     </div>
 
     <!-- 打印专用：只输出报表头 + 9 列完整表格，不打印弹窗按钮/汇总卡/筛选 tab -->
@@ -176,7 +159,8 @@
         </div>
       </div>
 
-      <table class="sp-table">
+      <!-- 打印专用表格：沿用 .sp-table 的打印样式，不迁 BaseTable -->
+<table class="sp-table">
         <colgroup>
           <col style="width: 15%" />
           <col style="width: 10%" />
@@ -244,10 +228,12 @@ import { computed, ref, watch } from "vue";
 import { Download, Printer } from "lucide-vue-next";
 import { DialogTitle } from "reka-ui";
 import BaseModal from "./ui/BaseModal.vue";
+import BaseTable from "./ui/BaseTable.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import { localeDateTime } from "../utils/date";
 import { formatMoney } from "../utils/money";
+import { localize } from "../composables/useI18n";
 
 const emit = defineEmits(["update:visible", "download-pdf", "print"]);
 
@@ -308,4 +294,23 @@ watch(
   },
 );
 
+
+const statementColumns = computed(() => [
+  { key: "timestamp", label: localize("Fecha"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "type", label: localize("Tipo"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "reference", label: localize("Nro. Referencia"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "amount", label: localize("Monto"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "rate", label: localize("Tasa"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "returned", label: localize("Efectivo devuelto"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "reversed", label: localize("Deuda cancelada"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "change", label: localize("Variación del saldo"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+  { key: "balance", label: localize("Saldo después del movimiento"), align: "right", headerClass: "px-3", cellClass: "px-3" },
+]);
+
+const statementRows = computed(() =>
+  visibleTransactions.value.map((tx) => ({
+    ...tx,
+    __key: `${tx.type}-${tx.reference}-${tx.timestamp}`,
+  })),
+);
 </script>

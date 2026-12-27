@@ -270,246 +270,244 @@
           </button>
         </div>
 
-        <div class="min-h-0 flex-1 overflow-auto transition-opacity duration-150" :class="{ 'opacity-60': loading && flow }">
+        <div class="flex min-h-0 flex-1 flex-col transition-opacity duration-150" :class="{ 'opacity-60': loading && flow }">
           <!-- 1. 全部流水时间线 -->
-          <table v-if="activeTab === 'timeline'" class="w-full min-w-[880px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("Tipo") }}</th>
-                <th class="px-3 py-2">{{ localize("Origen") }}</th>
-                <th class="px-3 py-2">{{ localize("Ref.") }}</th>
-                <th class="px-3 py-2">{{ localize("Cliente / Concepto") }}</th>
-                <th class="px-3 py-2">{{ localize("Método") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Total") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Neto") }}</th>
-                <th class="w-8 px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="row in flow?.timeline || []"
-                :key="row.id"
-                class="cursor-pointer hover:bg-surface-raised"
-                @click="openTimelineDetail(row)"
+          <BaseTable
+            v-if="activeTab === 'timeline'"
+            fill
+            embedded
+            class="text-xs"
+            :columns="timelineColumns"
+            :data="flow?.timeline || []"
+            row-key="id"
+            min-width="min-w-[880px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin movimientos')"
+            @row-click="openTimelineDetail"
+          >
+            <template #cell-created_at="{ row }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">{{ shortTime(row.created_at) }}</span>
+            </template>
+            <template #cell-type="{ row }">
+              <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="typeBadgeClass(row.type)">
+                {{ typeLabel(row.type) }}
+              </span>
+            </template>
+            <template #cell-source_scope="{ row }">
+              <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(row.source_scope)">
+                {{ scopeLabel(row.source_scope) }}
+              </span>
+            </template>
+            <template #cell-ref="{ row }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-primary">{{ row.ref }}</span>
+            </template>
+            <template #cell-party="{ row }">
+              <span class="text-primary">{{ row.party }}</span>
+              <span v-if="row.note" class="ml-1 text-[10px] text-muted">({{ row.note }})</span>
+            </template>
+            <template #cell-method="{ row }">
+              <span class="text-secondary">{{ row.method || "-" }}</span>
+            </template>
+            <template #cell-amount_usd="{ row }">
+              <span
+                class="font-mono font-semibold tabular-nums"
+                :class="row.amount_usd < 0 ? 'text-danger' : 'text-success'"
               >
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(row.created_at) }}</td>
-                <td class="px-3 py-2">
-                  <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="typeBadgeClass(row.type)">
-                    {{ typeLabel(row.type) }}
-                  </span>
-                </td>
-                <td class="px-3 py-2">
-                  <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(row.source_scope)">
-                    {{ scopeLabel(row.source_scope) }}
-                  </span>
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">{{ row.ref }}</td>
-                <td class="px-3 py-2 text-primary">
-                  {{ row.party }}
-                  <span v-if="row.note" class="ml-1 text-[10px] text-muted">({{ row.note }})</span>
-                </td>
-                <td class="px-3 py-2 text-secondary">{{ row.method || "-" }}</td>
-                <td
-                  class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums"
-                  :class="row.amount_usd < 0 ? 'text-danger' : 'text-success'"
-                >
-                  {{ fmtUsd(row.amount_usd) }}
-                </td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-muted">
-                  {{ fmtUsd(row.base_usd) }}
-                </td>
-                <td class="px-2 py-2 text-right">
-                  <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
-                </td>
-              </tr>
-              <tr v-if="!flow?.timeline?.length">
-                <td colspan="9" class="px-3 py-8 text-center text-muted">{{ localize("Sin movimientos") }}</td>
-              </tr>
-            </tbody>
-          </table>
+                {{ fmtUsd(row.amount_usd) }}
+              </span>
+            </template>
+            <template #cell-base_usd="{ row }">
+              <span class="font-mono tabular-nums text-muted">{{ fmtUsd(row.base_usd) }}</span>
+            </template>
+            <template #cell-arrow>
+              <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
+            </template>
+          </BaseTable>
 
           <!-- 2. 销售单 -->
-          <table v-else-if="activeTab === 'orders'" class="w-full min-w-[880px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("N°") }}</th>
-                <th class="px-3 py-2">{{ localize("Origen") }}</th>
-                <th class="px-3 py-2">{{ localize("Cliente") }}</th>
-                <th class="px-3 py-2">{{ localize("Método") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Total") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Neto") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Cobrado") }}</th>
-                <th class="px-3 py-2">{{ localize("Estado") }}</th>
-                <th class="w-8 px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="o in flow?.orders || []"
-                :key="o.id"
-                class="cursor-pointer hover:bg-surface-raised"
-                @click="openOrderDetail(o)"
-              >
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(o.created_at) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">
-                  {{ o.order_no }}
-                  <span class="ml-1 text-[10px] text-muted">({{ o.items_count }})</span>
-                </td>
-                <td class="px-3 py-2">
-                  <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(o.source_scope)">
-                    {{ scopeLabel(o.source_scope) }}
-                  </span>
-                </td>
-                <td class="px-3 py-2 text-primary">{{ o.client_name }}</td>
-                <td class="px-3 py-2 text-secondary">{{ o.payment_method }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(o.total_usd) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-muted">{{ fmtUsd(o.base_amount_usd) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-info">{{ fmtUsd(o.paid_at_sale_usd) }}</td>
-                <td class="px-3 py-2 text-[11px]" :class="o.status === 'REFUNDED' ? 'text-danger' : 'text-success'">
-                  {{ o.status }}
-                </td>
-                <td class="px-2 py-2 text-right">
-                  <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
-                </td>
-              </tr>
-              <tr v-if="!flow?.orders?.length">
-                <td colspan="10" class="px-3 py-8 text-center text-muted">{{ localize("Sin ventas") }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <BaseTable
+            v-else-if="activeTab === 'orders'"
+            fill
+            embedded
+            class="text-xs"
+            :columns="orderColumns"
+            :data="flow?.orders || []"
+            row-key="id"
+            min-width="min-w-[880px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin ventas')"
+            @row-click="openOrderDetail"
+          >
+            <template #cell-created_at="{ row: o }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">{{ shortTime(o.created_at) }}</span>
+            </template>
+            <template #cell-order_no="{ row: o }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-primary">
+                {{ o.order_no }}
+                <span class="ml-1 text-[10px] text-muted">({{ o.items_count }})</span>
+              </span>
+            </template>
+            <template #cell-source_scope="{ row: o }">
+              <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(o.source_scope)">
+                {{ scopeLabel(o.source_scope) }}
+              </span>
+            </template>
+            <template #cell-client_name="{ row: o }">
+              <span class="text-primary">{{ o.client_name }}</span>
+            </template>
+            <template #cell-payment_method="{ row: o }">
+              <span class="text-secondary">{{ o.payment_method }}</span>
+            </template>
+            <template #cell-total_usd="{ row: o }">
+              <span class="font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(o.total_usd) }}</span>
+            </template>
+            <template #cell-base_amount_usd="{ row: o }">
+              <span class="font-mono tabular-nums text-muted">{{ fmtUsd(o.base_amount_usd) }}</span>
+            </template>
+            <template #cell-paid_at_sale_usd="{ row: o }">
+              <span class="font-mono tabular-nums text-info">{{ fmtUsd(o.paid_at_sale_usd) }}</span>
+            </template>
+            <template #cell-status="{ row: o }">
+              <span class="text-[11px]" :class="o.status === 'REFUNDED' ? 'text-danger' : 'text-success'">
+                {{ o.status }}
+              </span>
+            </template>
+            <template #cell-arrow>
+              <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
+            </template>
+          </BaseTable>
 
           <!-- 3. Mayor 报价单（Cotizaciones，只读展示，不计入收款/销售合计） -->
-          <table v-else-if="activeTab === 'quotes'" class="w-full min-w-[840px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("N°") }}</th>
-                <th class="px-3 py-2">{{ localize("Cliente") }}</th>
-                <th class="px-3 py-2">{{ localize("Operador") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Total") }}</th>
-                <th class="px-3 py-2">{{ localize("Estado") }}</th>
-                <th class="w-8 px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="qt in flow?.quotes || []"
-                :key="qt.id"
-                class="cursor-pointer hover:bg-surface-raised"
-                @click="openQuoteDetail(qt)"
+          <BaseTable
+            v-else-if="activeTab === 'quotes'"
+            fill
+            embedded
+            class="text-xs"
+            :columns="quoteColumns"
+            :data="flow?.quotes || []"
+            row-key="id"
+            min-width="min-w-[840px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin cotizaciones')"
+            @row-click="openQuoteDetail"
+          >
+            <template #cell-created_at="{ row: qt }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">{{ shortTime(qt.created_at) }}</span>
+            </template>
+            <template #cell-quotation_no="{ row: qt }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-primary">
+                {{ qt.quotation_no }}
+                <span class="ml-1 text-[10px] text-muted">({{ qt.items_count }})</span>
+              </span>
+            </template>
+            <template #cell-client_name="{ row: qt }">
+              <span class="text-primary">{{ qt.client_name }}</span>
+            </template>
+            <template #cell-operator="{ row: qt }">
+              <span class="text-secondary">{{ qt.operator }}</span>
+            </template>
+            <template #cell-total_usd="{ row: qt }">
+              <span class="font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(qt.total_usd) }}</span>
+            </template>
+            <template #cell-status="{ row: qt }">
+              <span
+                class="rounded px-1.5 py-0.5 text-[10px] font-medium"
+                :class="qt.status === 'CONVERTED' ? 'bg-success/10 text-success' : 'bg-info/10 text-info'"
               >
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(qt.created_at) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">
-                  {{ qt.quotation_no }}
-                  <span class="ml-1 text-[10px] text-muted">({{ qt.items_count }})</span>
-                </td>
-                <td class="px-3 py-2 text-primary">{{ qt.client_name }}</td>
-                <td class="px-3 py-2 text-secondary">{{ qt.operator }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-primary">{{ fmtUsd(qt.total_usd) }}</td>
-                <td class="px-3 py-2">
-                  <span
-                    class="rounded px-1.5 py-0.5 text-[10px] font-medium"
-                    :class="qt.status === 'CONVERTED' ? 'bg-success/10 text-success' : 'bg-info/10 text-info'"
-                  >
-                    {{ qt.status === 'CONVERTED' ? localize("Convertida") : localize("Cotización") }}
-                  </span>
-                </td>
-                <td class="px-2 py-2 text-right">
-                  <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
-                </td>
-              </tr>
-              <tr v-if="!flow?.quotes?.length">
-                <td colspan="7" class="px-3 py-8 text-center text-muted">{{ localize("Sin cotizaciones") }}</td>
-              </tr>
-            </tbody>
-          </table>
+                {{ qt.status === 'CONVERTED' ? localize("Convertida") : localize("Cotización") }}
+              </span>
+            </template>
+            <template #cell-arrow>
+              <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
+            </template>
+          </BaseTable>
 
           <!-- 4. 退货单 -->
-          <table v-else-if="activeTab === 'refunds'" class="w-full min-w-[880px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("Orden") }}</th>
-                <th class="px-3 py-2">{{ localize("Origen") }}</th>
-                <th class="px-3 py-2">{{ localize("Cliente") }}</th>
-                <th class="px-3 py-2">{{ localize("Canal") }}</th>
-                <th class="px-3 py-2">{{ localize("Operador") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Total") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Efectivo dev.") }}</th>
-                <th class="w-8 px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="r in flow?.refunds || []"
-                :key="r.id"
-                class="cursor-pointer hover:bg-surface-raised"
-                @click="openRefundDetail(r)"
-              >
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(r.created_at) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-primary">{{ r.order_no }}</td>
-                <td class="px-3 py-2">
-                  <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(r.source_scope)">
-                    {{ scopeLabel(r.source_scope) }}
-                  </span>
-                </td>
-                <td class="px-3 py-2 text-primary">{{ r.client_name }}</td>
-                <td class="px-3 py-2 text-secondary">{{ r.refund_method || "-" }}</td>
-                <td class="px-3 py-2 text-secondary">{{ r.created_by }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-danger">{{ fmtUsd(r.refund_amount_usd) }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono tabular-nums text-secondary">{{ fmtUsd(r.returned_paid_usd) }}</td>
-                <td class="px-2 py-2 text-right">
-                  <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
-                </td>
-              </tr>
-              <tr v-if="!flow?.refunds?.length">
-                <td colspan="9" class="px-3 py-8 text-center text-muted">{{ localize("Sin devoluciones") }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <BaseTable
+            v-else-if="activeTab === 'refunds'"
+            fill
+            embedded
+            class="text-xs"
+            :columns="refundColumns"
+            :data="flow?.refunds || []"
+            row-key="id"
+            min-width="min-w-[880px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin devoluciones')"
+            @row-click="openRefundDetail"
+          >
+            <template #cell-created_at="{ row: r }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">{{ shortTime(r.created_at) }}</span>
+            </template>
+            <template #cell-order_no="{ row: r }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-primary">{{ r.order_no }}</span>
+            </template>
+            <template #cell-source_scope="{ row: r }">
+              <span class="rounded px-1.5 py-0.5 text-[10px] font-medium" :class="scopeBadgeClass(r.source_scope)">
+                {{ scopeLabel(r.source_scope) }}
+              </span>
+            </template>
+            <template #cell-client_name="{ row: r }">
+              <span class="text-primary">{{ r.client_name }}</span>
+            </template>
+            <template #cell-refund_method="{ row: r }">
+              <span class="text-secondary">{{ r.refund_method || "-" }}</span>
+            </template>
+            <template #cell-created_by="{ row: r }">
+              <span class="text-secondary">{{ r.created_by }}</span>
+            </template>
+            <template #cell-refund_amount_usd="{ row: r }">
+              <span class="font-mono font-semibold tabular-nums text-danger">{{ fmtUsd(r.refund_amount_usd) }}</span>
+            </template>
+            <template #cell-returned_paid_usd="{ row: r }">
+              <span class="font-mono tabular-nums text-secondary">{{ fmtUsd(r.returned_paid_usd) }}</span>
+            </template>
+            <template #cell-arrow>
+              <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
+            </template>
+          </BaseTable>
 
           <!-- 5. 客户回款（Abonos） -->
-          <table v-else-if="activeTab === 'repayments'" class="w-full min-w-[840px] text-left text-xs">
-            <thead class="sticky top-0 z-[1] bg-surface-muted text-[11px] text-muted">
-              <tr>
-                <th class="px-3 py-2">{{ localize("Hora") }}</th>
-                <th class="px-3 py-2">{{ localize("Cliente") }}</th>
-                <th class="px-3 py-2">{{ localize("Método") }}</th>
-                <th class="px-3 py-2">{{ localize("Ref.") }}</th>
-                <th class="px-3 py-2">{{ localize("Moneda orig.") }}</th>
-                <th class="px-3 py-2">{{ localize("Facturas") }}</th>
-                <th class="px-3 py-2 text-right">{{ localize("Equiv. USD") }}</th>
-                <th class="w-8 px-2 py-2"></th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-line">
-              <tr
-                v-for="p in flow?.repayments || []"
-                :key="p.id"
-                class="cursor-pointer hover:bg-surface-raised"
-                @click="openRepaymentDetail(p)"
-              >
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">{{ shortTime(p.created_at) }}</td>
-                <td class="px-3 py-2 text-primary">{{ p.client_name }}</td>
-                <td class="px-3 py-2 text-secondary">{{ p.payment_method }}</td>
-                <td class="px-3 py-2 font-mono tabular-nums text-secondary">{{ p.reference_no || "-" }}</td>
-                <td class="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-secondary">
-                  {{ p.original_currency }} {{ fmtNum(p.original_amount) }}
-                </td>
-                <td class="px-3 py-2 text-muted">{{ (p.orders || []).join(", ") || "-" }}</td>
-                <td class="whitespace-nowrap px-3 py-2 text-right font-mono font-semibold tabular-nums text-info">{{ fmtUsd(p.amount_usd) }}</td>
-                <td class="px-2 py-2 text-right">
-                  <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
-                </td>
-              </tr>
-              <tr v-if="!flow?.repayments?.length">
-                <td colspan="8" class="px-3 py-8 text-center text-muted">{{ localize("Sin abonos") }}</td>
-              </tr>
-            </tbody>
-          </table>
-
+          <BaseTable
+            v-else-if="activeTab === 'repayments'"
+            fill
+            embedded
+            class="text-xs"
+            :columns="repaymentColumns"
+            :data="flow?.repayments || []"
+            row-key="id"
+            min-width="min-w-[840px]"
+            :sticky-first-column="false"
+            :empty-text="localize('Sin abonos')"
+            @row-click="openRepaymentDetail"
+          >
+            <template #cell-created_at="{ row: p }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">{{ shortTime(p.created_at) }}</span>
+            </template>
+            <template #cell-client_name="{ row: p }">
+              <span class="text-primary">{{ p.client_name }}</span>
+            </template>
+            <template #cell-payment_method="{ row: p }">
+              <span class="text-secondary">{{ p.payment_method }}</span>
+            </template>
+            <template #cell-reference_no="{ row: p }">
+              <span class="font-mono tabular-nums text-secondary">{{ p.reference_no || "-" }}</span>
+            </template>
+            <template #cell-original_currency="{ row: p }">
+              <span class="whitespace-nowrap font-mono tabular-nums text-secondary">
+                {{ p.original_currency }} {{ fmtNum(p.original_amount) }}
+              </span>
+            </template>
+            <template #cell-orders="{ row: p }">
+              <span class="text-muted">{{ (p.orders || []).join(", ") || "-" }}</span>
+            </template>
+            <template #cell-amount_usd="{ row: p }">
+              <span class="font-mono font-semibold tabular-nums text-info">{{ fmtUsd(p.amount_usd) }}</span>
+            </template>
+            <template #cell-arrow>
+              <ChevronRight class="ml-auto h-3.5 w-3.5 text-muted" />
+            </template>
+          </BaseTable>
         </div>
       </div>
     </div>
@@ -526,6 +524,7 @@
 import { computed, ref, watch } from "vue";
 import { ChevronLeft, ChevronRight, Lock, RefreshCw, Search, Users, X } from "lucide-vue-next";
 import BaseModal from "../ui/BaseModal.vue";
+import BaseTable from "../ui/BaseTable.vue";
 import BaseDateRange from "../ui/BaseDateRange.vue";
 import BaseSelect from "../ui/BaseSelect.vue";
 import PosDailyFlowDetailModal from "./PosDailyFlowDetailModal.vue";
@@ -584,6 +583,79 @@ const CHANNEL_LABELS = {
   usdt: "USDT",
   other: "Otros (histórico)",
 };
+
+const tableCol = (key, label, extra = {}) => ({
+  key,
+  label,
+  headerClass: "px-3",
+  cellClass: "px-3",
+  ...extra,
+});
+const arrowCol = () => ({
+  key: "arrow",
+  label: "",
+  headerClass: "px-2 w-8",
+  cellClass: "px-2",
+  align: "right",
+});
+
+const timelineColumns = computed(() => [
+  tableCol("created_at", localize("Hora")),
+  tableCol("type", localize("Tipo")),
+  tableCol("source_scope", localize("Origen")),
+  tableCol("ref", localize("Ref.")),
+  tableCol("party", localize("Cliente / Concepto")),
+  tableCol("method", localize("Método")),
+  tableCol("amount_usd", localize("Total"), { align: "right" }),
+  tableCol("base_usd", localize("Neto"), { align: "right" }),
+  arrowCol(),
+]);
+
+const orderColumns = computed(() => [
+  tableCol("created_at", localize("Hora")),
+  tableCol("order_no", localize("N°")),
+  tableCol("source_scope", localize("Origen")),
+  tableCol("client_name", localize("Cliente")),
+  tableCol("payment_method", localize("Método")),
+  tableCol("total_usd", localize("Total"), { align: "right" }),
+  tableCol("base_amount_usd", localize("Neto"), { align: "right" }),
+  tableCol("paid_at_sale_usd", localize("Cobrado"), { align: "right" }),
+  tableCol("status", localize("Estado")),
+  arrowCol(),
+]);
+
+const quoteColumns = computed(() => [
+  tableCol("created_at", localize("Hora")),
+  tableCol("quotation_no", localize("N°")),
+  tableCol("client_name", localize("Cliente")),
+  tableCol("operator", localize("Operador")),
+  tableCol("total_usd", localize("Total"), { align: "right" }),
+  tableCol("status", localize("Estado")),
+  arrowCol(),
+]);
+
+const refundColumns = computed(() => [
+  tableCol("created_at", localize("Hora")),
+  tableCol("order_no", localize("Orden")),
+  tableCol("source_scope", localize("Origen")),
+  tableCol("client_name", localize("Cliente")),
+  tableCol("refund_method", localize("Canal")),
+  tableCol("created_by", localize("Operador")),
+  tableCol("refund_amount_usd", localize("Total"), { align: "right" }),
+  tableCol("returned_paid_usd", localize("Efectivo dev."), { align: "right" }),
+  arrowCol(),
+]);
+
+const repaymentColumns = computed(() => [
+  tableCol("created_at", localize("Hora")),
+  tableCol("client_name", localize("Cliente")),
+  tableCol("payment_method", localize("Método")),
+  tableCol("reference_no", localize("Ref.")),
+  tableCol("original_currency", localize("Moneda orig.")),
+  tableCol("orders", localize("Facturas")),
+  tableCol("amount_usd", localize("Equiv. USD"), { align: "right" }),
+  arrowCol(),
+]);
 
 function channelLabel(key) {
   return localize(CHANNEL_LABELS[key] || key);

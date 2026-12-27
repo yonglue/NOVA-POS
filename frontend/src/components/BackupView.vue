@@ -265,35 +265,37 @@
           <div v-else-if="rateHistory.length === 0" class="py-8 text-center text-sm text-muted">
             {{ $tv("Todavía no hay tasas registradas.") }}
           </div>
-          <div v-else class="mt-3 overflow-x-auto">
-            <table class="w-full min-w-[520px] text-left">
-              <thead>
-                <tr class="border-b border-line text-[10px] font-black uppercase tracking-wider text-muted">
-                  <th class="px-2 py-2">{{ $tv("Fecha") }}</th>
-                  <th class="px-2 py-2 text-right">{{ $tv("Tasa") }}</th>
-                  <th class="px-2 py-2">{{ $tv("Origen") }}</th>
-                  <th class="px-2 py-2">{{ $tv("Registrado por") }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in rateHistory" :key="row.date" class="border-b border-line/60 last:border-b-0">
-                  <td class="px-2 py-2.5 font-mono text-[13px] font-bold text-primary">{{ row.date }}</td>
-                  <td class="px-2 py-2.5 text-right font-mono text-[13px] font-black text-primary tabular-nums">
-                    {{ formatNumber(row.rate, 4) }}
-                  </td>
-                  <td class="px-2 py-2.5">
-                    <span
-                      class="rounded px-1.5 py-0.5 text-[10px] font-black uppercase"
-                      :class="row.source === 'manual' ? 'bg-warning/10 text-warning' : 'bg-accent/10 text-accent'"
-                    >
-                      {{ row.source === 'manual' ? $tv("Manual") : $tv("Oficial") }}
-                    </span>
-                  </td>
-                  <td class="px-2 py-2.5 text-[13px] text-secondary">{{ row.operator || "—" }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <BaseTable
+            v-else
+            embedded
+            class="mt-3"
+            :columns="rateColumns"
+            :data="rateHistory"
+            row-key="date"
+            min-width="min-w-[520px]"
+            :sticky-first-column="false"
+            :empty-text="$tv('Todavía no hay tasas registradas.')"
+          >
+            <template #cell-date="{ row }">
+              <span class="font-mono text-[13px] font-bold text-primary">{{ row.date }}</span>
+            </template>
+            <template #cell-rate="{ row }">
+              <span class="font-mono text-[13px] font-black text-primary tabular-nums">
+                {{ formatNumber(row.rate, 4) }}
+              </span>
+            </template>
+            <template #cell-source="{ row }">
+              <span
+                class="rounded px-1.5 py-0.5 text-[10px] font-black uppercase"
+                :class="row.source === 'manual' ? 'bg-warning/10 text-warning' : 'bg-accent/10 text-accent'"
+              >
+                {{ row.source === 'manual' ? $tv("Manual") : $tv("Oficial") }}
+              </span>
+            </template>
+            <template #cell-operator="{ row }">
+              <span class="text-[13px] text-secondary">{{ row.operator || "—" }}</span>
+            </template>
+          </BaseTable>
         </div>
       </div>
 
@@ -1675,6 +1677,7 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 import BaseModal from "./ui/BaseModal.vue";
+import BaseTable from "./ui/BaseTable.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { backupApi } from "../api/backup";
@@ -1805,6 +1808,12 @@ const backupTabItems = computed(() =>
 
 const rateInput = ref(0);
 const isFetchingRate = ref(false);
+const rateColumns = computed(() => [
+  { key: "date", label: localize("Fecha"), headerClass: "px-2", cellClass: "px-2" },
+  { key: "rate", label: localize("Tasa"), align: "right", headerClass: "px-2", cellClass: "px-2" },
+  { key: "source", label: localize("Origen"), headerClass: "px-2", cellClass: "px-2" },
+  { key: "operator", label: localize("Registrado por"), headerClass: "px-2", cellClass: "px-2" },
+]);
 const rateHistory = ref([]);
 const isLoadingRateHistory = ref(false);
 const formattedRate = computed(() => formatNumber(Number(bcvRate.value) || 0, 4));

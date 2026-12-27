@@ -405,29 +405,33 @@
             <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ parsedDetailItems.length }} SKUs</span>
           </div>
           <div class="overflow-hidden rounded-xl border border-line">
-            <table class="w-full text-left text-xs">
-              <thead class="bg-surface-muted text-secondary">
-                <tr class="uppercase tracking-wider">
-                  <th class="px-3 py-2 font-bold">{{ $tv("Producto") }}</th>
-                  <th class="px-3 py-2 text-center font-bold">{{ tExt.orderedQty }}</th>
-                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailReceived }}</th>
-                  <th class="px-3 py-2 text-center font-bold">{{ tExt.detailPending }}</th>
-                  <th v-if="canViewCost" class="px-3 py-2 text-right font-bold">{{ $tv("Subtotal") }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(item, index) in parsedDetailItems" :key="index" class="border-t border-line/60">
-                  <td class="px-3 py-2">
-                    <p class="font-bold text-primary">{{ item.name }}</p>
-                    <p class="font-mono text-[10px] text-muted">{{ item.code }} · {{ item.brand || "GENERAL" }}</p>
-                  </td>
-                  <td class="px-3 py-2 text-center font-mono tabular-nums text-secondary">{{ formatQty(item.quantity) }}</td>
-                  <td class="px-3 py-2 text-center font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</td>
-                  <td class="px-3 py-2 text-center font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</td>
-                  <td v-if="canViewCost" class="px-3 py-2 text-right font-mono tabular-nums text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <BaseTable
+              embedded
+              class="text-xs"
+              :columns="detailLineColumns"
+              :data="detailLineRows"
+              row-key="__key"
+              min-width="min-w-[600px]"
+              :sticky-first-column="false"
+              :empty-text="localize('Sin líneas')"
+            >
+              <template #cell-name="{ row: item }">
+                <p class="font-bold text-primary">{{ item.name }}</p>
+                <p class="font-mono text-[10px] text-muted">{{ item.code }} · {{ item.brand || "GENERAL" }}</p>
+              </template>
+              <template #cell-quantity="{ row: item }">
+                <span class="font-mono tabular-nums text-secondary">{{ formatQty(item.quantity) }}</span>
+              </template>
+              <template #cell-received="{ row: item }">
+                <span class="font-mono font-bold text-success">{{ receivedQtyForItem(currentOrderDetail, item) }}</span>
+              </template>
+              <template #cell-pending="{ row: item }">
+                <span class="font-mono font-bold text-warning">{{ pendingQtyForItem(currentOrderDetail, item) }}</span>
+              </template>
+              <template #cell-subtotal="{ row: item }">
+                <span class="font-mono tabular-nums text-secondary">{{ formatMoney(item.quantity * item.unit_price) }}</span>
+              </template>
+            </BaseTable>
           </div>
         </section>
       </div>
@@ -861,47 +865,48 @@
 
       <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.receiveSubtitle }}</p>
 
-      <div class="flex-1 overflow-y-auto rounded-xl border border-line">
-        <table class="w-full text-left text-xs">
-          <thead class="sticky top-0 z-10 bg-surface-muted text-secondary">
-            <tr class="uppercase tracking-wider">
-              <th class="px-3 py-2.5 font-bold">{{ $tv("Producto") }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.orderedQty }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailReceived }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailPending }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.receiveNow }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="line in receiveLines" :key="line.key" class="border-t border-line/60">
-              <td class="px-3 py-2.5">
-                <p class="font-bold text-primary">{{ line.name }}</p>
-                <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
-              </td>
-              <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
-              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
-              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-warning">{{ formatQty(line.pending) }}</td>
-              <td class="px-3 py-2.5">
-                <div class="mx-auto w-24" data-receive-qty>
-                  <BaseInput
-                    v-model.number="line.receive_qty"
-                    type="number"
-                    min="0"
-                    :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
-                    :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-                    :max="line.pending"
-                    :disabled="line.pending === 0"
-                    class="text-center"
-                  />
-                  <p v-if="line.receive_qty > line.pending" class="mt-1 text-[10px] font-bold text-danger">
-                    {{ tExt.receiveExcess }}
-                  </p>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        fill
+        embedded
+        class="rounded-xl border border-line text-xs"
+        :columns="receiveColumns"
+        :data="receiveLines"
+        row-key="key"
+        min-width="min-w-[720px]"
+        :sticky-first-column="false"
+        :empty-text="localize('Sin líneas')"
+      >
+        <template #cell-product="{ row: line }">
+          <p class="font-bold text-primary">{{ line.name }}</p>
+          <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
+        </template>
+        <template #cell-quantity="{ row: line }">
+          <span class="font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</span>
+        </template>
+        <template #cell-received="{ row: line }">
+          <span class="font-mono font-bold tabular-nums text-success">{{ formatQty(line.received) }}</span>
+        </template>
+        <template #cell-pending="{ row: line }">
+          <span class="font-mono font-bold tabular-nums text-warning">{{ formatQty(line.pending) }}</span>
+        </template>
+        <template #cell-receive_now="{ row: line }">
+          <div class="mx-auto w-24" data-receive-qty>
+            <BaseInput
+              v-model.number="line.receive_qty"
+              type="number"
+              min="0"
+              :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
+              :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
+              :max="line.pending"
+              :disabled="line.pending === 0"
+              class="text-center"
+            />
+            <p v-if="line.receive_qty > line.pending" class="mt-1 text-[10px] font-bold text-danger">
+              {{ tExt.receiveExcess }}
+            </p>
+          </div>
+        </template>
+      </BaseTable>
 
       <template #footer>
         <div class="flex w-full flex-wrap items-center justify-between gap-3">
@@ -978,45 +983,45 @@
         />
       </div>
 
-      <div class="flex-1 overflow-y-auto rounded-xl border border-line">
-        <table class="w-full text-left text-xs">
-          <thead class="sticky top-0 z-10 bg-surface-muted text-secondary">
-            <tr class="uppercase tracking-wider">
-              <th class="px-3 py-2.5 font-bold">{{ $tv("Producto") }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.orderedQty }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.detailReceived }}</th>
-              <th class="px-3 py-2.5 text-center font-bold">{{ tExt.returnQty }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="line in returnLines" :key="line.key" class="border-t border-line/60">
-              <td class="px-3 py-2.5">
-                <p class="font-bold text-primary">{{ line.name }}</p>
-                <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
-              </td>
-              <td class="px-3 py-2.5 text-center font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</td>
-              <td class="px-3 py-2.5 text-center font-mono tabular-nums font-bold text-success">{{ formatQty(line.received) }}</td>
-              <td class="px-3 py-2.5">
-                <div class="mx-auto w-24" data-return-qty>
-                  <BaseInput
-                    v-model.number="line.return_qty"
-                    type="number"
-                    min="0"
-                    :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
-                    :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
-                    :max="line.received"
-                    :disabled="line.received === 0"
-                    class="text-center"
-                  />
-                  <p v-if="line.return_qty > line.received" class="mt-1 text-[10px] font-bold text-danger">
-                    {{ tExt.returnExcess }}
-                  </p>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <BaseTable
+        fill
+        embedded
+        class="rounded-xl border border-line text-xs"
+        :columns="returnColumns"
+        :data="returnLines"
+        row-key="key"
+        min-width="min-w-[680px]"
+        :sticky-first-column="false"
+        :empty-text="localize('Sin líneas')"
+      >
+        <template #cell-product="{ row: line }">
+          <p class="font-bold text-primary">{{ line.name }}</p>
+          <p class="font-mono text-[10px] text-muted">{{ line.code }} · {{ line.brand }}</p>
+        </template>
+        <template #cell-quantity="{ row: line }">
+          <span class="font-mono tabular-nums text-secondary">{{ formatQty(line.quantity) }}</span>
+        </template>
+        <template #cell-received="{ row: line }">
+          <span class="font-mono font-bold tabular-nums text-success">{{ formatQty(line.received) }}</span>
+        </template>
+        <template #cell-return_qty="{ row: line }">
+          <div class="mx-auto w-24" data-return-qty>
+            <BaseInput
+              v-model.number="line.return_qty"
+              type="number"
+              min="0"
+              :step="qtyStep(Boolean(line.base_unit_allows_decimal))"
+              :inputmode="line.base_unit_allows_decimal ? 'decimal' : 'numeric'"
+              :max="line.received"
+              :disabled="line.received === 0"
+              class="text-center"
+            />
+            <p v-if="line.return_qty > line.received" class="mt-1 text-[10px] font-bold text-danger">
+              {{ tExt.returnExcess }}
+            </p>
+          </div>
+        </template>
+      </BaseTable>
 
       <template #footer>
         <div class="flex w-full flex-wrap items-center justify-between gap-3">
@@ -1683,6 +1688,38 @@ const addSuggestionToCart = () => {
 };
 
 const parsedDetailItems = computed(() => parseItems(currentOrderDetail.value));
+
+const detailLineColumns = computed(() => {
+  const cols = [
+    { key: "name", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3" },
+    { key: "quantity", label: tExt.value.orderedQty, align: "center", headerClass: "px-3", cellClass: "px-3" },
+    { key: "received", label: tExt.value.detailReceived, align: "center", headerClass: "px-3", cellClass: "px-3" },
+    { key: "pending", label: tExt.value.detailPending, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  ];
+  if (canViewCost) {
+    cols.push({ key: "subtotal", label: localize("Subtotal"), align: "right", headerClass: "px-3", cellClass: "px-3" });
+  }
+  return cols;
+});
+
+const detailLineRows = computed(() =>
+  parsedDetailItems.value.map((item, index) => ({ ...item, __key: `line-${index}` })),
+);
+
+const receiveColumns = computed(() => [
+  { key: "product", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "quantity", label: tExt.value.orderedQty, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "received", label: tExt.value.detailReceived, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "pending", label: tExt.value.detailPending, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "receive_now", label: tExt.value.receiveNow, align: "center", headerClass: "px-3", cellClass: "px-3" },
+]);
+
+const returnColumns = computed(() => [
+  { key: "product", label: localize("Producto"), headerClass: "px-3", cellClass: "px-3" },
+  { key: "quantity", label: tExt.value.orderedQty, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "received", label: tExt.value.detailReceived, align: "center", headerClass: "px-3", cellClass: "px-3" },
+  { key: "return_qty", label: tExt.value.returnQty, align: "center", headerClass: "px-3", cellClass: "px-3" },
+]);
 
 const parseItems = (order) => parsePurchaseItems(order);
 
