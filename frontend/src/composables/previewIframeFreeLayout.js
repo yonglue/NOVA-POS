@@ -601,22 +601,6 @@ export function setupPreviewFreeLayout(ctx) {
         const box = { ...startBox };
         let active = false;
 
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          frame.classList.remove("is-active");
-          doc.body.classList.remove("is-layout-dragging");
-          hideLayoutTip();
-          hideGuides();
-          activeLayout = null;
-          if (!isLabel) updateOverlap();
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
         const move = (ev) => {
           const dx = ev.clientX - startX;
           const dy = ev.clientY - startY;
@@ -893,6 +877,22 @@ export function setupPreviewFreeLayout(ctx) {
             showLayoutTip(ev.clientX, ev.clientY, `W ${box.w.toFixed(1)} · H ${box.h.toFixed(1)} mm${suffix}`);
           } else {
             showLayoutTip(ev.clientX, ev.clientY, `X ${box.x.toFixed(1)} · Y ${box.y.toFixed(1)} mm${suffix}`);
+          }
+        };
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          frame.classList.remove("is-active");
+          doc.body.classList.remove("is-layout-dragging");
+          hideLayoutTip();
+          hideGuides();
+          activeLayout = null;
+          if (!isLabel) updateOverlap();
+          if (active) {
+            active = false;
+            invalidatePreview();
           }
         };
         activeLayout = () => {

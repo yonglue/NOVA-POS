@@ -149,7 +149,7 @@ import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const props = defineProps({
   open: { type: Boolean, default: false },
 });
-const emit = defineEmits(["close"]);
+defineEmits(["close"]);
 
 const labels = localizeReactive({
   title: "Sincronización",

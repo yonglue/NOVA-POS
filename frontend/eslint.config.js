@@ -36,8 +36,10 @@ export default [
           message: "避免裸用全局 window.status。",
         },
       ],
+      // script setup 里闭包/模板延迟引用常跨函数，.vue 关闭该规则（见下方 override）。
+      // .js 层已重排为“定义在前”，保持 error 防回退。
       "no-use-before-define": [
-        "warn",
+        "error",
         {
           functions: false,
           classes: true,
@@ -45,7 +47,7 @@ export default [
         },
       ],
       "no-unused-vars": [
-        "warn",
+        "error",
         {
           args: "none",
           ignoreRestSiblings: true,
@@ -55,7 +57,15 @@ export default [
       "vue/multi-word-component-names": "off",
       // 子组件不得改 prop：已在 2026-12 全部清完（40 处），规则升回 error 防回退
       "vue/no-mutating-props": "error",
-      "vue/no-unused-vars": "warn",
+      "vue/no-unused-vars": "error",
+    },
+  },
+  {
+    files: ["src/**/*.vue"],
+    rules: {
+      // 模板和事件回调里大量“函数 A 引用后文声明的函数 B”，属正常延迟引用；
+      // TDZ 由 typecheck + 单测兜底。
+      "no-use-before-define": "off",
     },
   },
   {

@@ -116,10 +116,10 @@
 
 <script setup>
 import { computed } from "vue";
-import { CheckCircle2, XCircle, ClipboardList, Clock } from "lucide-vue-next";
+import { CheckCircle2, ClipboardList, Clock } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import BaseTable from "./ui/BaseTable.vue";
 import { formatNumber, formatMoney } from "../utils/money";
 

@@ -264,7 +264,6 @@ const canAdjustStock = hasPermission("parts:stock_adjust");
 const canViewCost = computed(() => hasPermission("data:cost_view"));
 
 import {
-  ClipboardList,
   Trash2,
   Download,
   Plus,
@@ -275,7 +274,7 @@ import AppSegmented from "./ui/AppSegmented.vue";
 import PageHeader from "./ui/PageHeader.vue";
 
 import { ref, computed, watch } from "vue";
-import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 
 const props = defineProps({
   categoriesList: { type: Array, default: () => [] },
@@ -417,16 +416,6 @@ const pageInfoText = computed(() => {
   });
 });
 
-const pageNumbers = computed(() => {
-  const tp = totalPages.value;
-  const cur = props.meta.page || 1;
-  const start = Math.max(1, cur - 2);
-  const end = Math.min(tp, start + 4);
-  const begin = Math.max(1, end - 4);
-  const arr = [];
-  for (let i = begin; i <= end; i++) arr.push(i);
-  return arr;
-});
 
 const txTabItems = computed(() => [
   { value: "ALL", label: localize("Todo"), testId: "tx-tab-all" },

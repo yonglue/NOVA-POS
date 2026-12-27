@@ -64,15 +64,6 @@ export function usePosHistory({
     }
   };
 
-  // 税控收银下 Facturas / F6 统一进税票历史；待处理单据走共享挂单池。
-  const handleHistoryClick = async () => {
-    if (isFiscalCheckout.value) {
-      emit("open-fiscal-queue");
-      return;
-    }
-    await openHistoryModal();
-  };
-
   const openHistoryModal = async () => {
     if (!canViewSalesHistory.value) {
       showToast(localize("Historial de ventas requiere permiso"), "error");
@@ -80,6 +71,15 @@ export function usePosHistory({
     }
     await fetchCompletedOrders();
     historyModalVisible.value = true;
+  };
+
+  // 税控收银下 Facturas / F6 统一进税票历史；待处理单据走共享挂单池。
+  const handleHistoryClick = async () => {
+    if (isFiscalCheckout.value) {
+      emit("open-fiscal-queue");
+      return;
+    }
+    await openHistoryModal();
   };
 
   // ── 历史订单重新加入购物车 ────────────────────────────────────

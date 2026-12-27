@@ -286,7 +286,7 @@ import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
-import { useMobileBack } from "./ui/overlay";
+
 import { formatCompactPeriodRange, formatMobileDateTime } from "./dateFormat";
 import { useClientsChanged } from "../composables/useClientsSync";
 
@@ -420,7 +420,6 @@ const normalizeWhatsApp = (phone) => {
 
 const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
 
-const localeMap = { es: "es-VE", zh: "zh-CN", en: "en-US" };
 
 
 // ====== 分页加载 ======

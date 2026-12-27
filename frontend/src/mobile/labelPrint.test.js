@@ -148,14 +148,6 @@ describe("mobile labelPrint helpers", () => {
   });
 });
 describe("label template support", () => {
-  const tpl = (overrides = {}) => ({
-    paper_size: { width_mm: 45, height_mm: 65 },
-    blocks: ["name", "barcode", "price", "product_code", "type"].map((type) => ({
-      type,
-      enabled: true,
-      options: overrides[type] || {},
-    })),
-  });
 
   it("overrides label size and scales the preset proportionally", () => {
     const base = LABEL_PRESETS[1];

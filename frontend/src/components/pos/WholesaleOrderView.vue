@@ -417,7 +417,6 @@ const handleUpdateCart = (items) => {
 };
 
 /* ───────── 商品搜索（与 POS 一致，仅此一个入口）───────── */
-const posTopBarRef = ref(null);
 const cartTableRef = ref(null);
 const scanBarRef = ref(null);
 const lastScan = ref(null);

@@ -37,7 +37,6 @@ const isEmbeddedShell = computed(() => {
   return Boolean(window.pywebview) || /WebView2/i.test(navigator.userAgent || "");
 });
 
-const close = () => emit("update:visible", false);
 
 const print = () => {
   if (typeof props.printHandler === "function") {

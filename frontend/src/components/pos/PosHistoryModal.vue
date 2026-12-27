@@ -308,9 +308,9 @@ import BaseModal from "../ui/BaseModal.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 
-import { useI18n, localize } from "../../composables/useI18n";
+import { localize } from "../../composables/useI18n";
 import { formatMoney, formatNumber } from "../../utils/money";
-import ConfirmDialog from "../ConfirmDialog.vue";
+
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
 const statusSegments = computed(() => [
@@ -340,7 +340,6 @@ const hasMoreOrders = computed(
 
 const isWholesale = computed(() => props.mode === "wholesale");
 
-const { t } = useI18n();
 
 const tExt = computed(() => {
   return localize({
@@ -499,6 +498,6 @@ const { activeIndex, listRef } = useListKeyboardNav({
 });
 
 
-import ActionButton from "../ui/ActionButton.vue";
+
 import BaseDateRange from "../ui/BaseDateRange.vue";
 </script>

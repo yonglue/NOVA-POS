@@ -159,7 +159,7 @@ import { formatQty } from "../utils/quantity";
 import { useI18n } from "../composables/useI18n";
 
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
-import { Keyboard, Search, Package, User } from "lucide-vue-next";
+import { Search, Package, User } from "lucide-vue-next";
 
 const { t } = useI18n();
 

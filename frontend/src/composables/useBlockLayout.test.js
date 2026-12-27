@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { ref } from "vue";
 import { useBlockLayout } from "./useBlockLayout";
 
@@ -43,7 +43,7 @@ function makeBlockLayoutHarness() {
 
 describe("useBlockLayout", () => {
   it("reorders blocks by drag, buttons, and toggles expansion", () => {
-    const { blocks, draft, openBlocks, dragOverIndex, columnDragKey, columnDropKey } = makeBlockLayoutHarness();
+    const { blocks, draft, openBlocks, dragOverIndex } = makeBlockLayoutHarness();
 
     blocks.onDragStart(0, {});
     blocks.onDragOver(2);

@@ -646,7 +646,6 @@ import {
   ChevronRight,
   Lock,
   Banknote,
-  History,
   UserCog,
 } from "lucide-vue-next";
 import { ref, computed, onMounted, watch, defineAsyncComponent } from "vue";
@@ -661,7 +660,7 @@ const props = defineProps({
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
-const emit = defineEmits(["navigate"]);
+defineEmits(["navigate"]);
 
 const canManage = computed(() => hasPermission("payroll:manage"));
 const canApprove = computed(() => hasPermission("payroll:approve"));

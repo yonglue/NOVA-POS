@@ -5,7 +5,7 @@ import {
   paidTotalUsd as calcPaidTotal,
   settledIgtfUsd,
 } from "../utils/pos/calc.js";
-import { formatMoney, toMoney } from "../utils/money.js";
+import { toMoney } from "../utils/money.js";
 
 export function usePosPayment({
   bcvRate,
@@ -92,23 +92,52 @@ export function usePosPayment({
     () => totalUsd.value > 0 && amountOwedUsd.value === 0,
   );
 
-  const handlePaymentPanelKeydown = (e) => {
-    if (e.key !== "Enter") return;
-    const channel = e.target?.dataset?.channel;
-    if (channel) {
-      handlePaymentKeydown(e, channel);
+  const focusPaymentChannel = (channel) => {
+    // F1~F4 在支付面板未打开时先打开面板，再聚焦对应渠道
+    if (!checkoutModalVisible.value) {
+      checkoutModalVisible.value = true;
+      nextTick(() => focusPaymentChannel(channel));
       return;
     }
-    // 回单号输入框直接 Enter = 快速结账
-    if (
-      e.target?.tagName === "INPUT" &&
-      isFullyPaid.value &&
-      !isSubmitting.value
-    ) {
-      e.preventDefault();
-      handleCheckout();
+    if (!paymentPanelRef.value) return;
+    const refMap = {
+      cardPos: 'cardPosInputRef',
+      biopago: 'biopagoInputRef',
+      pagoMovil: 'pagoMovilInputRef',
+      cashBs: 'cashBsInputRef',
+      cashUsd: 'cashUsdInputRef',
+      reference: 'referenceInputRef',
+    };
+    const target = paymentPanelRef.value[refMap[channel]];
+    if (target) {
+      if (typeof target.focus === 'function') {
+        target.focus();
+      } else if (target.$el && typeof target.$el.focus === 'function') {
+        target.$el.focus();
+      }
     }
   };
+
+  const onlyCardSplitHasValue = computed(
+    () =>
+      Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
+      ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
+        (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+      ),
+  );
+
+  // 打开收款面板时刷卡框会预填“含 IGTF 的应收总额”，这只是占位。
+  // 空格补其他渠道时必须忽略它，否则会把占位当成已收款，补出 0。
+  const cardPosIsDefaultPlaceholder = computed(() => {
+    const rate = Number(bcvRate.value) || 0;
+    const total = Number(totalUsd.value) || 0;
+    return (
+      rate > 0 &&
+      total > 0 &&
+      onlyCardSplitHasValue.value &&
+      Math.abs((Number(paymentSplit.value.cardPos) || 0) - total * rate) <= 0.02
+    );
+  });
 
   const handlePaymentKeydown = (e, channelKey) => {
     const orderSequence = [
@@ -199,31 +228,24 @@ export function usePosPayment({
     }
   };
 
-  const focusPaymentChannel = (channel) => {
-    // F1~F4 在支付面板未打开时先打开面板，再聚焦对应渠道
-    if (!checkoutModalVisible.value) {
-      checkoutModalVisible.value = true;
-      nextTick(() => focusPaymentChannel(channel));
+  const handlePaymentPanelKeydown = (e) => {
+    if (e.key !== "Enter") return;
+    const channel = e.target?.dataset?.channel;
+    if (channel) {
+      handlePaymentKeydown(e, channel);
       return;
     }
-    if (!paymentPanelRef.value) return;
-    const refMap = {
-      cardPos: 'cardPosInputRef',
-      biopago: 'biopagoInputRef',
-      pagoMovil: 'pagoMovilInputRef',
-      cashBs: 'cashBsInputRef',
-      cashUsd: 'cashUsdInputRef',
-      reference: 'referenceInputRef',
-    };
-    const target = paymentPanelRef.value[refMap[channel]];
-    if (target) {
-      if (typeof target.focus === 'function') {
-        target.focus();
-      } else if (target.$el && typeof target.$el.focus === 'function') {
-        target.$el.focus();
-      }
+    // 回单号输入框直接 Enter = 快速结账
+    if (
+      e.target?.tagName === "INPUT" &&
+      isFullyPaid.value &&
+      !isSubmitting.value
+    ) {
+      e.preventDefault();
+      handleCheckout();
     }
   };
+
 
   const blankPaymentSplit = () => ({
     cardPos: 0,
@@ -238,27 +260,6 @@ export function usePosPayment({
       (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
     ),
   );
-
-  const onlyCardSplitHasValue = computed(
-    () =>
-      Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
-      ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-        (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
-      ),
-  );
-
-  // 打开收款面板时刷卡框会预填“含 IGTF 的应收总额”，这只是占位。
-  // 空格补其他渠道时必须忽略它，否则会把占位当成已收款，补出 0。
-  const cardPosIsDefaultPlaceholder = computed(() => {
-    const rate = Number(bcvRate.value) || 0;
-    const total = Number(totalUsd.value) || 0;
-    return (
-      rate > 0 &&
-      total > 0 &&
-      onlyCardSplitHasValue.value &&
-      Math.abs((Number(paymentSplit.value.cardPos) || 0) - total * rate) <= 0.02
-    );
-  });
 
   /** 默认刷卡金额 = 含 IGTF 的应收总额（不是商品小计） */
   const applyDefaultCardSplit = () => {

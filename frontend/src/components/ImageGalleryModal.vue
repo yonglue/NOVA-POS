@@ -109,7 +109,7 @@ import AppButton from "./ui/AppButton.vue";
 import { toMoney } from "../utils/money";
 
 import { ref, watch, onMounted, onUnmounted, computed } from "vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 
 const props = defineProps({
   visible: Boolean,

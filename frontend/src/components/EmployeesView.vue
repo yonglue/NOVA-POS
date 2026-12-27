@@ -67,7 +67,7 @@
             {{ statusLabel(row.status) }}
           </span>
         </template>
-        <template #cell-arrow="{ row }">
+        <template #cell-arrow>
           <div class="flex justify-end">
             <Pencil v-if="canManage" :size="15" class="text-faint" />
             <span v-else class="text-[10px] text-muted">{{ $tv('Solo lectura') }}</span>

@@ -508,7 +508,7 @@ import { formatMoney } from "../utils/money";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
-import BaseInput from "./ui/BaseInput.vue";
+
 import BaseSelect from "./ui/BaseSelect.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
@@ -523,7 +523,7 @@ import {
 } from "../utils/labelQueue";
 
 // 图标
-import { Plus, Trash2, PackageX, DollarSign, Download, Tag, Archive, RotateCcw, X } from "lucide-vue-next";
+import { Plus, Trash2, PackageX, Download, Tag, Archive, RotateCcw, X } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 
 const props = defineProps({
@@ -710,14 +710,8 @@ const {
   pageSize,
   totalPages,
   items: paginatedParts,
-  goToPage,
 } = usePagedList(filteredParts, { pageSize: 20 });
 
-const handleJumpPage = () => {
-  const target = parseInt(jumpPageInput.value);
-  if (isNaN(target)) return;
-  jumpPageInput.value = goToPage(target);
-};
 
 watch([() => props.searchQuery, () => props.selectedBrand, selectedCategory], () => {
   currentPage.value = 1;

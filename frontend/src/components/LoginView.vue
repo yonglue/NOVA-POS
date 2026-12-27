@@ -282,8 +282,8 @@
 
 <script setup>
 import { readApiError } from "../utils/api";
-import { ref, onMounted, onBeforeUnmount, computed } from "vue";
-import { Rocket, Eye, EyeOff, Package, ShoppingCart, BarChart3, Users, Store, Globe, X } from "lucide-vue-next";
+import { ref, onMounted, onBeforeUnmount } from "vue";
+import { Eye, EyeOff } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import LanguageSwitcher from "./LanguageSwitcher.vue";
 import BaseModal from "./ui/BaseModal.vue";

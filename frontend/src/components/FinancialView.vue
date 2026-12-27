@@ -247,9 +247,6 @@ import {
   ClipboardList,
   CreditCard,
   Download,
-  BarChart3,
-  ChevronLeft,
-  ChevronRight,
   PieChart as PieChartIcon,
   Boxes,
   Wallet,
@@ -258,7 +255,7 @@ import {
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppEmptyState from "./ui/AppEmptyState.vue";
-import PageHeader from "./ui/PageHeader.vue";
+
 
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
@@ -266,7 +263,7 @@ import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 // 按需引入 ECharts 核心模块
 
 
-import { useI18n, localize, localizeTemplate, getLanguage } from "../composables/useI18n";
+import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
 import { useTheme } from "../composables/useTheme"; // 引入主题
 import { useExports } from "../composables/useExports";
@@ -278,7 +275,6 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 
-const { t } = useI18n();
 const { isDark } = useTheme(); // 获取当前主题状态
 const { exportFinancialReport } = useExports();
 

@@ -180,7 +180,7 @@ import { usePermissions } from "../composables/usePermissions";
 import { useClientsChanged } from "../composables/useClientsSync";
 import MobileButton from "./ui/MobileButton.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
-import MobileEmpty from "./ui/MobileEmpty.vue";
+
 import MobileStatCard from "./ui/MobileStatCard.vue";
 import MobileCollectionsSheet from "./MobileCollectionsSheet.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";

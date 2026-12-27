@@ -583,7 +583,7 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
-import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Plus, Power, ShieldAlert, XCircle } from "lucide-vue-next";
+import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Power, ShieldAlert } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -736,7 +736,7 @@ import UpdateBanner from "./components/UpdateBanner.vue";
 
 import { useCapabilities } from "./composables/useCapabilities";
 
-const { t, currentLang } = useI18n();
+const { t } = useI18n();
 const { readonly: mirrorReadonly } = useCapabilities();
 
 // 云端镜像只开放查看类页面；收银、采购、工资、备份等写入口直接不显示。
@@ -771,7 +771,6 @@ const {
   clientsList,
   transactionsList,
   transactionsMeta,
-  quotationsList,
   stats,
   brandsList,
   fetchParts,
@@ -779,7 +778,6 @@ const {
   fetchTransactions,
   fetchQuotations,
   fetchDashboardStats,
-  updateBcvRate,
   fetchBcvRate,
   refreshAll,
 } = useInventory();
@@ -804,8 +802,6 @@ const {
   cartItems,
   quoteClientName,
   quoteClientId,
-  selectedPaymentMethod,
-  paymentReference,
   addToCart,
   setMayorQuoteDraft,
 } = usePosCart();
@@ -828,16 +824,10 @@ const {
 
 const {
   isLoggedIn,
-  currentAdminUser,
   currentUserObj,
-  loginForm,
-  loginError,
-  resetMessage,
   resetModalVisible,
   resetPinInput,
-  handleLogin,
   handleLogout,
-  openResetModal,
   submitResetPassword,
   validateSession,
 } = useAuth();
@@ -983,28 +973,20 @@ const {
   isSubmittingTx,
   newTx,
   deleteTxModalVisible,
-  targetTxForDelete,
   handleAddTx,
   openDeleteTxModal,
   confirmDeleteTx,
-  handleConvertToPos,
 } = useTxActions({ activeTab });
 
 const {
   dialogVisible,
   deletePartModalVisible,
-  targetPartForDelete,
-  newPart,
-  selectedFiles,
-  handleFileChange,
-  handleAddPart,
   openDeletePartModal,
   confirmDeletePart,
 } = usePartActions();
 
 const {
   deleteClientModalVisible,
-  targetClient,
   openDeleteClientModal,
   confirmDeleteClient,
 } = useClientActions();
@@ -1022,7 +1004,6 @@ const {
   exportPartsExcel,
   exportClientsExcel,
   downloadDatabaseBackup,
-  downloadPartsTemplate,
 } = useExports();
 
 // 🌟 包装导出函数，自动带上当前流水页的搜索条件
@@ -1204,8 +1185,6 @@ const txCurrentTab = ref("ALL");
 
 const txSearchQuery = ref("");
 const txStartDate = ref("");
-const txMinAmount = ref("");
-const txMaxAmount = ref("");
 const txEndDate = ref("");
 
 const onTransactionsChangeTab = (tab) => {
@@ -1267,10 +1246,6 @@ const handleDeviceReady = () => {
   refreshAll();
 };
 
-const openDeleteModal = (q) => {
-  targetQuote.value = q;
-  deleteModalVisible.value = true;
-};
 const confirmDeleteQuotation = async () => {
   if (!targetQuote.value) return;
   if (

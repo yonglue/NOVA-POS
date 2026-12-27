@@ -30,6 +30,7 @@ import { usePrintTemplatePanelFlow } from "./usePrintTemplatePanelFlow";
  * 打印格式面板控制器：装配状态、选项、预览、布局、元素、历史、保存与导入导出流程。
  * 返回对象中的 refs 由调用方在 setup/模板中按需解构。
  */
+/* eslint-disable no-use-before-define -- 各子 composable 通过延迟回调互相引用（如 useFreeLayout 读取 history 的 resetHistory、usePrintTemplateOptions 读取校准/布局状态），实际调用都在 setup 完成之后 */
 export function usePrintTemplateEditor() {
   const { showToast } = useNotifications();
   const { printReceipt } = usePrintAgent();

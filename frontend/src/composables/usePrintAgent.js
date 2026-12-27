@@ -26,6 +26,8 @@ let statusWaiters = [];
 
 const WS_URL = "ws://127.0.0.1:8899";
 
+const { t } = useI18n();
+
 const applyStatus = (msg) => {
   agentStatus.value = msg;
   printerName.value = msg.printer || null;
@@ -119,13 +121,14 @@ const ensureConnection = (timeout = 2500) =>
     connect({ reconnect: false });
     if (!ws) return resolve(false);
     let settled = false;
+    let timer = null;
     const finish = (ok) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       resolve(ok);
     };
-    const timer = setTimeout(() => finish(false), timeout);
+    timer = setTimeout(() => finish(false), timeout);
     ws.addEventListener("open", () => finish(true), { once: true });
     ws.addEventListener("close", () => finish(false), { once: true });
     ws.addEventListener("error", () => finish(false), { once: true });
@@ -135,11 +138,12 @@ const ensureConnection = (timeout = 2500) =>
 const requestStatus = (timeout = 1500) =>
   new Promise((resolve) => {
     if (!ws || ws.readyState !== WebSocket.OPEN) return resolve(null);
+    let timer = null;
     const done = (msg) => {
       clearTimeout(timer);
       resolve(msg);
     };
-    const timer = setTimeout(() => {
+    timer = setTimeout(() => {
       statusWaiters = statusWaiters.filter((fn) => fn !== done);
       resolve(agentStatus.value);
     }, timeout);
@@ -179,7 +183,6 @@ const stopPrintAgentMonitor = () => {
   monitorTimer = null;
 };
 
-const { t } = useI18n();
 export function usePrintAgent() {
   // 不在页面加载时主动连 127.0.0.1:8899：代理没启动会持续产生红色
   // WebSocket 连接失败记录。改成第一次真正打印时再按需连接。

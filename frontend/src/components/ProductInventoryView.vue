@@ -111,7 +111,7 @@ const PriceAdjustView = defineAsyncComponent(() => import('./parts/PriceAdjustVi
 const TransactionsView = defineAsyncComponent(() => import('./TransactionsView.vue'));
 const BulkCreateProductsModal = defineAsyncComponent(() => import('./parts/BulkCreateProductsModal.vue'));
 
-const props = defineProps({
+defineProps({
   partsList: { type: Array, default: () => [] },
   searchQuery: { type: String, default: '' },
   selectedBrand: { type: String, default: 'ALL' },
@@ -245,10 +245,6 @@ const openIndividualMovement = () => {
   nextTick(() => inventoryLedgerRef.value?.showIndividual());
 };
 
-const openTransactions = () => {
-  activeSection.value = 'transactions';
-  emit('load-transactions');
-};
 
 onMounted(() => {
   fetchCategories();

@@ -130,14 +130,14 @@
 </template>
 <script setup>
 import { computed } from "vue";
-import { ClipboardList, XCircle, PackageX, FileText } from "lucide-vue-next";
+import { ClipboardList, PackageX, FileText } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney } from "../utils/money";
 
-const props = defineProps({
+defineProps({
   visible: { type: Boolean, default: false },
   supplier: { type: Object, default: null },
   data: { type: Object, default: null },
@@ -145,7 +145,6 @@ const props = defineProps({
 });
 defineEmits(["close"]);
 
-const { t } = useI18n();
 
 const title = computed(() => localize("Documentos Pendientes"));
 

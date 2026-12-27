@@ -1087,16 +1087,10 @@
 import { pdfPaperQuery } from "../utils/print/pdfPaper";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 import {
-  Package,
   XCircle,
   Trash2,
   Printer,
   Plus,
-  ShoppingCart,
-  Zap,
-  CheckCircle2,
-  FileText,
-  Building2,
   ClipboardList,
   PackageCheck,
   PackagePlus,
@@ -1116,7 +1110,7 @@ import SuppliersView from "./SuppliersView.vue";
 import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseInput from "./ui/BaseInput.vue";
-import BaseSelect from "./ui/BaseSelect.vue";
+
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
@@ -1158,9 +1152,9 @@ const canCreatePurchase = hasPermission("procurement:create") && canViewCost;
 const canCancelPurchase = hasPermission("procurement:cancel");
 const canReceivePurchase = hasPermission("procurement:receive");
 const canPaySupplier = hasPermission("procurement:pay");
-const { partsList, fetchParts, bcvRate } = useInventory();
+const { partsList, fetchParts } = useInventory();
 
-const emit = defineEmits(["navigate"]);
+defineEmits(["navigate"]);
 
 const tExt = computed(() => {
   return localize({
@@ -1393,20 +1387,6 @@ const displayedOrders = computed(() => {
   return result;
 });
 
-const displayedSuppliers = computed(() => {
-  let result = suppliersList.value || [];
-  const q = orderSearchQuery.value?.toLowerCase() || "";
-  if (q) {
-    result = result.filter(
-      (s) =>
-        s.name?.toLowerCase().includes(q) ||
-        s.contact_person?.toLowerCase().includes(q) ||
-        s.phone?.includes(q),
-    );
-  }
-  // 供应商数据通常没有精确的创建日期，这里我们暂时跳过日期过滤，或者如果后端有 created_at 可以加上
-  return result;
-});
 
 const ordersTotalPages = computed(
   () => Math.ceil(displayedOrders.value.length / ordersPageSize) || 1,
@@ -1448,44 +1428,9 @@ const resetOrderPagination = () => {
   jumpOrdersPageInput.value = 1;
 };
 
-const handleJumpOrdersPage = () => {
-  let target = parseInt(jumpOrdersPageInput.value);
-  if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > ordersTotalPages.value) target = ordersTotalPages.value;
-  ordersCurrentPage.value = target;
-};
 
-const isAllOrdersSelected = computed(() => {
-  if (paginatedOrders.value.length === 0) return false;
-  return paginatedOrders.value.every((o) =>
-    selectedOrderIds.value.includes(o.id),
-  );
-});
 
-const toggleSelectAllOrders = (e) => {
-  if (e.target.checked) {
-    const currentIds = paginatedOrders.value.map((o) => o.id);
-    selectedOrderIds.value = Array.from(
-      new Set([...selectedOrderIds.value, ...currentIds]),
-    );
-  } else {
-    const currentIds = paginatedOrders.value.map((o) => o.id);
-    selectedOrderIds.value = selectedOrderIds.value.filter(
-      (id) => !currentIds.includes(id),
-    );
-  }
-};
 
-const toggleSelectOrder = (order) => {
-  if (selectedOrderIds.value.includes(order.id)) {
-    selectedOrderIds.value = selectedOrderIds.value.filter(
-      (id) => id !== order.id,
-    );
-  } else {
-    selectedOrderIds.value.push(order.id);
-  }
-};
 
 const clearOrderSelection = () => {
   selectedOrderIds.value = [];

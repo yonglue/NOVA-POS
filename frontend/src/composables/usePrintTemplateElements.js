@@ -137,6 +137,17 @@ const elementQrContentDefs = computed(() => elementMeta.value.qr_contents || ELE
 const elementPageScopeDefs = computed(() => elementMeta.value.page_scopes || ELEMENT_PAGE_SCOPE_FALLBACKS);
 const elementLayoutDefs = computed(() => elementMeta.value.group_layouts || ELEMENT_LAYOUT_FALLBACKS);
 const elementLimit = computed(() => Math.max(1, Number(elementMeta.value.limit) || 80));
+const elementsAvailable = computed(
+  () =>
+    Boolean(
+      draft.value &&
+        current.value &&
+        current.value.renderer === "pdf" &&
+        family.value === "pdf" &&
+        PDF_FREE_LAYOUT_PAPERS.includes(current.value.paper) &&
+        (elementMeta.value.doc_types || A4_POSITION_DOCS).includes(current.value.doc_type),
+    ),
+);
 const copyLayoutTargets = computed(() => {
   const cur = current.value;
   if (!cur || !elementsAvailable.value) return [];
@@ -153,17 +164,6 @@ const elementList = computed(() => {
   if (!draft.value || !Array.isArray(draft.value.elements)) return [];
   return draft.value.elements;
 });
-const elementsAvailable = computed(
-  () =>
-    Boolean(
-      draft.value &&
-        current.value &&
-        current.value.renderer === "pdf" &&
-        family.value === "pdf" &&
-        PDF_FREE_LAYOUT_PAPERS.includes(current.value.paper) &&
-        (elementMeta.value.doc_types || A4_POSITION_DOCS).includes(current.value.doc_type),
-    ),
-);
 const orderedElementRows = computed(() => {
   const list = elementList.value;
   const ids = new Set(list.map((el) => el?.id));

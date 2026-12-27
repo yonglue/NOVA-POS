@@ -324,7 +324,6 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import {
-  ChevronDown,
   Download,
   Info,
   Layers,
@@ -639,9 +638,6 @@ const TEXT = {
 
 const text = computed(() => TEXT[currentLang.value] || TEXT.es);
 const lang = computed(() => currentLang.value || "es");
-const locale = computed(() =>
-  lang.value === "zh" ? "zh-CN" : lang.value === "en" ? "en-US" : "es-VE",
-);
 
 const hasAnyPermission = (perms) => perms.some((permission) => hasPermission(permission));
 const canExportAll = computed(
@@ -758,7 +754,6 @@ function filterSelectOptions(filter) {
   return options;
 }
 
-const currentTab = computed(() => availableTabs.value.find((tab) => tab.key === currentSection.value));
 function reportsFor(section) {
   const remote = remoteCatalog.value[section];
   const source =
@@ -856,9 +851,6 @@ const tableMinWidth = computed(() => {
   return "min-w-[720px]";
 });
 
-function pad(n) {
-  return String(n).padStart(2, "0");
-}
 function todayIso() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" });
 }

@@ -129,7 +129,7 @@ import BaseModal from "../ui/BaseModal.vue";
 import AppButton from "../ui/AppButton.vue";
 import AppEmptyState from "../ui/AppEmptyState.vue";
 import { formatMoney } from "../../utils/money";
-import { localize } from "../../composables/useI18n";
+
 import { useClientCreditControl } from "../../composables/useClientCreditControl";
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
@@ -139,7 +139,7 @@ const props = defineProps({
   summary: { type: Object, default: () => ({ clients: [] }) },
   companyName: { type: String, default: "" },
 });
-const emit = defineEmits(["update:visible", "refresh"]);
+defineEmits(["update:visible", "refresh"]);
 
 const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
 onMounted(() => { loadClientCreditControl(); });

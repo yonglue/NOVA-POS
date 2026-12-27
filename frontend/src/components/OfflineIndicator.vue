@@ -64,7 +64,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { Wifi, WifiOff, RefreshCw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
-import { useI18n } from "../composables/useI18n";
+
 import {
   useOfflineQueue,
   enqueueToOffline,

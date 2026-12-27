@@ -872,7 +872,7 @@ import {
 import { apiFetch, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
 import { formatBsAmount } from "../utils/money";
-import { useI18n, localize } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
 import PageHeader from "./ui/PageHeader.vue";

@@ -124,18 +124,15 @@ import { ref, computed, onMounted } from "vue";
 import {
   Package,
   TrendingUp,
-  Users,
   AlertTriangle,
   Layers,
   ShoppingCart,
-  Zap,
   Boxes,
   Wallet,
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
-import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { localize, localizeTemplate } from "../composables/useI18n";
 
-const { currentLang } = useI18n();
 import { useAuth } from "../composables/useAuth";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -143,26 +140,11 @@ import { apiFetch } from "../utils/api";
 import { formatMoney, formatNumber, formatBsAmount } from "../utils/money";
 import TrendChart from "./TrendChart.vue";
 
-const { t } = useI18n();
 
 const { currentAdminUser } = useAuth();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 
-const greeting = computed(() => {
-  const hour = new Date().getHours();
-  let timeText = "Buenos días";
-  if (hour >= 12 && hour < 19) timeText = "Buenas tardes";
-  if (hour >= 19 || hour < 6) timeText = "Buenas noches";
-  
-  // 双重保险：先拿响应式变量，如果为空，再尝试从本地缓存拿
-  let username = currentAdminUser.value;
-  if (!username) {
-    username = localStorage.getItem("tos_username") || "Admin";
-  }
-  
-  return `${timeText}, ${username}`;
-});
 
 onMounted(() => {
   // 避免每次刷新都弹，用 sessionStorage 标记一下
@@ -246,10 +228,6 @@ const formatDelta = (value) => {
   return `${n > 0 ? "+" : ""}${formatNumber(n, 1)}%`;
 };
 
-const deltaClass = (value) => {
-  if (value === null || value === undefined || Number(value) === 0) return "text-muted";
-  return Number(value) > 0 ? "text-success" : "text-danger";
-};
 
 // 差额胶囊：正负用底色区分，零值保持中性
 const deltaPillClass = (value) => {

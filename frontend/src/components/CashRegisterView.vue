@@ -540,7 +540,6 @@ const authBarcode = ref("");
 const authError = ref("");
 const pendingClose = ref(null);
 
-const shift = computed(() => current.value?.shift || {});
 const day = computed(() => current.value?.day || {});
 const cash = computed(() => current.value?.cash || {});
 const channels = computed(() => current.value?.channels || {});

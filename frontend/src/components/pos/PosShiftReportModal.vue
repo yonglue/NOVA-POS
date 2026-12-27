@@ -1,6 +1,6 @@
 <!-- src/components/pos/PosShiftReportModal.vue -->
 <script setup>
-import { CreditCard, Zap, Lock, DollarSign } from "lucide-vue-next";
+
 import AppButton from "../ui/AppButton.vue";
 
 import { computed, ref, watch } from "vue";

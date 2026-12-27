@@ -185,11 +185,11 @@ import AppButton from "../ui/AppButton.vue";
 import BaseTable from "../ui/BaseTable.vue";
 import AppSegmented from "../ui/AppSegmented.vue";
 import { ref, computed, onMounted, nextTick, watch } from "vue";
-import BaseLabel from "../ui/BaseLabel.vue";
-import BaseSelect from "../ui/BaseSelect.vue";
-import BaseInput from "../ui/BaseInput.vue";
+
+
+
 import ConfirmDialog from "../ConfirmDialog.vue";
-import BaseModal from "../ui/BaseModal.vue";
+
 import { apiFetch, readApiError } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
 import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../../utils/searchUtils";

@@ -88,7 +88,7 @@ const props = defineProps({
   visible: { type: Boolean, default: false },
   orderId: { type: [Number, String], default: null },
 });
-const emit = defineEmits(["close"]);
+defineEmits(["close"]);
 const { currentLang } = useI18n();
 
 const loading = ref(false);

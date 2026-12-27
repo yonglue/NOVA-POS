@@ -46,7 +46,7 @@
 import { computed } from "vue";
 import { Sparkles, RefreshCw } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
-import { useI18n, localize } from "../composables/useI18n";
+import { localize } from "../composables/useI18n";
 import { useAppVersion } from "../composables/useAppVersion";
 
 defineProps({

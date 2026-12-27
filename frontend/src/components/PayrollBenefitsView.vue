@@ -112,7 +112,7 @@ import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
 
-const props = defineProps({ canManage: { type: Boolean, default: false } });
+defineProps({ canManage: { type: Boolean, default: false } });
 const emit = defineEmits(["changed"]);
 const $tv = localize;
 const { showToast } = useNotifications();

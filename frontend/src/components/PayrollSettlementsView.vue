@@ -219,7 +219,7 @@ import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
 
-const props = defineProps({
+defineProps({
   canManage: { type: Boolean, default: false },
   canApprove: { type: Boolean, default: false },
   canPay: { type: Boolean, default: false },

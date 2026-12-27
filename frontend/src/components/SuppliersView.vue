@@ -679,16 +679,10 @@ import { usePermissions } from "../composables/usePermissions";
 import { useAuth } from "../composables/useAuth";
 import { ref, computed, onMounted, watch } from "vue";
 import {
-  Search,
-  AlertTriangle,
-  XCircle,
   Trash2,
   Plus,
-  CheckCircle2,
-  Wallet,
   Building2,
   Download,
-  ClipboardList,
   Upload,
   X,
 } from "lucide-vue-next";
@@ -697,7 +691,7 @@ import BaseDateRange from "./ui/BaseDateRange.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
-import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
+import { useI18n, localize } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
 import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -1101,16 +1095,7 @@ const withDebtCount = computed(
   () => (suppliersList.value || []).filter((row) => Number(row.debt_usd || 0) > 0).length,
 );
 
-const totalPayable = computed(() => {
-  if (agingRows.value.length) {
-    return agingRows.value.reduce((sum, row) => sum + Number(row.total_debt || 0), 0);
-  }
-  return (suppliersList.value || []).reduce((sum, row) => sum + Number(row.debt_usd || 0), 0);
-});
 
-const overduePayable = computed(() =>
-  agingRows.value.reduce((sum, row) => sum + Number(row.total_overdue || 0), 0),
-);
 
 const fetchAgingRows = async () => {
   if (!canViewSupplierDebt.value) return;
@@ -1160,13 +1145,6 @@ watch(currentPage, (val) => {
   jumpPageInput.value = val;
 });
 
-const handleJumpPage = () => {
-  let target = parseInt(jumpPageInput.value);
-  if (isNaN(target)) return;
-  if (target < 1) target = 1;
-  if (target > totalPages.value) target = totalPages.value;
-  currentPage.value = target;
-};
 
 const promptDelete = (sup) => {
   deleteTarget.value = sup;

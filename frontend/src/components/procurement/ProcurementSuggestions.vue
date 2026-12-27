@@ -118,7 +118,7 @@ const suggestionColumns = computed(() => [
   { stickyRight: true, key: "actions", label: localize("Acciones"), align: "right", headerClass: "px-3 w-[96px] text-right", cellClass: "px-3 text-right whitespace-nowrap" },
 ].filter((column) => props.showCost || !["unit_price", "estimated_cost"].includes(column.key)));
 
-const emit = defineEmits([
+defineEmits([
   'update:suggestionsCurrentPage',
   'fetch-suggestions',
   'toggle-select-all',

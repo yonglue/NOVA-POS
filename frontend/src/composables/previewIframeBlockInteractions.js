@@ -34,15 +34,6 @@ export function setupPreviewBlockInteractions(ctx) {
   const clearMarks = () => {
     for (const el of blocks) el.classList.remove("is-dragging", "drop-above", "drop-below");
   };
-  const reset = () => {
-    clearMarks();
-    doc.removeEventListener("pointermove", onMove);
-    doc.removeEventListener("pointerup", onUp);
-    type = "";
-    moved = false;
-    dropEl = null;
-    dropBelow = false;
-  };
   const targetAt = (y) => {
     let best = null;
     let bestDist = 96;
@@ -84,6 +75,15 @@ export function setupPreviewBlockInteractions(ctx) {
     }
     if (targetType && targetType !== fromType) reorderByType(fromType, targetType, below);
   };
+  function reset() {
+    clearMarks();
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", onUp);
+    type = "";
+    moved = false;
+    dropEl = null;
+    dropBelow = false;
+  }
   const onPointerDown = (e) => {
     if (e.button !== 0) return;
     if (isCalibrationActive.value) return;
@@ -176,24 +176,6 @@ export function setupPreviewBlockInteractions(ctx) {
         let active = false;
         let currentPcts = [...basePcts];
 
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          try {
-            handle.releasePointerCapture?.(e.pointerId);
-          } catch {
-            /* 忽略 */
-          }
-          doc.body.classList.remove("is-col-resizing");
-          hideTip();
-          activeColCleanup = null;
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
         const move = (ev) => {
           const dx = ev.clientX - startX;
           if (!active && Math.abs(dx) < 2) return;
@@ -217,6 +199,24 @@ export function setupPreviewBlockInteractions(ctx) {
             if (entry) entry.width = widths[j];
           }
           showTip(ev.clientX, ev.clientY, `${currentPcts[index].toFixed(1)}%`);
+        };
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          try {
+            handle.releasePointerCapture?.(e.pointerId);
+          } catch {
+            /* 忽略 */
+          }
+          doc.body.classList.remove("is-col-resizing");
+          hideTip();
+          activeColCleanup = null;
+          if (active) {
+            active = false;
+            invalidatePreview();
+          }
         };
         activeColCleanup = () => {
           win.removeEventListener("pointermove", move);
@@ -292,19 +292,6 @@ export function setupPreviewBlockInteractions(ctx) {
         const mmPerClientPx = 210 / (sheetRect.width || 1);
         let active = false;
 
-        const finish = () => {
-          win.removeEventListener("pointermove", move);
-          win.removeEventListener("pointerup", finish);
-          win.removeEventListener("pointercancel", finish);
-          win.removeEventListener("blur", finish);
-          doc.body.classList.remove("is-calibrating-drag");
-          hideCalTip();
-          activeCal = null;
-          if (active) {
-            active = false;
-            invalidatePreview();
-          }
-        };
         const move = (ev) => {
           const dx = ev.clientX - startX;
           const dy = ev.clientY - startY;
@@ -319,6 +306,19 @@ export function setupPreviewBlockInteractions(ctx) {
           setCalibrationOffsets(nextX, nextY);
           printLayer.style.transform = `translate(${nextX}mm, ${nextY}mm)`;
           showCalTip(ev.clientX, ev.clientY, `X ${formatCalibration(nextX)} · Y ${formatCalibration(nextY)} mm`);
+        };
+        const finish = () => {
+          win.removeEventListener("pointermove", move);
+          win.removeEventListener("pointerup", finish);
+          win.removeEventListener("pointercancel", finish);
+          win.removeEventListener("blur", finish);
+          doc.body.classList.remove("is-calibrating-drag");
+          hideCalTip();
+          activeCal = null;
+          if (active) {
+            active = false;
+            invalidatePreview();
+          }
         };
         activeCal = () => {
           win.removeEventListener("pointermove", move);

@@ -34,7 +34,7 @@ describe('usePagedList 本地模式', () => {
 
   it('过滤后页数变少会自动回落到最后一页', async () => {
     const source = ref(rows(45))
-    const { currentPage, goToPage, resetPage } = usePagedList(source, { pageSize: 20 })
+    const { currentPage, goToPage } = usePagedList(source, { pageSize: 20 })
 
     goToPage(3)
     source.value = rows(5)

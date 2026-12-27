@@ -97,7 +97,7 @@
 <script setup>
 import { ChevronsLeft, ChevronsRight,  BarChart3, BookOpenCheck, Calculator, ClipboardList, Database, FileText, History, LayoutDashboard, LibraryBig, Package, Receipt, ShieldAlert, ShieldCheck, ShoppingCart, TrendingDown, TrendingUp, Truck, Users, Wallet } from "lucide-vue-next";;
 
-import { ref, computed, onMounted  } from "vue";;;
+import { computed, onMounted } from "vue";
 import { useI18n } from "../composables/useI18n";
 import { useAuth } from "../composables/useAuth";
 import { usePlugins } from "../composables/usePlugins";
@@ -146,19 +146,6 @@ const handleMenuClick = (key) => {
   emit("menu-click", key);
 };
 
-const toggleSidebar = () => {
-  emit("update:isCollapsed", !props.isCollapsed);
-  emit("update:is-collapsed", !props.isCollapsed);
-};
-
-const collapsedGroups = ref([]);
-const toggleGroup = (index) => {
-  if (collapsedGroups.value.includes(index)) {
-    collapsedGroups.value = collapsedGroups.value.filter((i) => i !== index);
-  } else {
-    collapsedGroups.value.push(index);
-  }
-};
 
 // 4.1.2：tab 分组从 manifest 读取（icons 保留在 Sidebar 侧，避免 lucide 耦合到 registry）
 const ICON_MAP = {

@@ -210,21 +210,10 @@ const error = ref("");
 const searchQuery = ref("");
 const searchInputRef = ref(null);
 
-const _VE_DATE = { timeZone: "America/Caracas" };
-const _todayVE = () => new Date().toLocaleDateString("en-CA", _VE_DATE);
 const startDate = ref("");
 const endDate = ref("");
 
-const setDateToday = () => {
-  const today = _todayVE();
-  startDate.value = today;
-  endDate.value = today;
-};
 
-const setDateAll = () => {
-  startDate.value = "";
-  endDate.value = "";
-};
 
 const dateOf = (q) => {
   const raw = q?.created_at || q?.timestamp;

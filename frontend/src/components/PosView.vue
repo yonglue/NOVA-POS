@@ -492,11 +492,11 @@
 </template>
 
 <script setup>
-import { filterBySmartSearch, PRODUCT_SEARCH_FIELDS } from "../utils/searchUtils";
+
 import { pickPrice } from "../utils/pricing";
-import { formatMoney, formatNumber, toMoney } from "../utils/money";
-import { formatQty, qtyStep, normalizeQty, roundQty } from "../utils/quantity";
-import AppButton from "./ui/AppButton.vue";
+import { formatMoney, toMoney } from "../utils/money";
+import { normalizeQty } from "../utils/quantity";
+
 import PosHeader from "./pos/PosHeader.vue";
 const PosReceivablesModal = defineAsyncComponent(() => import("./pos/PosReceivablesModal.vue"));
 import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
@@ -510,29 +510,10 @@ import {
   grossGoodsTotalUsd as calcGrossGoodsTotal,
   baseTotalUsd as calcBaseTotal,
   taxTotalUsd as calcTaxTotal,
-  paidTotalUsd as calcPaidTotal,
-  balanceUsd as calcBalance,
   lineAmountCents,
-  cashUsdToSettle,
-  settledIgtfUsd,
 } from "../utils/pos/calc";
-import { fmtPrimary, fmtBsChannel, fmtUsdChannel } from "../utils/pos/format";
-import {
-  Package,
-  Lock,
-  CreditCard,
-  Banknote,
-  Receipt,
-  Trash2,
-  Printer,
-  Zap,
-  CheckCircle2,
-  DollarSign,
-  Wallet,
-  ChevronDown,
-  AlertTriangle,
-  X,
-} from "lucide-vue-next";
+
+
 
 const paymentPanelRef = ref(null);
 
@@ -708,12 +689,10 @@ const walkInChosen = ref(false);
 const localQuoteClientId = ref(null);
 const quoteClientRif = ref("");
 const paymentReference = ref("");
-const searchInputRef = ref(null);
 const scanBuffer = ref("");
 let scanLastKeyAt = 0;
 let scanBufferTimer = null;
 const lastScan = ref(null);
-const posTopBarRef = ref(null);
 const selectedIndex = ref(0);
 const selectedCartIndex = ref(0);
 const cartTableRef = ref(null);
@@ -734,7 +713,6 @@ const updateCart = (newCart) => {
   if (!props.cartItems) return;
   emit("replace-cart", newCart || []);
 };
-const activeItemRef = ref(null);
 const exitConfirmVisible = ref(false);
 let lastModalCloseAt = 0;
 let modalOpenAtEsc = false;
@@ -760,9 +738,6 @@ const captureEscState = (e) => {
 
 // 收款面板默认用玻利瓦尔展示（委内瑞拉现场主币种）。
 const primaryCurrency = ref("BS");
-const toggleMainCurrency = () => {
-  primaryCurrency.value = primaryCurrency.value === "USD" ? "BS" : "USD";
-};
 
 const cardPosInputRef = ref(null);
 const biopagoInputRef = ref(null);
@@ -870,7 +845,6 @@ const {
   igtfAmountUsd,
   igtfRate,
   maxIgtfUsd,
-  autoIgtfUsd,
   totalUsd,
   totalPaidUsd,
   rateReady,
@@ -879,12 +853,8 @@ const {
   hasInvalidPaymentAmounts,
   isFullyPaid,
   handlePaymentPanelKeydown,
-  handlePaymentKeydown,
   focusPaymentChannel,
-  blankPaymentSplit,
   allPaymentSplitsZero,
-  onlyCardSplitHasValue,
-  cardPosIsDefaultPlaceholder,
   applyDefaultCardSplit,
 } = usePosPayment({
   bcvRate: computed(() => props.bcvRate),
@@ -926,14 +896,12 @@ const {
   heldOrders,
   recallModalVisible,
   recallConfirmVisible,
-  pendingRecallOrder,
   pendingHeldOrderId,
   isHoldingOrder,
   fetchHeldOrders,
   holdCurrentOrder,
   openRecallModal,
   recallOrder,
-  executeRecallOrder,
   confirmRecallOrder,
   cancelRecallOrder,
   deleteHeldOrder,
@@ -986,7 +954,6 @@ const makeRequestId = () => {
     return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   }
 };
-const isPreviewReady = ref(false);
 const helpModalVisible = ref(false);
 const toastMessage = ref("");
 const toastType = ref("success");
@@ -1023,9 +990,7 @@ const {
   searchClientsForPicker,
   openClientSearchModal,
   repriceCartForClient,
-  upsertLocalClient,
   selectClient,
-  loadInvoiceProfile,
   setDiscountPercent,
   resetClientDiscount,
   clearClient,
@@ -1274,38 +1239,6 @@ const handleStockError = (part) => {
   showToast(`${tExt.value.toastStockError}: ${part?.code || ""}`, "error");
 };
 
-const updateCartUnit = (index, unitCode) => {
-  const item = props.cartItems[index];
-  if (!item) return;
-  const part = props.partsList?.find(
-    (candidate) =>
-      candidate.code === item.code &&
-      (candidate.brand || "GENERAL") === (item.brand || "GENERAL"),
-  );
-
-  if (part) {
-    // Detal / Facturación 固定 Normal，切单位也只用零售价。
-    item.price_tier = "Normal";
-    item.base_price = pickPrice(part, "Normal");
-    item.packaging_qty = packagingQtyFor(part);
-    item.base_unit = part.base_unit || "个";
-    item.packaging_unit = part.packaging_unit || "箱";
-    item.units = Array.isArray(part.units) ? part.units : [];
-    item.has_any_units =
-      (Array.isArray(part.units) && part.units.length > 0) ||
-      Boolean(part.has_any_units);
-    item.packaging_price = toMoney(item.base_price * item.packaging_qty);
-  } else {
-    if (item.base_price == null) item.base_price = Number(item.price) || 0;
-    const packagingQty = Math.max(1, Number(item.packaging_qty) || 1);
-    item.packaging_price = toMoney(item.base_price * packagingQty);
-  }
-
-  item.unit_code = unitCode;
-  // 非 base 都视为包装单位（FMCG code 可能是 "box"/"caja" 等）
-  item.price =
-    item.unit_code === "base" ? item.base_price : item.packaging_price;
-};
 
 const focusSearch = () => {
   nextTick(() => scanBarRef.value?.focus?.());
@@ -1448,9 +1381,7 @@ const {
   ordersLoadingMore,
   fetchCompletedOrders,
   handleHistoryClick,
-  openHistoryModal,
   reorderConfirmVisible,
-  pendingReorderOrder,
   reorderHistoryOrder,
   cancelReorderHistory,
   applyReorderHistory,
@@ -1466,7 +1397,6 @@ const {
   a4PreviewImages,
   a4PreviewTitle,
   a4PreviewName,
-  a4PreviewBlob,
   clearA4Preview,
   onA4PreviewVisible,
   printPreviewA4,
@@ -1563,15 +1493,12 @@ const refreshShiftStatus = async () => {
   }
 };
 const {
-  pendingReturnId,
   refundApprovalVisible,
   refundApprovalError,
   refundLoading,
   refundMethod,
   refundReference,
   refundLines,
-  refundRequestId,
-  refundRequestKey,
   refundSelectedCount,
   allRefundLinesSelected,
   refundOrderTotal,

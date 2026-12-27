@@ -1,4 +1,4 @@
-import { defineComponent, KeepAlive, nextTick, ref } from "vue";
+import { defineComponent, nextTick, ref } from "vue";
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {

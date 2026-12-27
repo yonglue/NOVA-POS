@@ -1,4 +1,4 @@
-import { defineComponent, h, KeepAlive, nextTick, shallowRef } from "vue";
+import { defineComponent, h, nextTick, shallowRef } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

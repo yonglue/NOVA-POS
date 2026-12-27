@@ -3,7 +3,7 @@
 <script setup>
 import DialogShell from "./DialogShell.vue";
 
-const props = defineProps({
+defineProps({
   visible: { type: Boolean, default: false },
   title: { type: String, default: "" },
   size: { type: String, default: "md" }, // sm | md | lg | xl | 2xl | 3xl | compact | standard
