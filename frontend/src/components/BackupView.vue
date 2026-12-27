@@ -1680,10 +1680,9 @@ import BaseModal from "./ui/BaseModal.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { settingsApi, systemApi } from "../api/system";
-import { apiUrl, apiFetch, readApiError, formatApiError, clearAuthStorage, getToken } from "../utils/api";
+import { systemApi } from "../api/system";
+import { apiUrl, apiFetch, readApiError, clearAuthStorage } from "../utils/api";
 import { presentPdf } from "../utils/print/pdf";
-import { apiDownload } from "../utils/download";
 import { formatNumber } from "../utils/money";
 import { veDateKey } from "../utils/veDate";
 import { useInventory } from "../composables/useInventory";
@@ -1691,6 +1690,8 @@ import { useFiscalTerminalSetup } from "../composables/useFiscalTerminalSetup";
 import { useIntegrityCheck } from "../composables/useIntegrityCheck";
 import { useBackupRestore } from "../composables/useBackupRestore";
 import { useSystemUpdates } from "../composables/useSystemUpdates";
+import { useGeneralSettings } from "../composables/useGeneralSettings";
+import { useBackupCsvImport } from "../composables/useBackupCsvImport";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
 import { useCashControlMode } from "../composables/useCashControlMode";
@@ -2198,119 +2199,34 @@ watch(activeTab, (tab) => {
   if (tab === "sistema") fetchLanInfo();
 });
 
-const fetchSettings = async () => {
-  try {
-    const res = await settingsApi.load();
-    if (res.ok) settings.value = await res.json();
-  } catch (e) {}
-};
-
-const saveSettings = async () => {
-  try {
-    const res = await settingsApi.save(settings.value);
-    if (res.ok) {
-      setFiscalMode(settings.value.fiscal_mode_enabled);
-      setCashControlMode(settings.value.cash_control_mode);
-      setClientCreditControl(settings.value.client_credit_control_enabled);
-      showToast(tExt.value.toastSettingsSaved, "success");
-    } else showToast(tExt.value.toastSettingsFail, "error");
-  } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
-};
-
-const uploadLogo = async (event) => {
-  const file = event?.target?.files?.[0];
-  if (!file) return;
-  if (file.size > 2 * 1024 * 1024) {
-    showToast(localize("El logo supera 2MB"), "error");
-    event.target.value = "";
-    return;
-  }
-  const form = new FormData();
-  form.append("file", file);
-  isUploadingLogo.value = true;
-  try {
-    const res = await settingsApi.uploadLogo(file);
-    if (!res.ok) throw new Error(await readApiError(res));
-    const data = await res.json();
-    settings.value.logo_url = data.logo_url || "";
-    showToast(localize("Logo actualizado"), "success");
-  } catch (e) {
-    showToast(e.message || localize("No se pudo subir el logo"), "error");
-  } finally {
-    isUploadingLogo.value = false;
-    if (event?.target) event.target.value = "";
-  }
-};
-
-const executeRemoveLogo = async () => {
-  showLogoRemoveModal.value = false;
-  try {
-    const res = await settingsApi.removeLogo();
-    if (!res.ok) throw new Error(await readApiError(res));
-    settings.value.logo_url = "";
-    showToast(localize("Logo eliminado"), "success");
-  } catch (e) {
-    showToast(e.message || localize("No se pudo eliminar el logo"), "error");
-  }
-};
-
-const saveRate = async () => {
-  const val = parseFloat(rateInput.value);
-  if (isNaN(val) || val <= 0) return showToast(tExt.value.toastRateInvalid, "error");
-  const ok = await updateBcvRate(val);
-  if (ok) showToast(tExt.value.toastRateSaved, "success");
-  else showToast(tExt.value.toastRateFail, "error");
-};
-
-const autoFetchRate = async () => {
-  isFetchingRate.value = true;
-  try {
-    // 切回官方自动模式并立即抓一次；不再把在线价写死成手工汇率。
-    const res = await systemApi.bcvAuto();
-    if (!res.ok) {
-      showToast(tExt.value.toastFetchFail, "error");
-      return;
-    }
-    const data = await res.json();
-    if (!Number(data.rate) || data.stale) {
-      showToast(tExt.value.toastFetchFail, "error");
-      return;
-    }
-    rateInput.value = formatNumber(data.rate, 4);
-    await fetchBcvRate();
-    showToast(tExt.value.toastFetchSuccess, "success");
-  } catch (e) {
-    showToast(tExt.value.toastNetworkError, "error");
-  } finally {
-    isFetchingRate.value = false;
-  }
-};
-
-const loadRateHistory = async () => {
-  isLoadingRateHistory.value = true;
-  try {
-    const res = await systemApi.bcvHistory(60);
-    if (res.ok) {
-      const data = await res.json();
-      rateHistory.value = Array.isArray(data.items) ? data.items : [];
-    }
-  } catch (e) {
-    // 历史读失败不阻塞汇率设置
-  } finally {
-    isLoadingRateHistory.value = false;
-  }
-};
-
-const runCleanup = async () => {
-  showCleanupModal.value = false;
-  try {
-    const res = await systemApi.cleanup();
-    if (res.ok) {
-      const data = await res.json();
-      showToast(data.message || tExt.value.toastCleanupSuccess, "success");
-    } else showToast(tExt.value.toastCleanupFail, "error");
-  } catch (e) { showToast(tExt.value.toastNetworkError, "error"); }
-};
+const {
+  fetchSettings,
+  saveSettings,
+  uploadLogo,
+  executeRemoveLogo,
+  saveRate,
+  autoFetchRate,
+  loadRateHistory,
+  runCleanup,
+} = useGeneralSettings({
+  settings,
+  showToast,
+  tExt,
+  localize,
+  setFiscalMode,
+  setCashControlMode,
+  setClientCreditControl,
+  isUploadingLogo,
+  showLogoRemoveModal,
+  rateInput,
+  updateBcvRate,
+  fetchBcvRate,
+  formatNumber,
+  isFetchingRate,
+  rateHistory,
+  isLoadingRateHistory,
+  showCleanupModal,
+});
 
 const {
   fetchBackupStatus,
@@ -2358,58 +2274,19 @@ onMounted(() => {
   fetchLanInfo();
 });
 
-const selectedFile = ref(null);
-const fileInputRef = ref(null);
-const handleFileSelect = (e) => { if (e.target.files[0]) selectedFile.value = e.target.files[0]; };
-
-const isImporting = ref(false);
-const importProgress = ref(0);
-const showImportReport = ref(false);
-const importStats = ref({ imported: 0, skipped: 0 });
-const importErrorDetails = ref([]);
-const syncStock = ref(false);
-const previewResult = ref(null);
-
-const uploadCsv = (preview = false) => {
-  if (!selectedFile.value) return;
-  isImporting.value = true; importProgress.value = 0;
-  if (!preview) previewResult.value = null;
-  const formData = new FormData(); formData.append("file", selectedFile.value);
-  const xhr = new XMLHttpRequest();
-  const params = new URLSearchParams();
-  if (syncStock.value) params.append("update_stock", "true");
-  if (preview) params.append("dry_run", "true");
-  const qs = params.toString();
-  xhr.open("POST", apiUrl(`/api/import/parts${qs ? "?" + qs : ""}`), true);
-  const token = getToken();
-  if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-  xhr.upload.onprogress = (e) => { if (e.lengthComputable) importProgress.value = Math.round((e.loaded / e.total) * 100); };
-  xhr.onload = () => {
-    isImporting.value = false;
-    if (xhr.status >= 200 && xhr.status < 300) {
-      const data = JSON.parse(xhr.responseText);
-      if (data.dry_run) {
-        previewResult.value = data;
-        return;
-      }
-      importStats.value = { imported: data.imported_count, skipped: data.skipped_count };
-      importErrorDetails.value = data.errors || [];
-      showImportReport.value = true;
-      if (data.imported_count > 0) { selectedFile.value = null; if (fileInputRef.value) fileInputRef.value.value = ""; }
-    } else {
-      try {
-        const payload = JSON.parse(xhr.responseText);
-        showToast(`${tExt.value.importFailed}: ${formatApiError(payload, xhr.status)}`, "error");
-      }
-      catch (e) { showToast(tExt.value.importUnknownError, "error"); }
-    }
-  };
-  xhr.onerror = () => { isImporting.value = false; showToast(tExt.value.networkConnError, "error"); };
-  xhr.send(formData);
-};
-
-const closeImportReport = () => { showImportReport.value = false; };
-const downloadTemplate = () => {
-  apiDownload("/api/export/template/parts", "TOS_Parts_Template.csv");
-};
+const {
+  selectedFile,
+  fileInputRef,
+  handleFileSelect,
+  isImporting,
+  importProgress,
+  showImportReport,
+  importStats,
+  importErrorDetails,
+  syncStock,
+  previewResult,
+  uploadCsv,
+  closeImportReport,
+  downloadTemplate,
+} = useBackupCsvImport({ showToast, tExt });
 </script>
