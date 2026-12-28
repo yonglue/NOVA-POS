@@ -107,7 +107,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 ; 安装结束前弹窗点名，静默安装也同样执行。
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Check: WantPrintAgent
 ; 3) 装完立刻自检：端口、队列、端口指向、防火墙、主机可达性，全部写进 logs\print-agent-doctor.log。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Check: WantPrintAgent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -FreshLog -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Check: WantPrintAgent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Check: HasPrintAgentInstalled
@@ -150,8 +150,8 @@ begin
       PgPasswordParam := Copy(S, 13, Length(S))
     else if CompareText(Copy(S, 1, 6), '/ROLE=') = 0 then
       RoleParam := LowerCase(Trim(Copy(S, 7, Length(S))))
-    else if CompareText(Copy(S, 1, 10), '/PRINTHOST=') = 0 then
-      PrintHostParam := Trim(Copy(S, 11, Length(S)));
+    else if CompareText(Copy(S, 1, 11), '/PRINTHOST=') = 0 then
+      PrintHostParam := Trim(Copy(S, 12, Length(S)));
   end;
 
   if (RoleParam <> '') and (RoleParam <> 'host') and (RoleParam <> 'client') and (RoleParam <> 'none') then begin

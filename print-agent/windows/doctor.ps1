@@ -2,6 +2,7 @@
 # 退出码：0 全部通过（WARN 也算通过）；2 有 ERROR（打印一定不通）。
 param(
     [switch]$Quiet,
+    [switch]$FreshLog,
     [switch]$TestPrint,
     [int]$RelayPort = 9100,
     [string]$QueueName = "POS-80",
@@ -178,7 +179,11 @@ if ($LogPath) {
         $dir = Split-Path -Parent $LogPath
         if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
         $body = ($script:Checks | ForEach-Object { "{0,-5} {1} - {2}" -f $_.level, $_.check, $_.message }) -join "`r`n"
-        Add-Content -LiteralPath $LogPath -Value ("{0}`r`n{1}`r`n" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $body) -Encoding UTF8
+        if ($FreshLog) {
+            [System.IO.File]::WriteAllText($LogPath, ("{0}`r`n{1}`r`n" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $body), (New-Object System.Text.UTF8Encoding($false)))
+        } else {
+            Add-Content -LiteralPath $LogPath -Value ("{0}`r`n{1}`r`n" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $body) -Encoding UTF8
+        }
     } catch { }
 }
 

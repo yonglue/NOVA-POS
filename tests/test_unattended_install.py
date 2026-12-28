@@ -98,3 +98,18 @@ def test_print_agent_start_waits_for_ports_before_doctor():
     text = (ROOT / "print-agent/windows/install-autostart.ps1").read_text(encoding="utf-8-sig")
     assert "Wait-PortListening 8899 15" in text
     assert "Wait-PortListening $relayPort 15" in text
+
+
+def test_printhost_parameter_prefix_is_parsed_with_full_length():
+    """'/PRINTHOST=' 是 11 个字符；少算一位会导致 /ROLE=client 永远说缺少主机 IP。"""
+    iss = _iss()
+    assert "CompareText(Copy(S, 1, 11), '/PRINTHOST=') = 0" in iss
+    assert "PrintHostParam := Trim(Copy(S, 12, Length(S)))" in iss
+
+
+def test_installer_resets_doctor_log_for_fresh_summary():
+    iss = _iss()
+    doctor = (ROOT / "print-agent/windows/doctor.ps1").read_text(encoding="utf-8-sig")
+    assert "-Quiet -FreshLog -LogPath" in iss
+    assert "[switch]$FreshLog" in doctor
+    assert "if ($FreshLog)" in doctor
