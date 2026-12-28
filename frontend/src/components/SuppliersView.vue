@@ -628,6 +628,8 @@ import BaseModal from "./ui/BaseModal.vue";
 import BulkImportModal from "./BulkImportModal.vue";
 import SupplierConfirmDialogs from "./suppliers/SupplierConfirmDialogs.vue";
 import { buildSupplierTextExt } from "./suppliers/supplierTextExt";
+import { buildSupplierColumns } from "./suppliers/supplierTableColumns";
+import { useSupplierUnpaidDocs } from "../composables/useSupplierUnpaidDocs";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
@@ -663,95 +665,34 @@ const jumpPageInput = ref(1);
 
 const detailModalVisible = ref(false);
 
-// === 未付单据 Modal ===
-const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
-const unpaidDocsVisible = ref(false);
-const unpaidDocsLoading = ref(false);
-const unpaidDocsSupplier = ref(null);
-const unpaidDocsData = ref(null);
+const {
+  agingAsOf,
+  unpaidDocsVisible,
+  unpaidDocsLoading,
+  unpaidDocsSupplier,
+  unpaidDocsData,
+  onAgingAsOfChange,
+  openUnpaidDocs,
+} = useSupplierUnpaidDocs({
+  fetchAgingRows: () => fetchAgingRows(),
+});
 
 // === 付款成功反馈 Modal ===
 const paySuccessVisible = ref(false);
 const paySuccessData = ref(null);
 const paySuccessSupplier = ref(null);
 
-const onAgingAsOfChange = () => {
-  if (unpaidDocsVisible.value && unpaidDocsSupplier.value) {
-    openUnpaidDocs(unpaidDocsSupplier.value);
-  }
-  // 汇总卡的「逾期」跟着截止日走
-  fetchAgingRows();
-};
-
-const openUnpaidDocs = async (supplier) => {
-  unpaidDocsSupplier.value = supplier;
-  unpaidDocsData.value = null;
-  unpaidDocsVisible.value = true;
-  unpaidDocsLoading.value = true;
-  try {
-    const params = new URLSearchParams({ as_of: agingAsOf.value });
-    const res = await apiFetch(`/api/suppliers/aging-report?${params.toString()}`);
-    if (res && res.ok) {
-      const arr = await res.json();
-      if (Array.isArray(arr)) {
-        const found = arr.find((x) => x.supplier_id === supplier.id);
-        unpaidDocsData.value = found || null;
-      }
-    }
-  } catch (e) {
-    unpaidDocsData.value = null;
-  } finally {
-    unpaidDocsLoading.value = false;
-  }
-};
 const modalMode = ref("read");
 const currentSupplier = ref(null);
 
 // ---- 列表表格列定义（BaseTable） ----
-// 列宽按内容给：名称列吃剩余空间并单行省略，其余列一行排开不折行。
-const supplierColumns = computed(() => [
-  {
-    key: "name",
-    label: tExt.value.colName,
-    headerClass: "px-3",
-    cellClass: "px-3 font-bold text-primary whitespace-nowrap",
-  },
-  {
-    key: "rif_or_cedula",
-    label: tExt.value.colRif,
-    headerClass: "px-3 w-[148px]",
-    cellClass: "px-3 whitespace-nowrap font-mono",
-  },
-  {
-    key: "contact_person",
-    label: tExt.value.colContact,
-    headerClass: "px-3 w-[160px]",
-    cellClass: "px-3 whitespace-nowrap",
-  },
-  {
-    key: "phone",
-    label: tExt.value.colPhone,
-    headerClass: "px-3 w-[140px]",
-    cellClass: "px-3 whitespace-nowrap",
-  },
-  ...(canViewSupplierDebt.value
-    ? [{
-        key: "debt",
-        label: tExt.value.colDebt,
-        align: "right",
-        headerClass: "px-3 text-right w-[150px]",
-        cellClass: "px-3 whitespace-nowrap text-right",
-      }]
-    : []),
-  {
-    key: "actions",
-    stickyRight: true,
-    label: t.value.common.actions,
-    align: "center",
-    headerClass: "px-3 text-center w-[236px]",
-    cellClass: "px-3 text-center whitespace-nowrap",
-  },
-]);
+const supplierColumns = computed(() =>
+  buildSupplierColumns({
+    tExt: tExt.value,
+    commonActions: t.value.common.actions,
+    canViewSupplierDebt: canViewSupplierDebt.value,
+  }),
+);
 
 const isSupplierActive = (row) =>
   detailModalVisible.value && currentSupplier.value?.id === row.id;
