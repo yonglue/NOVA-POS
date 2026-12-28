@@ -567,94 +567,25 @@
       @close="paySuccessVisible = false"
     />
 
-    <!-- 批量删除确认弹窗 -->
-    <ConfirmDialog
-      write-action
-      :visible="batchDeleteModalVisible"
-      :title="tExt.batchDeleteTitle"
-      :message="tExt.batchDeleteMsg"
-      :cancel-text="t.common.cancel"
-      :confirm-text="t.common.delete"
-      @cancel="batchDeleteModalVisible = false"
-      @confirm="confirmBatchDelete"
+    <SupplierConfirmDialogs
+      v-model:batch-delete-visible="batchDeleteModalVisible"
+      v-model:single-delete-visible="isSingleDeleteVisible"
+      v-model:unsaved-visible="unsavedModalVisible"
+      v-model:void-payment-visible="voidPaymentVisible"
+      v-model:void-payment-reason="voidPaymentReason"
+      :t="t"
+      :t-ext="tExt"
+      :delete-target="deleteTarget"
+      :void-payment-target="voidPaymentTarget"
+      :current-supplier="currentSupplier"
+      :is-voiding-payment="isVoidingPayment"
+      @confirm-batch-delete="confirmBatchDelete"
+      @confirm-single-delete="executeSingleDelete"
+      @cancel-unsaved="pendingAction = null"
+      @confirm-unsaved="executePendingAction"
+      @close-void="closeVoidPaymentModal"
+      @confirm-void="executeVoidPayment"
     />
-
-    <!-- 单个删除确认弹窗 -->
-    <ConfirmDialog
-      write-action
-      :visible="isSingleDeleteVisible"
-      :title="tExt.deleteTitle"
-      :message="tExt.deleteMsg.replace('{name}', deleteTarget?.name || '')"
-      :cancel-text="t.common.cancel"
-      :confirm-text="t.common.delete"
-      @cancel="isSingleDeleteVisible = false"
-      @confirm="executeSingleDelete"
-    />
-
-    <ConfirmDialog
-      :visible="unsavedModalVisible"
-      :title="$tv('Cambios sin guardar')"
-      :message="$tv('¿Está seguro de que desea salir? Los cambios que ha realizado se perderán.')"
-      icon="⚠"
-      :cancel-text="t.common.cancel"
-      :confirm-text="$tv('Salir sin guardar')"
-      :is-danger="true"
-      @cancel="
-        unsavedModalVisible = false;
-        pendingAction = null;
-      "
-      @confirm="executePendingAction"
-    />
-
-    <BaseModal
-      :visible="voidPaymentVisible"
-      :title="tExt.voidTitle"
-      size="standard"
-      body-class="p-3 sm:p-4"
-      @update:visible="voidPaymentVisible = $event"
-      @close="closeVoidPaymentModal"
-    >
-      <div class="space-y-4">
-        <p class="text-xs leading-relaxed text-secondary">
-          {{ tExt.voidDesc }}
-        </p>
-        <div v-if="voidPaymentTarget" class="rounded-lg border border-line bg-surface-raised px-3 py-2 text-xs">
-          <p class="font-semibold text-primary">
-            {{ currentSupplier?.name }} · {{ voidPaymentTarget.payment_method }}
-          </p>
-          <p class="mt-1 font-mono tabular-nums text-secondary">
-            {{ formatMoney(voidPaymentTarget.amount_usd) }}
-          </p>
-        </div>
-        <div>
-          <BaseInput
-            v-model="voidPaymentReason"
-            :label="tExt.voidReasonLabel + ' *'"
-            :placeholder="tExt.voidReasonPlaceholder"
-            maxlength="255"
-            data-testid="supplier-payment-void-reason"
-          />
-        </div>
-      </div>
-      <template #footer>
-        <div class="flex w-full justify-end gap-3">
-          <AppButton variant="secondary" size="md" :disabled="isVoidingPayment" @click="closeVoidPaymentModal">
-            {{ t.common.cancel }}
-          </AppButton>
-          <AppButton
-            variant="danger"
-            size="md"
-            data-kb-submit
-            data-testid="supplier-payment-void-confirm"
-            :disabled="voidPaymentReason.trim().length < 3 || isVoidingPayment"
-            :loading="isVoidingPayment"
-            @click="executeVoidPayment"
-          >
-            {{ isVoidingPayment ? tExt.voiding : tExt.btnVoid }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
 
     <BulkImportModal
       :visible="bulkImportVisible"
@@ -693,9 +624,9 @@ import { useNotifications } from "../composables/useNotifications";
 import { useInventory } from "../composables/useInventory";
 import { useI18n, localize } from "../composables/useI18n";
 import { localeDate } from "../utils/date";
-import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import BulkImportModal from "./BulkImportModal.vue";
+import SupplierConfirmDialogs from "./suppliers/SupplierConfirmDialogs.vue";
 import SupplierUnpaidDocsModal from "./SupplierUnpaidDocsModal.vue";
 import SupplierFormFields from "./procurement/SupplierFormFields.vue";
 import PaymentSuccessModal from "./PaymentSuccessModal.vue";
