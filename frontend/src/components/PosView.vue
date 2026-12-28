@@ -508,7 +508,6 @@ const ClientFormModal = defineAsyncComponent(() => import("./clients/ClientFormM
 const paymentPanelRef = ref(null);
 
 import { ref, computed, watch, defineAsyncComponent } from "vue";
-import { apiFetch } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import PosCartTable from "./pos/PosCartTable.vue";
@@ -527,6 +526,8 @@ import { usePosToast } from "../composables/usePosToast";
 import { usePosLifecycle } from "../composables/usePosLifecycle";
 import { usePosOverlays } from "../composables/usePosOverlays";
 import { usePosCartActions } from "../composables/usePosCartActions";
+import { usePosSystemConfig } from "../composables/usePosSystemConfig";
+import { usePosCheckoutLabels } from "../composables/usePosCheckoutLabels";
 import { usePosKeyboard } from "../composables/usePosKeyboard";
 import { usePosScanAdd } from "../composables/usePosScanAdd";
 import { usePosCartTotals } from "../composables/usePosCartTotals";
@@ -794,16 +795,11 @@ const {
   cartItems: computed(() => props.cartItems),
 });
 
-const systemConfig = ref({
-  company_name: "",
-  rif: "",
-  address: "",
-});
+const { systemConfig, isFiscalMode, fetchSystemSettings } = usePosSystemConfig();
 
 // 入口由 App 的 activeTab 决定；PosView 只负责按模式渲染，不再在内部切换
 const isMayor = computed(() => props.mode === "mayor");
 const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
-const isFiscalMode = computed(() => Boolean(systemConfig.value.fiscal_mode_enabled));
 
 const {
   igtfAmountUsd,
@@ -840,21 +836,6 @@ const {
   isSubmitting: computed(() => isSubmitting.value),
   handleCheckout: () => handleCheckout(),
 });
-
-const fetchSystemSettings = async () => {
-  try {
-    const res = await apiFetch("/api/settings");
-    if (res.ok) {
-      const data = await res.json();
-
-      systemConfig.value = { ...systemConfig.value, ...data };
-    } else {
-      console.error("【POS】拉取配置失败，状态码:", res.status); // 新增这行
-    }
-  } catch (e) {
-    console.error("【POS】拉取配置异常:", e);
-  }
-};
 
 const {
   heldOrders,
@@ -1088,30 +1069,22 @@ const openControlInternoPreview = (payload) => {
   });
 };
 
-const checkoutButtonLabel = computed(() => localize("Facturar"));
-const checkoutSuccessLabel = computed(() =>
-  isFiscalCheckout.value
-    ? localize("Factura fiscal emitida")
-    : isFiscalMode.value
-      ? localize("Venta registrada")
-      : tExt.value.checkoutSuccessTitle,
-);
-const checkoutSuccessToast = computed(() =>
-  isFiscalCheckout.value
-    ? localize("Factura fiscal N°")
-    : isFiscalMode.value
-      ? localize("Venta registrada N°")
-      : tExt.value.toastCheckoutSuccess,
-);
-const historyLabel = computed(() => localize("Facturas"));
-const footerCheckoutLabel = computed(() => localize("Facturar"));
-const footerPriceLabel = computed(() =>
-  isFiscalCheckout.value ? localize("Precio fiscal") : localize("Precio al detal"),
-);
-const wholesaleVisible = computed(() => isMayor.value);
-const historyPrintMode = computed(() =>
-  wholesaleVisible.value ? "wholesale" : "detal",
-);
+const {
+  checkoutButtonLabel,
+  checkoutSuccessLabel,
+  checkoutSuccessToast,
+  historyLabel,
+  footerCheckoutLabel,
+  footerPriceLabel,
+  wholesaleVisible,
+  historyPrintMode,
+} = usePosCheckoutLabels({
+  localize,
+  tExt,
+  isFiscalCheckout,
+  isFiscalMode,
+  isMayor,
+});
 
 // 批发单落库后刷新收银台数据（库存/客户欠款/历史）
 const refreshAfterWholesale = async () => {
