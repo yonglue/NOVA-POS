@@ -55,6 +55,11 @@ def _values(*, hklm_wow=None, hklm=None, hkcu=None):
     return out
 
 
+def test_webview2_client_guid_matches_microsoft_registry_key():
+    # 固定为 Edge WebView2 Runtime 的真实注册表 GUID，防止手误写成假 GUID 导致误判「未安装」。
+    assert launcher.WEBVIEW2_CLIENT_GUID == "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
 def test_non_windows_platform_is_always_available():
     assert launcher._webview2_available(platform_name="darwin") is True
     assert launcher._webview2_available(platform_name="linux") is True

@@ -138,7 +138,7 @@ set "SUPER_FILE=%INSTALL_DIR%\superadmin.txt"
 >> "%SUPER_FILE%" echo.
 >> "%SUPER_FILE%" echo El cliente crea su propia cuenta en el primer arranque.
 >> "%SUPER_FILE%" echo Guarde este archivo; si se borra no se puede recuperar.
-icacls "%SUPER_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+icacls "%SUPER_FILE%" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
 
 echo [INFO] Initializing PostgreSQL via built-in Python...
 start /wait "" "%INSTALL_DIR%\NovaPOS.exe" --init-db
@@ -183,8 +183,8 @@ if not defined ADMIN_COUNT set "ADMIN_COUNT=0"
 set "PGPASSWORD="
 
 REM Tighten file permissions.
-icacls "%ENV_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
-icacls "%CRED_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+icacls "%ENV_FILE%" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
+icacls "%CRED_FILE%" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
 
 set "SERVICE_NAME=NovaPOS-Backend"
 set "NSSM=%INSTALL_DIR%\deploy\nssm.exe"
@@ -230,7 +230,7 @@ powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:PG_SUPER_FIL
 if errorlevel 1 (
     >> "%LOG_FILE%" echo [WARN] could not write instance\pg_super.txt (auto-update will ask for the PostgreSQL password)
 ) else (
-    icacls "%INSTALL_DIR%\instance\pg_super.txt" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    icacls "%INSTALL_DIR%\instance\pg_super.txt" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
     >> "%LOG_FILE%" echo [INFO] pg_super.txt saved for in-app auto-update
 )
 REM Copy this token to cloud mirror.env (TK_MOBILE_SYNC_TOKEN) and store sync.env.ps1 ($MobileSyncToken).
@@ -239,7 +239,7 @@ powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:MOBILE_SYNC_
 if errorlevel 1 (
     >> "%LOG_FILE%" echo [WARN] could not write instance\mobile_sync_token.txt
 ) else (
-    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
     >> "%LOG_FILE%" echo [INFO] mobile_sync_token.txt saved
 )
 REM One-shot task created by the in-app updater: remove it after a successful run.

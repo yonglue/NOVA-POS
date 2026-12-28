@@ -206,7 +206,7 @@ powershell -NoProfile -Command "[System.IO.File]::WriteAllText($env:MOBILE_SYNC_
 if errorlevel 1 (
     echo [WARN] could not write instance\mobile_sync_token.txt
 ) else (
-    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" >nul 2>&1
+    icacls "%MOBILE_SYNC_FILE%" /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" >nul 2>&1
     echo [OK] Mobile sync token saved to %MOBILE_SYNC_FILE%
 )
 

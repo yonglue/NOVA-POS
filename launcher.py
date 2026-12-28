@@ -253,7 +253,7 @@ def _app_version() -> str:
         return ""
 
 
-WEBVIEW2_CLIENT_GUID = "{F3017226-F98A-4B49-8F2D-9C9A3F0F5E1A}"
+WEBVIEW2_CLIENT_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 WEBVIEW2_DOWNLOAD_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 WEBVIEW2_BOOTSTRAPPER_NAME = "MicrosoftEdgeWebview2Setup.exe"
 
