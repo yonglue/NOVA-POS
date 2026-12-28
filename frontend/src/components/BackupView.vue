@@ -208,59 +208,20 @@
   </div>
 
     <!-- ==================== 通用弹窗与提示 ==================== -->
-    <ConfirmDialog
-      write-action
-      :visible="showLogoRemoveModal"
-      :title="$tv('Eliminar logo')"
-      :message="$tv('El archivo del logo se borrará del servidor y la pantalla de venta volverá a mostrar el nombre de la tienda. Esta acción no se puede deshacer.')"
+    <SettingsConfirmModals
+      v-model:show-logo-remove="showLogoRemoveModal"
+      v-model:show-cleanup="showCleanupModal"
+      v-model:show-upload="showUploadModal"
+      v-model:show-restore="showRestoreModal"
+      v-model:show-update-install="showUpdateInstallModal"
       :cancel-text="t.common.cancel"
-      :confirm-text="$tv('Eliminar')"
-      @cancel="showLogoRemoveModal = false"
-      @confirm="executeRemoveLogo"
-    />
-
-    <ConfirmDialog
-      write-action
-      :visible="showCleanupModal"
-      :title="tExt.confirmCleanupTitle"
-      :message="tExt.confirmCleanupMsg"
-      :cancel-text="t.common.cancel"
-      :confirm-text="tExt.btnCleanup"
-      @cancel="showCleanupModal = false"
-      @confirm="runCleanup"
-    />
-
-    <ConfirmDialog
-      write-action
-      :visible="showUploadModal"
-      :title="$tv('ADVERTENCIA CRÍTICA')"
-      :message="$tv('¿Estás seguro de que deseas reemplazar TODA la base de datos actual con el archivo que estás subiendo? Esta acción es irreversible y desconectará a todos los usuarios.')"
-      :cancel-text="t.common.cancel"
-      :confirm-text="$tv('Sí, reemplazar')"
-      @cancel="showUploadModal = false; uploadFile = null"
-      @confirm="executeUploadRestore"
-    />
-
-    <ConfirmDialog
-      write-action
-      :visible="showRestoreModal"
-      :title="$tv('Confirmar Restauración')"
-      :message="$tv('ADVERTENCIA: Esto reemplazará TODOS los datos actuales. Esta acción no se puede deshacer. ¿Está seguro?')"
-      :cancel-text="t.common.cancel"
-      :confirm-text="$tv('Restaurar')"
-      @cancel="showRestoreModal = false"
-      @confirm="executeRestore"
-    />
-
-    <ConfirmDialog
-      write-action
-      :visible="showUpdateInstallModal"
-      :title="$tv('Instalar actualización ahora')"
-      :message="$tv('El servicio se detendrá y la aplicación se cerrará unos minutos. El instalador crea una copia de seguridad automática antes de actualizar. ¿Continuar?')"
-      :cancel-text="t.common.cancel"
-      :confirm-text="$tv('Instalar ahora')"
-      @cancel="showUpdateInstallModal = false"
-      @confirm="executeInstallUpdate"
+      :t-ext="tExt"
+      @confirm-logo-remove="executeRemoveLogo"
+      @confirm-cleanup="runCleanup"
+      @confirm-upload-restore="executeUploadRestore"
+      @confirm-restore="executeRestore"
+      @confirm-install-update="executeInstallUpdate"
+      @cancel-upload="uploadFile = null"
     />
 
     <SettingsOverlays
@@ -297,6 +258,7 @@ import { useGeneralSettings } from "../composables/useGeneralSettings";
 import { useBackupCsvImport } from "../composables/useBackupCsvImport";
 import { useBcvRateSettings } from "../composables/useBcvRateSettings";
 import { usePasswordChange } from "../composables/usePasswordChange";
+import { useSettingsTabs } from "../composables/useSettingsTabs";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
 import { useCashControlMode } from "../composables/useCashControlMode";
@@ -304,7 +266,6 @@ import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { usePrintAgent } from "../composables/usePrintAgent";
 import { useUpdateCheck } from "../composables/useUpdateCheck";
 import { useAutoUpdate } from "../composables/useAutoUpdate";
-import ConfirmDialog from "./ConfirmDialog.vue";
 import SettingsPrinterPanel from "./settings/SettingsPrinterPanel.vue";
 import SettingsSecurityPanel from "./settings/SettingsSecurityPanel.vue";
 import SettingsBcvRatePanel from "./settings/SettingsBcvRatePanel.vue";
@@ -316,6 +277,7 @@ import SettingsSystemUpdatesPanel from "./settings/SettingsSystemUpdatesPanel.vu
 import SettingsIntegrityPanel from "./settings/SettingsIntegrityPanel.vue";
 import SettingsFiscalTerminalPanel from "./settings/SettingsFiscalTerminalPanel.vue";
 import SettingsOverlays from "./settings/SettingsOverlays.vue";
+import SettingsConfirmModals from "./settings/SettingsConfirmModals.vue";
 import { buildBackupTextExt } from "./settings/backupTextExt.js";
 const PrintTemplatesPanel = defineAsyncComponent(() => import("./PrintTemplatesPanel.vue"));
 const UsersView = defineAsyncComponent(() => import("./UsersView.vue"));
@@ -384,45 +346,14 @@ const canDb = hasPermission("db:maintenance");
 const canIntegrityCheck = hasPermission("financial:view");
 const canUsers = hasPermission("users:manage");
 
-const tabs = computed(() =>
-  [
-    { key: "empresa", label: localize("Empresa"), visible: canSettings },
-    { key: "tasas", label: localize("Tasas BCV"), visible: canRate },
-    { key: "usuarios", label: localize("Usuarios"), visible: canUsers },
-    { key: "respaldos", label: localize("Respaldos"), visible: canDb },
-    {
-      key: "exportar",
-      label: localize("Exportación"),
-      visible: canSettings || canDb,
-    },
-    {
-      key: "dispositivos",
-      label: localize("Dispositivos"),
-      // 极简模式不强制设备绑定：隐藏设备管理页签。
-      visible: canSettings && !isSimpleMode.value,
-    },
-    {
-      key: "fiscal_terminal",
-      label: localize("Terminal Fiscal"),
-      visible: canSettings,
-    },
-    {
-      key: "formatos",
-      label: localize("Formatos de impresión"),
-      visible: canSettings,
-    },
-    {
-      key: "impresora",
-      label: localize("Impresora"),
-      visible: canSettings || canDb,
-    },
-    { key: "seguridad", label: localize("Seguridad"), visible: true },
-    { key: "sistema", label: localize("Versión"), visible: true },
-  ].filter((tab) => tab.visible),
-);
-const backupTabItems = computed(() =>
-  tabs.value.map((tab) => ({ value: tab.key, label: tab.label })),
-);
+const { tabs, backupTabItems } = useSettingsTabs({
+  localize,
+  canSettings,
+  canRate,
+  canUsers,
+  canDb,
+  isSimpleMode,
+});
 
 const {
   rateInput,
