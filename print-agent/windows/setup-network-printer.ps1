@@ -17,7 +17,7 @@ function Write-Step([string]$Message) {
     Write-Host $Message
 }
 
-function Resolve-PrinterDriver([string]$Preferred) {
+function Resolve-PrinterDriver([string]$Preferred, [string]$Fallback = "") {
     $names = @(
         $Preferred,
         "Generic / Text Only",
@@ -32,17 +32,26 @@ function Resolve-PrinterDriver([string]$Preferred) {
         Where-Object { $_.Name -match "Generic|Gen[eé]rico|Text|Texto" } |
         Select-Object -First 1
     if ($candidate) { return $candidate.Name }
+    # 有些精简系统没装 Generic / Text Only；如果本机已有同名队列，沿用它的驱动，
+    # 不要因为缺这个通用驱动把原本能用的队列删掉后建不回来。
+    if ($Fallback) {
+        $fallbackDriver = Get-PrinterDriver -Name $Fallback -ErrorAction SilentlyContinue
+        if ($fallbackDriver) { return $fallbackDriver.Name }
+    }
     Add-PrinterDriver -Name $Preferred
     return $Preferred
 }
 
 try {
+    # 同名队列先看一眼：升级客户端时如果缺通用文本驱动，可沿用旧队列的驱动。
+    $existing = Get-Printer -Name $QueueName -ErrorAction SilentlyContinue
+    $previousDriver = if ($existing) { $existing.DriverName } else { "" }
+
     # 1) 驱动必须先在本地存在，否则建队列会失败。西语 Windows 的驱动名不是英文。
-    $DriverName = Resolve-PrinterDriver $DriverName
+    $DriverName = Resolve-PrinterDriver $DriverName $previousDriver
     Write-Step "INFO: 使用打印驱动 $DriverName"
 
     # 2) 同名队列只允许一个，避免出现“名字对、端口错”的假队列。
-    $existing = Get-Printer -Name $QueueName -ErrorAction SilentlyContinue
     if ($existing) {
         if (-not $Force) {
             throw "已存在同名队列 $QueueName（端口 $($existing.PortName)）。确认要覆盖请加 -Force"
