@@ -46,7 +46,7 @@
 - 93 处 `console.error`，生产环境可考虑接入日志开关或上报。
 
 ### P3
-- 已启动历史大文件拆分：`SuppliersView.vue` 的删除/未保存/作废付款弹窗迁至 `suppliers/SupplierConfirmDialogs.vue`（1526 → 1457 行）。
+- 已启动历史大文件拆分：`SuppliersView.vue` 的删除/未保存/作废付款弹窗迁至 `suppliers/SupplierConfirmDialogs.vue`，文案字典迁至 `suppliers/supplierTextExt.js`（1526 → 1354 行）。
 - 历史超大文件仍存在：`WholesaleOrderView.vue` 1907、`ContabilidadView.vue` 1764、`App.vue` 1567、`SuppliersView.vue` 1526、`PosCartTable.vue` 1480、`ReportsView.vue` 1436 等，建议后续单独排期拆。
 - 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
 - 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。
