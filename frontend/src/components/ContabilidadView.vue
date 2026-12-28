@@ -203,90 +203,18 @@
           </p>
         </div>
 
-        <div class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs" data-testid="withholdings-panel">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 px-4 py-3">
-            <div class="min-w-0">
-              <div class="text-sm font-bold text-primary">{{ $tv("Retenciones de IVA") }}</div>
-              <div class="mt-0.5 text-[11px] text-muted">
-                {{ $tv("Comprobantes manuales, importados o recibidos del sistema externo.") }}
-              </div>
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <AppSegmented
-                :model-value="withholdingFilter"
-                :items="withholdingFilterItems"
-                size="sm"
-                :aria-label="$tv('Filtrar retenciones')"
-                @update:model-value="selectWithholdingFilter"
-              />
-              <AppButton
-                variant="secondary"
-                size="sm"
-                :icon="Upload"
-                :disabled="!canManage"
-                data-testid="withholdings-import-btn"
-                @click="openWithholdingImport"
-              >
-                {{ $tv("Importar") }}
-              </AppButton>
-              <AppButton
-                variant="primary"
-                size="sm"
-                :icon="Plus"
-                :disabled="!canManage"
-                data-testid="withholdings-create-btn"
-                @click="openWithholdingForm"
-              >
-                {{ $tv("Registrar retención") }}
-              </AppButton>
-            </div>
-          </div>
-
-          <div v-if="withholdingLoading" class="p-8 text-center text-sm text-muted">
-            {{ $tv("Cargando...") }}
-          </div>
-          <BaseTable
-            v-else
-            :columns="withholdingColumns"
-            :data="withholdings"
-            row-key="id"
-            min-width="min-w-[1080px]"
-            :empty-text="$tv('Sin retenciones en este período')"
-            :empty-description="$tv('Registre un comprobante o importe el archivo del período.')"
-            :row-attrs="() => ({ 'data-testid': 'withholding-row' })"
-          >
-            <template #cell-certificate_no="{ row }">
-              <span class="font-mono text-[11px] font-semibold">{{ row.certificate_no }}</span>
-            </template>
-            <template #cell-direction="{ row }">
-              <StatusBadge :type="row.direction === 'SALES' ? 'info' : 'gray'">
-                {{ row.direction === 'SALES' ? $tv("Venta") : $tv("Compra") }}
-              </StatusBadge>
-            </template>
-            <template #cell-subject_name="{ row }">
-              <div class="max-w-[180px] truncate" :title="row.subject_name">{{ row.subject_name || "—" }}</div>
-              <div class="font-mono text-[10px] text-muted">{{ row.subject_rif }}</div>
-            </template>
-            <template #cell-base_bs="{ row }">{{ money(row.base_bs, false) }}</template>
-            <template #cell-iva_bs="{ row }">{{ money(row.iva_bs, false) }}</template>
-            <template #cell-retencion_pct="{ row }">{{ Number(row.retencion_pct || 0).toFixed(0) }}%</template>
-            <template #cell-retencion_bs="{ row }">
-              <span class="font-mono text-[11px] font-bold">{{ money(row.retencion_bs, false) }}</span>
-            </template>
-            <template #cell-period="{ row }">
-              <span class="font-mono text-[10px]">{{ row.period_start }} → {{ row.period_end }}</span>
-            </template>
-            <template #cell-source_channel="{ row }">
-              <span class="text-[10px] text-muted">{{ withholdingSourceLabel(row.source_channel) }}</span>
-            </template>
-            <template #cell-status="{ row }"><StatusBadge :status="row.status" /></template>
-          </BaseTable>
-          <div v-if="withholdings.length" class="flex flex-wrap items-center justify-end gap-4 border-t border-line/70 px-4 py-2 text-[11px] text-muted">
-            <span>{{ $tv("Retenido compras") }}: <span class="font-mono font-bold text-primary">{{ money(withholdingTotals.purchases) }}</span></span>
-            <span>{{ $tv("Retenido ventas") }}: <span class="font-mono font-bold text-primary">{{ money(withholdingTotals.sales) }}</span></span>
-            <span>{{ $tv("Neto") }}: <span class="font-mono font-bold text-primary">{{ money(withholdingTotals.net) }}</span></span>
-          </div>
-        </div>
+        <AccountingWithholdingsPanel
+          :withholdings="withholdings"
+          :loading="withholdingLoading"
+          :filter="withholdingFilter"
+          :filter-items="withholdingFilterItems"
+          :columns="withholdingColumns"
+          :totals="withholdingTotals"
+          :can-manage="canManage"
+          @update:filter="selectWithholdingFilter"
+          @import="openWithholdingImport"
+          @create="openWithholdingForm"
+        />
       </template>
 
       <template v-else>
@@ -871,7 +799,6 @@ import {
 } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { apiDownload } from "../utils/download";
-import { formatBsAmount } from "../utils/money";
 import { localize } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
@@ -884,6 +811,20 @@ import AppSegmented from "./ui/AppSegmented.vue";
 import AppEmptyState from "./ui/AppEmptyState.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import DialogShell from "./ui/DialogShell.vue";
+import AccountingWithholdingsPanel from "./accounting/AccountingWithholdingsPanel.vue";
+import {
+  buildEntryColumns,
+  buildWithholdingColumns,
+  buildZColumns,
+  buildVoidedColumns,
+  money,
+  taxpayerLabel,
+  frequencyLabel,
+  statusFlagLabel,
+  flagLabel,
+  visibleFlags,
+} from "./accounting/contabilidadConfig";
+import { useAccountingWithholdings } from "../composables/useAccountingWithholdings";
 
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
@@ -915,17 +856,6 @@ const zFile = ref(null);
 const zImportTerminalId = ref(null);
 const reissueReason = ref("");
 
-const withholdings = ref([]);
-const withholdingTotalsData = ref(null);
-const withholdingLoading = ref(false);
-const withholdingFilter = ref("ALL");
-const withholdingDialogVisible = ref(false);
-const withholdingImportVisible = ref(false);
-const withholdingImportKey = ref(0);
-const withholdingFile = ref(null);
-const withholdingImportDirection = ref("ALL");
-const withholdingImportErrors = ref([]);
-
 const profileForm = reactive({
   legal_name: "",
   rif: "",
@@ -940,23 +870,6 @@ const profileForm = reactive({
 const lockForm = reactive({
   allow_z_exception: false,
   z_exception_reason: "",
-});
-
-const withholdingForm = reactive({
-  direction: "PURCHASES",
-  status: "RECEIVED",
-  agent_rif: "",
-  agent_name: "",
-  subject_rif: "",
-  subject_name: "",
-  certificate_no: "",
-  certificate_date: "",
-  base_bs: 0,
-  iva_bs: 0,
-  retencion_pct: 75,
-  retencion_bs: "",
-  period_start: "",
-  period_end: "",
 });
 
 const zForm = reactive({
@@ -1002,29 +915,6 @@ const zStatusOptions = computed(() => [
   { value: "RECONCILED", label: "CONCILIADO" },
 ]);
 
-const withholdingFilterItems = computed(() => [
-  { value: "ALL", label: localize("Todas"), testId: "withholdings-filter-all" },
-  { value: "PURCHASES", label: localize("Compras"), testId: "withholdings-filter-purchases" },
-  { value: "SALES", label: localize("Ventas"), testId: "withholdings-filter-sales" },
-]);
-
-const withholdingDirectionOptions = computed(() => [
-  { value: "PURCHASES", label: localize("Compra") },
-  { value: "SALES", label: localize("Venta") },
-]);
-
-const withholdingStatusOptions = computed(() => [
-  { value: "PENDING", label: localize("Pendiente") },
-  { value: "RECEIVED", label: localize("Recibido") },
-  { value: "ISSUED", label: localize("Emitido") },
-  { value: "VOID", label: localize("Anulado") },
-]);
-
-const withholdingImportDirectionOptions = computed(() => [
-  { value: "ALL", label: localize("Según el archivo") },
-  ...withholdingDirectionOptions.value,
-]);
-
 const periodOptions = computed(() =>
   periods.value.map((period) => ({
     value: `${period.period_start}|${period.period_end}`,
@@ -1035,6 +925,38 @@ const periodOptions = computed(() =>
 const selectedPeriod = computed(
   () => periods.value.find((p) => `${p.period_start}|${p.period_end}` === selectedPeriodKey.value) || null,
 );
+
+const {
+  withholdings,
+  withholdingLoading,
+  withholdingFilter,
+  withholdingFilterItems,
+  withholdingDialogVisible,
+  withholdingImportVisible,
+  withholdingImportKey,
+  withholdingFile,
+  withholdingImportDirection,
+  withholdingImportErrors,
+  withholdingImportDirectionOptions,
+  withholdingDirectionOptions,
+  withholdingStatusOptions,
+  withholdingForm,
+  withholdingTotals,
+  withholdingAutoAmount,
+  loadWithholdings,
+  selectWithholdingFilter,
+  openWithholdingForm,
+  saveWithholding,
+  openWithholdingImport,
+  onWithholdingFile,
+  importWithholdingsFile,
+} = useAccountingWithholdings({
+  selectedPeriod,
+  profile,
+  actionLoading,
+  showToast,
+  requestJson,
+});
 
 const needsFrequency = computed(() => !periods.value.length && !profile.value?.period_frequency);
 
@@ -1066,73 +988,12 @@ const vatCards = computed(() => [
   { key: "ret-net", label: localize("Retención neta"), value: vatSummary.value?.retencion_neta_bs, hint: localize("Compras menos ventas") },
 ]);
 
-const entryColumns = computed(() => [
-  { key: "source_date", label: localize("Fecha"), headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap" },
-  { key: "doc_no", label: localize("Documento"), headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap" },
-  { key: "control_no", label: localize("N° control"), headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "party_name", label: localize("Razón social"), headerClass: "px-2", cellClass: "px-2" },
-  { key: "party_rif", label: "RIF", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "base_bs", label: localize("Base imponible"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "exempt_bs", label: localize("Exento"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "iva_bs", label: localize("IVA"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "igtf_bs", label: localize("IGTF"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "total_bs", label: localize("Total incl. IVA"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono tabular-nums text-[11px]" },
-  { key: "retencion_pct", label: localize("Retención %"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "retencion_bs", label: localize("Retención Bs"), align: "right", headerClass: "px-2 whitespace-nowrap", cellClass: "px-2 whitespace-nowrap font-mono text-[11px]" },
-  { key: "row_flags", label: localize("Alertas"), headerClass: "px-2 whitespace-nowrap", cellClass: "px-2" },
-]);
-
-const withholdingColumns = computed(() => [
-  { key: "certificate_no", label: localize("Comprobante"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "certificate_date", label: localize("Fecha"), headerClass: "px-3 whitespace-nowrap", cellClass: "px-3 whitespace-nowrap font-mono text-[11px]" },
-  { key: "direction", label: localize("Dirección"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "subject_name", label: localize("Sujeto"), headerClass: "px-3" },
-  { key: "base_bs", label: localize("Base imponible"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "iva_bs", label: localize("IVA"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "retencion_pct", label: localize("Retención %"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "retencion_bs", label: localize("Retención Bs"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "period", label: localize("Período"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "source_channel", label: localize("Origen"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "status", label: localize("Estado"), headerClass: "px-3 whitespace-nowrap" },
-]);
-
-const zColumns = computed(() => [
-  { key: "z_no", label: localize("N° Z"), headerClass: "px-3" },
-  { key: "business_date", label: localize("Fecha"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "total_bs", label: localize("Total Z"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "erp_total_bs", label: "ERP", align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "diff_bs", label: localize("Diferencia"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "status", label: localize("Estado"), headerClass: "px-3 whitespace-nowrap" },
-]);
-
-const voidedColumns = computed(() => [
-  { key: "doc_no", label: localize("Documento"), headerClass: "px-3" },
-  { key: "control_no", label: localize("N° control"), headerClass: "px-3 whitespace-nowrap" },
-  { key: "party_name", label: localize("Razón social"), headerClass: "px-3" },
-  { key: "total_bs", label: localize("Total incl. IVA"), align: "right", headerClass: "px-3 whitespace-nowrap" },
-  { key: "void_reason", label: localize("Motivo"), headerClass: "px-3" },
-]);
+const entryColumns = computed(() => buildEntryColumns());
+const withholdingColumns = computed(() => buildWithholdingColumns());
+const zColumns = computed(() => buildZColumns());
+const voidedColumns = computed(() => buildVoidedColumns());
 
 const tableMinWidth = computed(() => "min-w-[1480px]");
-
-const withholdingTotals = computed(() => {
-  if (withholdingTotalsData.value) return withholdingTotalsData.value;
-  const active = withholdings.value.filter((row) => row.status !== "VOID");
-  const purchases = active
-    .filter((row) => row.direction === "PURCHASES")
-    .reduce((sum, row) => sum + Number(row.retencion_bs || 0), 0);
-  const sales = active
-    .filter((row) => row.direction === "SALES")
-    .reduce((sum, row) => sum + Number(row.retencion_bs || 0), 0);
-  return { purchases, sales, net: purchases - sales };
-});
-
-const withholdingAutoAmount = computed(() => {
-  const iva = Number(withholdingForm.iva_bs || 0);
-  const pct = Number(withholdingForm.retencion_pct || 0);
-  if (!iva || !pct) return localize("Calculado automáticamente");
-  return money((iva * pct) / 100, false);
-});
 
 const exportFormats = computed(() => [
   { value: "pdf", label: localize("Exportar PDF") },
@@ -1155,66 +1016,6 @@ const canConfirmLock = computed(
     !requiresZException.value ||
     (lockForm.allow_z_exception && lockForm.z_exception_reason.trim().length > 0),
 );
-
-const TAXPAYER_LABELS = {
-  UNKNOWN: "No definido",
-  ORDINARY: "Ordinario",
-  SPE: "Especial (SPE)",
-  STATE: "Ente público",
-  PRECIOUS_METALS: "Metales preciosos",
-};
-const FREQUENCY_LABELS = { MONTHLY: "Mensual", BIWEEKLY: "Quincenal" };
-const FLAG_LABELS = {
-  CREDIT_NOTE: "Nota de crédito",
-  RETENCION_75: "Retención 75%",
-  RETENCION_100: "Retención 100%",
-  RETENCION_REVERSED: "Reverso de retención",
-  RETENCION_STANDARD: "Retención estándar",
-  RETENCION_FORM_DEFECT: "Forma defectuosa",
-  RETENCION_STORED: "Retención guardada",
-  RETENCION_STORED_MISMATCH: "Retención no coincide",
-  CREDIT_NOTE_PARENT_MISSING: "Original no encontrada",
-  EXEMPT: "Exento",
-  EXEMPT_WITH_IVA: "Exento con IVA",
-  RIF_MISSING: "RIF inválido",
-  RIF_INVALID: "RIF inválido",
-  CONTROL_MISSING: "Falta control",
-  INVOICE_NO_MISSING: "Falta factura",
-  IVA_MISSING: "Sin IVA separado",
-  RATE_MISSING: "Sin tasa BCV",
-  TOTAL_MISMATCH: "Total no cuadra",
-  PURCHASE_WITHHOLDING_IDENTITY_UNKNOWN: "Identidad fiscal desconocida",
-};
-
-function money(value, withSymbol = true) {
-  return formatBsAmount(Number(value || 0), { withSymbol });
-}
-
-function taxpayerLabel(value) {
-  return localize(TAXPAYER_LABELS[value] || value || "No definido");
-}
-
-function frequencyLabel(value) {
-  return localize(FREQUENCY_LABELS[value] || value || "");
-}
-
-function statusFlagLabel(value) {
-  const map = {
-    OK: "Normal",
-    NO_HUBO_ACTIVIDAD: "Sin actividad",
-    Z_DIFF_EXCEPTION: "Diferencia Z aprobada",
-  };
-  return localize(map[value] || value);
-}
-
-function flagLabel(flag) {
-  if (!flag || flag.startsWith("PARENT_DOCUMENT_ID:")) return "";
-  return localize(FLAG_LABELS[flag] || flag.replaceAll("_", " ").toLowerCase());
-}
-
-function visibleFlags(flags = []) {
-  return (flags || []).filter((flag) => flag && !flag.startsWith("PARENT_DOCUMENT_ID:")).slice(0, 4);
-}
 
 function footerValue(column) {
   if (!run.value) return "";
@@ -1275,29 +1076,6 @@ async function loadTerminals() {
     terminals.value = data.items || [];
   } catch (_) {
     terminals.value = [];
-  }
-}
-
-async function loadWithholdings() {
-  const period = selectedPeriod.value;
-  if (!period) {
-    withholdings.value = [];
-    withholdingTotalsData.value = null;
-    return;
-  }
-  withholdingLoading.value = true;
-  try {
-    const direction = withholdingFilter.value === "ALL" ? "" : `&direction=${withholdingFilter.value}`;
-    const data = await requestJson(
-      `/api/accounting/withholdings?period_start=${period.period_start}&period_end=${period.period_end}${direction}&limit=200`,
-    );
-    withholdings.value = data.items || [];
-    withholdingTotalsData.value = data.totals || null;
-  } catch (_) {
-    withholdings.value = [];
-    withholdingTotalsData.value = null;
-  } finally {
-    withholdingLoading.value = false;
   }
 }
 
@@ -1364,11 +1142,6 @@ function selectBook(value) {
   runDetail.value = null;
   runListReset();
   loadPeriodData();
-}
-
-function selectWithholdingFilter(value) {
-  withholdingFilter.value = value;
-  loadWithholdings();
 }
 
 function runListReset() {
@@ -1624,137 +1397,6 @@ async function importZ() {
     await loadPeriodData();
   } catch (err) {
     showToast(err.message || localize("No se pudo importar el Z"), "error");
-  } finally {
-    actionLoading.value = "";
-  }
-}
-
-function withholdingSourceLabel(value) {
-  const map = {
-    MANUAL: "Manual",
-    IMPORT: "Importado",
-    INTEGRATION: "Integración",
-  };
-  return localize(map[value] || value || "—");
-}
-
-function optionalNumber(value) {
-  if (value === "" || value === null || value === undefined) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function resetWithholdingForm() {
-  const period = selectedPeriod.value;
-  withholdingForm.direction = "PURCHASES";
-  withholdingForm.status = "RECEIVED";
-  withholdingForm.agent_rif = profile.value?.rif || "";
-  withholdingForm.agent_name = profile.value?.legal_name || "";
-  withholdingForm.subject_rif = "";
-  withholdingForm.subject_name = "";
-  withholdingForm.certificate_no = "";
-  withholdingForm.certificate_date = period?.period_end || new Date().toISOString().slice(0, 10);
-  withholdingForm.base_bs = 0;
-  withholdingForm.iva_bs = 0;
-  withholdingForm.retencion_pct = 75;
-  withholdingForm.retencion_bs = "";
-  withholdingForm.period_start = period?.period_start || "";
-  withholdingForm.period_end = period?.period_end || "";
-}
-
-function openWithholdingForm() {
-  resetWithholdingForm();
-  withholdingDialogVisible.value = true;
-}
-
-async function saveWithholding() {
-  if (!withholdingForm.certificate_no.trim()) {
-    showToast(localize("Indique el número del comprobante"), "error");
-    return;
-  }
-  if (!withholdingForm.subject_rif.trim()) {
-    showToast(localize("Indique el RIF del sujeto"), "error");
-    return;
-  }
-  if (!withholdingForm.period_start || !withholdingForm.period_end) {
-    showToast(localize("Indique el período"), "error");
-    return;
-  }
-  actionLoading.value = "withholding-save";
-  try {
-    const data = await requestJson("/api/accounting/withholdings", {
-      method: "POST",
-      body: JSON.stringify({
-        direction: withholdingForm.direction,
-        status: withholdingForm.status,
-        agent_rif: withholdingForm.agent_rif.trim(),
-        agent_name: withholdingForm.agent_name.trim() || null,
-        subject_rif: withholdingForm.subject_rif.trim(),
-        subject_name: withholdingForm.subject_name.trim() || null,
-        certificate_no: withholdingForm.certificate_no.trim(),
-        certificate_date: withholdingForm.certificate_date || null,
-        base_bs: Number(withholdingForm.base_bs || 0),
-        iva_bs: Number(withholdingForm.iva_bs || 0),
-        retencion_pct: Number(withholdingForm.retencion_pct || 0),
-        retencion_bs: optionalNumber(withholdingForm.retencion_bs),
-        period_start: withholdingForm.period_start,
-        period_end: withholdingForm.period_end,
-      }),
-    });
-    withholdingDialogVisible.value = false;
-    showToast(data.created ? localize("Retención registrada") : localize("La retención ya existía"));
-    await loadWithholdings();
-  } catch (err) {
-    showToast(err.message || localize("No se pudo registrar la retención"), "error");
-  } finally {
-    actionLoading.value = "";
-  }
-}
-
-function openWithholdingImport() {
-  withholdingImportErrors.value = [];
-  withholdingFile.value = null;
-  withholdingImportKey.value += 1;
-  withholdingImportDirection.value = "ALL";
-  withholdingImportVisible.value = true;
-}
-
-function onWithholdingFile(event) {
-  withholdingFile.value = event.target.files?.[0] || null;
-}
-
-async function importWithholdingsFile() {
-  if (!withholdingFile.value) return;
-  actionLoading.value = "withholding-import";
-  withholdingImportErrors.value = [];
-  try {
-    const form = new FormData();
-    form.append("file", withholdingFile.value);
-    if (withholdingImportDirection.value !== "ALL") {
-      form.append("direction", withholdingImportDirection.value);
-    }
-    const response = await apiFetch("/api/accounting/withholdings/import", {
-      method: "POST",
-      body: form,
-    });
-    if (!response.ok) {
-      throw new Error(await readApiError(response));
-    }
-    const data = await response.json();
-    if (data.status === "error") {
-      withholdingImportErrors.value = data.errors || [];
-      showToast(localize("No se pudo importar las retenciones"), "error");
-      return;
-    }
-    withholdingImportVisible.value = false;
-    showToast(
-      localize("Retenciones importadas")
-        .replace("{created}", String(data.created || 0))
-        .replace("{skipped}", String(data.skipped || 0)),
-    );
-    await loadWithholdings();
-  } catch (err) {
-    showToast(err.message || localize("No se pudo importar las retenciones"), "error");
   } finally {
     actionLoading.value = "";
   }
