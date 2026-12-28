@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "4.12.8",
+  "version": "4.12.9",
   "type": "module",
   "scripts": {
     "predev": "node scripts/build-phrasebook-json.mjs",

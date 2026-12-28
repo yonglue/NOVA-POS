@@ -1,5 +1,5 @@
 // 每次发版修改这里的版本号
-const CACHE_VERSION = 'v4.12.8-r9';
+const CACHE_VERSION = 'v4.12.9-r9';
 const STATIC_CACHE_PREFIX = 'nova-pos-static-';
 const STATIC_CACHE_NAME = `${STATIC_CACHE_PREFIX}${CACHE_VERSION}`;
 const LEGACY_STATIC_CACHE_PREFIX = 'tos-erp-static-';

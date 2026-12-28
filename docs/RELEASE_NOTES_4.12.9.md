@@ -1,0 +1,46 @@
+# NOVA POS 发布说明：4.12.9
+
+> 更新日期：2026-12-27
+> 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
+> 状态：**源码版本已就绪，Windows 安装包尚未构建，真机验收尚未完成**（构建与验收步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+
+## 升级路径（重要）
+
+- **4.12.8 及更早版本第一次必须手动安装 `NovaPOS_Setup_4.12.9.exe` 覆盖升级**，旧版本身没有应用内更新功能。
+- 装到 4.12.9 后，后续版本可在「设置 → Sistema → Actualizaciones」内检查、下载、校验并静默安装。
+- 覆盖安装会保留 `.env`、`license.json`、`backup_key`、`logs`、`backups`、`uploads` 与救援密码，并自动生成 `backups\pre-upgrade-*` 数据库快照。
+- 当前安装包支持 **Windows 10/11 x64**；Windows 7 不在现有 Python 3.12 + PostgreSQL 16 + WebView2 安装包支持范围内。
+
+## 重点更新
+
+### Windows 交付与自动更新
+- 新增应用内自动更新：检查正式 Release、后台下载 `NovaPOS_Setup_<版本>.exe`、SHA256 校验、进度状态机、`schtasks` SYSTEM 静默升级、打印角色（host/client/none）自动保留、更新审计。
+- 新增无人值守安装参数：`/PGPASSWORD=`、`/ROLE=host|client|none`、`/PRINTHOST=`、`/DIR=`；缺参数在安装前失败并写入日志。
+- 打包流水线补强：版本号单一来源与 CI 强制一致性校验、PostgreSQL 16 离线安装、WebView2 引导兜底、print-agent 载荷、可选 Authenticode 签名钩子、`SHA256SUMS.txt`、诊断包。
+- 新增 `scripts/bump_version.py`：一键同步 7 处版本位置；推送 `v4.*` tag 自动构建并发布正式 Release，手动触发只生成 Draft。
+- 升级保留救援密码；`post_install.bat` 写入受 ACL 保护的 `instance\pg_super.txt`（仅 Administrators + SYSTEM 可读）供后续自动更新使用。
+
+### 打印与模板
+- 打印格式编辑器大幅重构：拆分面板与预览桥接、支持撤销/重做、拖拽列宽、自由排版（A4/A5/Letter/标签）、多页分页与溢出提示、画布缩放/平移、套打偏移校准、内置预设库。
+- 新增整店打印模板包导出/导入与复核校验。
+- 修复 58mm 回落、金额兜底、标签开关、iframe 清理、小票折扣展示与非税控文案清理。
+
+### POS、业务与安全修复
+- POS 开班弹窗支持直接认领钱箱。
+- 修复离线结账成功后支付面板未关闭、分摊未清空、客户名被清空的问题，并补回归测试。
+- 修复报价单打印 `copies` NameError、非有限汇率/金额校验、分页上限、附件与 Logo 魔数校验。
+- 安全修复：阻断跨表重名提权、强制建号密码长度、补齐 PIN 失败与权限审计、税控代理注册限流、作废审计与恢复顺序修正。
+
+### 前端工程质量
+- 接入 ESLint、`@tanstack/vue-query`、OpenAPI TypeScript 类型与 `typecheck`。
+- 清理 `vue/no-mutating-props`（40 处）并升为 error；移除 `BaseInput` 的 `new Function`，替换为安全算术解析器。
+- 23 个原生表格迁移到 `BaseTable`；拆分设置、采购、收银、批发、工资、审计、报表、App 等超大文件，并补齐 composable 单测。
+- 当前校验基线：前端单测 96 文件 / 415 用例通过，E2E smoke 18 用例通过。
+
+## 构建与验收状态
+
+- [ ] 触发 `windows-build.yml` 生成 Draft，检查 `NovaPOS_Setup_4.12.9.exe` 与 `SHA256SUMS.txt`
+- [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
+- [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（含 4.12.8 → 4.12.9 升级与自动更新链路）
+- [ ] 回填安装包 SHA256 与真机验收结果
+- [ ] 确认无误后推送 `v4.12.9` tag 转为正式 Release

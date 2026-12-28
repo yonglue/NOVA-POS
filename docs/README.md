@@ -1,6 +1,6 @@
 # 文档中心
 
-最后核对：2026-12-23（版本基准 4.12.8）
+最后核对：2026-12-27（版本基准 4.12.9，待构建与真机验收）
 
 > 当前分支：`main`（与 `origin/main` 同步；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
 
@@ -52,6 +52,7 @@
 | `RELEASE_NOTES_4.12.4.md` | 4.12.4 发布说明（历史） |
 | `RELEASE_NOTES_4.12.5.md` | 4.12.5 发布说明（已 Windows 10 实机验证） |
 | `RELEASE_NOTES_4.12.6-4.12.8.md` | 4.12.6–4.12.8 发布说明与 4.12.8 正式版状态（`v4.12.8-build.32` Latest；4.12.7 无构建无发布） |
+| `RELEASE_NOTES_4.12.9.md` | 4.12.9 发布说明（应用内自动更新、无人值守安装、升级路径与待验收项） |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
 | `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**代码已完成，待部署验证**） |
