@@ -95,19 +95,21 @@ Name: "{group}\NOVA POS Print Agent (probar)"; Filename: "{app}\print-agent\star
 [Run]
 #ifdef WebView2Bootstrapper
 ; 0) 缺 WebView2 Runtime 时静默安装（已装则跳过）；launcher 启动时还会再查一次兜底
-Filename: "{app}\deploy\redist\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando Microsoft Edge WebView2 Runtime..."; Flags: runhidden waituntilterminated postinstall; Check: IsWebView2Missing
+Filename: "{app}\deploy\redist\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Instalando Microsoft Edge WebView2 Runtime..."; Flags: runhidden waituntilterminated; Check: IsWebView2Missing
 #endif
 ; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
 ;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintHost
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintClient
+;    注意：这些内部步骤不要加 postinstall，否则 Inno 会把它们变成完成页
+;    三个“Ejecutar powershell.exe”复选框，用户还可能取消导致安装不完整。
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated; Check: IsPrintHost
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated; Check: IsPrintClient
 ; 2) print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
 ; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
 ; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在
 ; 安装结束前弹窗点名，静默安装也同样执行。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated postinstall; Check: WantPrintAgent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\install-autostart.ps1"" -StartNow -LogPath ""{app}\logs\print-agent-install.log"""; Flags: runasoriginaluser waituntilterminated; Check: WantPrintAgent
 ; 3) 装完立刻自检：端口、队列、端口指向、防火墙、主机可达性，全部写进 logs\print-agent-doctor.log。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -FreshLog -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated postinstall; Check: WantPrintAgent
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\doctor.ps1"" -Quiet -FreshLog -LogPath ""{app}\logs\print-agent-doctor.log"""; Flags: runhidden waituntilterminated; Check: WantPrintAgent
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\uninstall-autostart.ps1"""; Flags: runhidden; RunOnceId: "StopPrintAgent"; Check: HasPrintAgentInstalled

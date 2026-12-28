@@ -133,3 +133,12 @@ def test_installer_resets_print_role_log_before_each_run():
     assert any("-Role client" in line and "-FreshLog" in line for line in lines)
     assert "[switch]$FreshLog" in role
     assert "if ($FreshLog -and $LogPath" in role
+
+
+def test_internal_run_steps_are_not_postinstall_checkboxes():
+    """内部 PowerShell 步骤加 postinstall 会变成完成页可选复选框，甚至被用户取消跳过。"""
+    iss = _iss()
+    run_sec = iss.split("[Run]", 1)[1].split("[UninstallRun]", 1)[0]
+    for line in run_sec.splitlines():
+        if "powershell.exe" in line or "Webview2Setup.exe" in line:
+            assert "postinstall" not in line
