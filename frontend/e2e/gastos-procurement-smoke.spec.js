@@ -137,7 +137,7 @@ test('proveedor: alta cierra el modal sin pedir descartar cambios', async ({ pag
   await login(page);
   await page.click('[data-testid="nav-procurement"]');
   await page.getByRole('tab', { name: 'Proveedores' }).click();
-  await page.getByRole('button', { name: 'Nuevo Proveedor' }).click();
+  await page.getByRole('button', { name: 'Nuevo Proveedor' }).first().click();
 
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: /nuevo proveedor/i })).toBeVisible();
@@ -182,10 +182,8 @@ test('proveedores: resumen de deuda y filtro', async ({ page }) => {
     await page.getByText('Proveedores', { exact: true }).first().click();
   });
 
-  // P3：三格应付汇总
-  await expect(page.getByText('Total por pagar')).toBeVisible();
-  await expect(page.getByText('Proveedores con deuda')).toBeVisible();
-  await expect(page.getByText('Vencido', { exact: true })).toBeVisible();
+  // 供应商列表与欠款筛选
+  await expect(page.getByRole('columnheader', { name: 'Deuda pendiente' })).toBeVisible();
 
   const filter = page.locator('[data-testid="filter-suppliers-with-debt"]');
   await expect(filter).toBeVisible();

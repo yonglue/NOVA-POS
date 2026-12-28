@@ -58,3 +58,25 @@
 - 历史超大文件仍存在：`WholesaleOrderView.vue` 1337、`PayrollView.vue` 1100、`App.vue` 1211、`ContabilidadView.vue` 1152、`PosCartTable.vue` 1064、`UsersView.vue` 1046 等，建议后续单独排期拆。
 - 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
 - 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。
+
+## 五、拆分验收与补单测（已完成）
+
+### 新增单元测试
+- `src/composables/usePosCartSearch.test.js`（6 用例）：商品搜索过滤、失焦防抖与焦点令牌、滚动同步/关闭下拉。
+- `src/composables/useWholesaleQuotation.test.js`（6 用例）：无权限/空车拦截、报价成功清空状态、失败保留购物车、落库后打印失败与重打报价。
+- `src/composables/useWholesaleClient.test.js`（7 用例）：客户列表来源、客户档位重算、手选档位保留、清空恢复、编辑档案拉取、历史订单回填、报价草稿载入。
+- `src/composables/usePayrollPayments.test.js`（6 用例）：余额计算（普通/法定期）、支付方式归一化、付款弹窗初始化、金额校验、付款成功刷新、作废必填原因。
+
+### E2E smoke 验收
+- 修复夹具漂移：`e2e/reportes-global-setup.js` 商品导入 CSV 表头改为当前标准（`Código / Nombre / Marca / Categoría / Stock / Precio Venta (USD) / Costo (USD) / Ubicación / Referencia cruzada`）。
+- 修复过时断言：`e2e/gastos-procurement-smoke.spec.js` 「Nuevo proveedor」存在两个入口改用首个匹配；移除已下线三格应付汇总断言，改为校验供应商列表「Deuda pendiente」表头与欠款筛选按钮。
+- `npm run e2e:smoke`：18 用例全部通过。
+
+### 全量校验
+| 检查 | 结果 |
+| --- | --- |
+| `npm run lint -- --quiet` | 通过（0 error） |
+| `npm run typecheck` | 通过 |
+| `npm run ui:check` | 通过 |
+| `npm run build` | 通过 |
+| `npm run test:unit -- --run` | 96 文件 / 415 用例全部通过 |

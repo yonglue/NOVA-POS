@@ -130,7 +130,7 @@ export default async function globalSetup() {
   }
 
   // 商品：用 CSV 导入，保证库存与成本字段齐全
-  const csv = ['code,name,brand,category,stock,price,cost_price,bin_location,cross_references', `${SKU},E2E PART,E2E,未分类,50,10.00,5.00,A-E2E,`].join('\n');
+  const csv = ['Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada', `${SKU},E2E PART,E2E,未分类,50,10.00,5.00,A-E2E,`].join('\n');
   const fd = new FormData();
   fd.append('file', new Blob([csv], { type: 'text/csv' }), 'reportes-e2e.csv');
   const partRes = await fetch(`${API}/api/import/parts`, {
