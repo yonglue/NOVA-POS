@@ -191,26 +191,31 @@ HEADER_LINE_H = 11.27
 TABLE_FONT = 12.0
 FONT_SCALE_MAP = {"small": 0.88, "normal": 1.0, "large": 1.16}
 
+# 预印纸底部联次区（红字「COPIA · Sin derecho a Crédito Fiscal」）约从
+# design y=998 开始；套打的可变内容整体上移 30px，最低墨迹停在 y≈985（约 3mm 余量），
+# 避免 OBSERVACIONES / 合计区压在预印底栏上。
+BOTTOM_BLOCK_LIFT = 30.0
+
 NOTES_X = 28.0
 NOTES_RIGHT = 428.0
-NOTES_TITLE_TOP = 964.81
+NOTES_TITLE_TOP = 964.81 - BOTTOM_BLOCK_LIFT
 NOTES_TITLE_LINE_H = 16.2
 NOTES_TITLE_FONT = 10.8
-NOTES_TITLE_LINE_Y = 985.0
-NOTES_LINE2_Y = 1015.0
+NOTES_TITLE_LINE_Y = 985.0 - BOTTOM_BLOCK_LIFT
+NOTES_LINE2_Y = 1015.0 - BOTTOM_BLOCK_LIFT
 
 TOTALS_LEFT = 460.0
 TOTALS_RIGHT = 766.0
-TOTALS_TOP = 896.67
+TOTALS_TOP = 896.67 - BOTTOM_BLOCK_LIFT
 TOTALS_ROWS = (
     # (top, height, label_font, value_font)
-    (896.67, 21.11, 12.6, 12.6),
-    (917.78, 21.61, 12.6, 12.6),
-    (939.39, 26.50, 14.8, 15.0),
-    (965.89, 21.61, 12.6, 12.6),
-    (987.50, 27.50, 14.8, 15.0),
+    (896.67 - BOTTOM_BLOCK_LIFT, 21.11, 12.6, 12.6),
+    (917.78 - BOTTOM_BLOCK_LIFT, 21.61, 12.6, 12.6),
+    (939.39 - BOTTOM_BLOCK_LIFT, 26.50, 14.8, 15.0),
+    (965.89 - BOTTOM_BLOCK_LIFT, 21.61, 12.6, 12.6),
+    (987.50 - BOTTOM_BLOCK_LIFT, 27.50, 14.8, 15.0),
 )
-TOTALS_RULE_YS = (939.39, 987.50)
+TOTALS_RULE_YS = (939.39 - BOTTOM_BLOCK_LIFT, 987.50 - BOTTOM_BLOCK_LIFT)
 
 
 def _x(px: float) -> float:
@@ -712,6 +717,15 @@ def _draw_item_row(
         )
 
 
+def _draw_preprint_footer_note(c: _canvas.Canvas) -> None:
+    """仅预览：补画预印纸底栏上方那行红字，便于核对套打内容与预印底栏的间距。"""
+    to = c.beginText(_x(26.0), _y(1014.0))
+    to.setFont(BOLD, _fs(12.6))
+    to.setFillColorRGB(0.72, 0.13, 0.15)
+    to.textOut("COPIA  ·  Sin derecho a Crédito Fiscal")
+    c.drawText(to)
+
+
 def _draw_notes(c: _canvas.Canvas) -> None:
     baseline = _line_baseline(NOTES_TITLE_TOP, NOTES_TITLE_LINE_H, NOTES_TITLE_FONT)
     to = c.beginText(_x(NOTES_X), _y(baseline))
@@ -991,6 +1005,7 @@ def build_control_interno_pdf(
             )
             if show_company:
                 _draw_preprint_company_header(c, settings=preprint_settings)
+            _draw_preprint_footer_note(c)
         start = page_index * rows_per_page
         page_items = item_list[start : start + rows_per_page]
 

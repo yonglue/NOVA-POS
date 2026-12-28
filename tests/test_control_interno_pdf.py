@@ -530,3 +530,44 @@ def test_control_interno_preview_endpoint_rejects_non_mayor(client: TestClient, 
     session.refresh(order)
     res = client.get(f"/api/quotations/control-interno/preview/{order.id}")
     assert res.status_code == 400
+
+def test_control_interno_bottom_content_clears_preprinted_footer(tmp_path):
+    """套打层最低墨迹必须停在预印底栏（约 design y=998）上方。"""
+    out = tmp_path / "ci-margin.pdf"
+    build_control_interno_pdf(
+        pdf_path=str(out),
+        order=_order(),
+        items=_items(18),
+        client_obj=_client(),
+        printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
+        include_client_pii=True,
+    )
+    doc = fitz.open(str(out))
+    try:
+        page = doc[0]
+        limit = 990.0 * page.rect.height / 1123.0
+        max_text_bottom = max(
+            span["bbox"][3]
+            for block in page.get_text("dict")["blocks"]
+            for line in block.get("lines", [])
+            for span in line["spans"]
+        )
+        max_draw_bottom = max(
+            (d["rect"].y1 for d in page.get_drawings() if d.get("rect") is not None),
+            default=0.0,
+        )
+        assert max_text_bottom <= limit, max_text_bottom
+        assert max_draw_bottom <= limit, max_draw_bottom
+    finally:
+        doc.close()
+
+    preview = tmp_path / "ci-margin-preview.pdf"
+    build_control_interno_pdf(
+        pdf_path=str(preview),
+        order=_order(),
+        items=_items(1),
+        client_obj=_client(),
+        include_preprint=True,
+        printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
+    )
+    assert "Sin derecho a Crédito Fiscal" in _texts(str(preview))[0]
