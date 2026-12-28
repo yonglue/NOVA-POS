@@ -60,6 +60,8 @@ export default [
       "vue/no-unused-vars": "error",
       // 防止模板继续引用已拆走/未传入的父组件变量或事件
       "vue/no-undef-properties": "error",
+      // 禁止运行时字符串求值，避免 CSP 与注入风险
+      "no-new-func": "error",
     },
   },
   {

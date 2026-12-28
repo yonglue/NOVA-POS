@@ -35,13 +35,13 @@
 - **打印/标签转义复核**：`utils/print/pdfPreview.js`、`utils/print/receipt.js`、`mobile/labelPrint.js` 的文本/字段输出均经过 `esc`/`escapeHtml`，颜色走 `safeColor` 白名单，自定义元素文本转义，二维码属性转义；未发现直接 `v-html` 或未转义业务字段注入点；`statement.js` 为隐藏 DOM 模板克隆，`BarcodeSvg` 先清空容器再插入生成 SVG，安全。
 - **离线结账回归单测**：新增 `composables/usePosCheckoutConfirm.test.js`，覆盖 202 离线入队后关闭支付面板、重置分摊/客户/请求号/成功提示与离线小票打印。
 
-### P2（部分完成）
+### P2（已完成）
 - 已修复 `utils/api.js` 的 `apiFetch` 原地修改 `options` 问题（改为解构 `silent/offline/requestId`，不再传给底层 fetch），并新增 `utils/api.test.js` 回归测试。
+- 已移除 `BaseInput.vue` 的 `new Function`，替换为 `utils/safeCalc.js` 的递归下降四则运算解析器（支持括号、正负号、百分比写法），新增 `safeCalc.test.js`；ESLint 开启 `no-new-func: error` 防回归。
 
 ## 四、待跟进（按优先级）
 
-### P2（剩余）
-- `components/ui/BaseInput.vue` 的 `safeEval` 使用 `new Function`；输入已限制为数字和 `+ - * / ( ) .`，无直接注入风险，但不符合严格 CSP，建议替换为小型算术解析器。
+### P2（剩余，低优先）
 - `composables/useAuth.js` 的 focus/online/visibilitychange 监听与 60 秒轮询、`useTheme`/`useCapabilities` 的模块级监听无清理函数（单页生命周期可接受，HMR/测试场景会累积）。
 - 93 处 `console.error`，生产环境可考虑接入日志开关或上报。
 

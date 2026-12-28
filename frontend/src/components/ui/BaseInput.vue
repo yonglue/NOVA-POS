@@ -6,6 +6,7 @@ import {
   getKeyboardScope,
   submitScope,
 } from "../../composables/useKeyboardFlow";
+import { evaluateCalcExpression } from "../../utils/safeCalc";
 
 defineOptions({ inheritAttrs: false });
 
@@ -74,45 +75,12 @@ function onInput(e) {
   emit("update:modelValue", e.target.value);
 }
 
-// 安全计算引擎（商业友好版）
-function safeEval(expr) {
-  if (typeof expr !== "string") return null;
-
-  let sanitized = expr
-    .replace(/％/g, "%")
-    .replace(/＋/g, "+")
-    .replace(/－/g, "-")
-    .replace(/＊/g, "*")
-    .replace(/／/g, "/")
-    .replace(/（/g, "(")
-    .replace(/）/g, ")")
-    .replace(/\s+/g, "");
-
-  sanitized = sanitized.replace(
-    /([\d\.]+)([\+\-])([\d\.]+)%/g,
-    "($1*(1$2$3/100))",
-  );
-  sanitized = sanitized.replace(/([\d\.]+)%/g, "($1/100)");
-
-  if (!/^[\d+\-*/().]+$/.test(sanitized)) return null;
-
-  try {
-    const res = new Function("return (" + sanitized + ")")();
-    if (typeof res === "number" && isFinite(res)) {
-      return String(Math.round(res * 10000) / 10000);
-    }
-  } catch (e) {
-    return null;
-  }
-  return null;
-}
-
 function tryCalc(e) {
   if (!props.allowCalc) return false;
   const val = e.target.value;
 
   if (val && typeof val === "string" && /[\+\-*\/\(\)%％]/.test(val)) {
-    const calcResult = safeEval(val);
+    const calcResult = evaluateCalcExpression(val);
     if (calcResult !== null) {
       e.target.value = calcResult;
       internalValue.value = calcResult;
