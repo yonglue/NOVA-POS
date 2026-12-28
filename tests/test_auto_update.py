@@ -494,7 +494,9 @@ def test_post_install_saves_pg_super_for_auto_update():
     assert "instance\\pg_super.txt" in bat
     assert "$env:PG_PASS" in bat and "$env:PG_SUPER_FILE" in bat
     assert 'icacls "%INSTALL_DIR%\\instance\\pg_super.txt"' in bat
-    assert "Administrators:F" in bat and "SYSTEM:F" in bat
+    # 本地化 Windows 下组名会变，必须用 SID 授权（Administrators / SYSTEM）
+    assert '"*S-1-5-32-544:F" "*S-1-5-18:F"' in bat
+    assert '"Administrators:F"' not in bat
     assert 'schtasks /Delete /TN "NovaPOS-Update" /F' in bat
     # 无论全新安装还是升级都要写（放在首次安装判断之前）
     assert bat.index("pg_super.txt") < bat.index("First-run Setup only on a fresh install")
