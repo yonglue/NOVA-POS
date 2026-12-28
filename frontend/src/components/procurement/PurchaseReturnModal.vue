@@ -1,13 +1,13 @@
 <template>
 <!-- 采购退货弹窗 -->
 <BaseModal
-  :visible="isReturnModalVisible"
+  :visible="visible"
   :title="tExt.returnTitle"
   size="2xl"
   :auto-focus="false"
   panel-class="max-h-[96vh]"
   body-class="p-3 sm:p-4 flex flex-col min-h-0"
-  @update:visible="isReturnModalVisible = $event"
+  @update:visible="visible = $event"
 >
   <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-raised/50 px-4 py-3">
     <div>

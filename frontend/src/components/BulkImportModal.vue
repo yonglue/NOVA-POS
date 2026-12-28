@@ -106,7 +106,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { AlertTriangle, CheckCircle2, Download, Eye, UploadCloud } from "lucide-vue-next";
+import { AlertTriangle, CheckCircle2, Download, Eye, Upload, UploadCloud } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { apiDownload } from "../utils/download";

@@ -1,5 +1,5 @@
 <template>
-<div v-if="activeTab === 'impresora'" class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
+<div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
   <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
     <div class="flex items-center gap-3 border-b border-line pb-4">
       <div class="w-10 h-10 rounded-xl bg-success/10 text-success flex items-center justify-center font-bold text-lg shadow-sm">
@@ -23,7 +23,7 @@
           <p class="font-bold text-primary text-sm">{{ $tv("Estado del Servicio") }}</p>
           <p class="text-xs text-muted mt-1">{{ $tv("Prueba de conexión con el servicio de impresión") }}</p>
         </div>
-        <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="checkPrinterStatus">
+        <AppButton variant="secondary" size="md" block :loading="isCheckingPrinter" @click="emit('check-printer')">
           {{ isCheckingPrinter ? $tv('Verificando...') : $tv('Verificar Estado') }}
         </AppButton>
       </div>
@@ -33,10 +33,10 @@
           <p class="font-bold text-primary text-sm">{{ $tv("Prueba de Impresión") }}</p>
           <p class="text-xs text-muted mt-1">{{ $tv("Envía un ticket de prueba a la impresora") }}</p>
         </div>
-        <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="testPrint">
+        <AppButton variant="primary" size="md" block :loading="isTestingPrint" @click="emit('test-print')">
           {{ isTestingPrint ? $tv('Imprimiendo...') : $tv('Test de Impresión (80mm)') }}
         </AppButton>
-        <AppButton variant="secondary" size="md" block :loading="isTestingA4" @click="testPrintA4">
+        <AppButton variant="secondary" size="md" block :loading="isTestingA4" @click="emit('test-a4')">
           {{ isTestingA4 ? $tv('Imprimiendo...') : $tv('Test de Impresión A4') }}
         </AppButton>
         <p class="text-[11px] leading-relaxed text-muted">
@@ -108,5 +108,5 @@ defineProps({
   isTestingA4: { type: Boolean, default: false },
 });
 
-defineEmits(["check-printer", "test-print", "test-a4"]);
+const emit = defineEmits(["check-printer", "test-print", "test-a4"]);
 </script>

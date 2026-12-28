@@ -1,5 +1,5 @@
 <template>
-<div v-if="activeTab === 'exportar'" class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+<div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
   <div class="min-w-0 space-y-4">
     <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5 flex flex-col">
       <div class="flex items-center gap-3 border-b border-line pb-4">

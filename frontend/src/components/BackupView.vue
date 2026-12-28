@@ -44,6 +44,7 @@
       :rate-history="rateHistory"
       :rate-columns="rateColumns"
       :formatted-rate="formattedRate"
+      :is-loading-rate-history="isLoadingRateHistory"
       @auto-fetch="autoFetchRate"
       @save="saveRate"
     />

@@ -1,7 +1,7 @@
 <template>
 <!-- 订单详情弹窗 -->
 <BaseModal
-  :visible="isOrderModalVisible"
+  :visible="visible"
   :title="currentOrderDetail?.po_no || tExt.orderDetailTitle"
   size="2xl"
   body-class="p-3 sm:p-4"

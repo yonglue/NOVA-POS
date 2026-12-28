@@ -1,8 +1,5 @@
 <template>
-<div
-  v-if="activeTab === 'tasas'"
-  class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]"
->
+<div class="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
   <div class="min-w-0 space-y-4">
     <div class="rounded-xl border border-line bg-surface p-5 shadow-sm">
       <div class="flex items-start gap-3 border-b border-line pb-4">
@@ -65,7 +62,7 @@
           class="h-11 min-w-[150px]"
           :loading="isFetchingRate"
           :icon="RefreshCw"
-          @click="autoFetchRate"
+          @click="emit('auto-fetch')"
         >
           {{ isFetchingRate ? tExt.fetching : tExt.btnFetchOnline }}
         </AppButton>
@@ -75,7 +72,7 @@
           data-testid="system-save-rate"
           :icon="Save"
           write-action
-          @click="saveRate"
+          @click="emit('save')"
         >
           {{ tExt.btnSaveRate }}
         </AppButton>
@@ -179,7 +176,8 @@ defineProps({
   rateHistory: { type: Array, default: () => [] },
   rateColumns: { type: Array, default: () => [] },
   formattedRate: { type: [String, Number], default: "" },
+  isLoadingRateHistory: { type: Boolean, default: false },
 });
 
-defineEmits(["auto-fetch", "save"]);
+const emit = defineEmits(["auto-fetch", "save"]);
 </script>

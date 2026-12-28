@@ -1,5 +1,5 @@
 <template>
-<div v-if="activeTab === 'empresa'" class="space-y-5">
+<div class="space-y-5">
   <div class="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-12">
     <!-- 左栏：公司基本资料 -->
     <section class="flex h-full min-w-0 flex-col rounded-xl border border-line bg-surface p-6 shadow-sm space-y-5 xl:col-span-7">
@@ -149,11 +149,13 @@
 </template>
 
 <script setup>
+import { ref } from "vue";
 import { Building2, Save } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import { apiUrl } from "../../utils/api";
 
 const settings = defineModel("settings", { type: Object, required: true });
+const logoInput = ref(null);
 
 defineProps({
   tExt: { type: Object, required: true },

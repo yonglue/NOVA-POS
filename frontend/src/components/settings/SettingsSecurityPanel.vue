@@ -1,5 +1,5 @@
 <template>
-<div v-if="activeTab === 'seguridad'" class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+<div class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
   <div class="bg-surface p-6 rounded-xl border border-line shadow-sm space-y-5">
     <div class="flex items-center gap-3 border-b border-line pb-4">
       <div class="w-10 h-10 rounded-xl bg-accent/10 text-accent flex items-center justify-center font-bold text-lg shadow-sm">

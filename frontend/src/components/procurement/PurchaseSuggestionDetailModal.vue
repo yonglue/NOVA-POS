@@ -1,7 +1,7 @@
 <template>
 <!-- 补货详情弹窗 -->
 <BaseModal
-  :visible="isSuggestionModalVisible"
+  :visible="visible"
   :title="currentSuggestion?.name || tExt.suggestionDetailTitle"
   size="xl"
   body-class="p-3 sm:p-4"

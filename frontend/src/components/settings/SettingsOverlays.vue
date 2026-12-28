@@ -45,7 +45,7 @@
     </div>
   <template #footer>
     <div class="flex justify-end">
-      <AppButton variant="primary" size="md" @click="closeImportReport">{{ $tv('Entendido') }}</AppButton>
+      <AppButton variant="primary" size="md" @click="emit('close-report')">{{ $tv('Entendido') }}</AppButton>
     </div>
   </template>
 </BaseModal>
@@ -77,5 +77,5 @@ defineProps({
   isInstallingUpdate: { type: Boolean, default: false },
 });
 
-defineEmits(["close-report"]);
+const emit = defineEmits(["close-report"]);
 </script>

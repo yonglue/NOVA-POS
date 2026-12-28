@@ -1,5 +1,5 @@
 <template>
-<div v-if="activeTab === 'fiscal_terminal' && canSettings" class="space-y-6">
+<div class="space-y-6">
   <div class="grid gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
     <!-- 左栏：操作 + 终端列表（同宽） -->
     <div class="min-w-0 space-y-6">

@@ -214,7 +214,7 @@ function handleEnter(e) {
         @input="onInput"
         @keydown.enter="handleEnter"
         @blur="handleBlur"
-        @focus="$emit('focus', e)"
+        @focus="$emit('focus', $event)"
       />
 
       <div

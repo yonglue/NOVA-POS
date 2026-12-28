@@ -58,6 +58,8 @@ export default [
       // 子组件不得改 prop：已在 2026-12 全部清完（40 处），规则升回 error 防回退
       "vue/no-mutating-props": "error",
       "vue/no-unused-vars": "error",
+      // 防止模板继续引用已拆走/未传入的父组件变量或事件
+      "vue/no-undef-properties": "error",
     },
   },
   {

@@ -10,6 +10,7 @@ import { isValidEan13 } from "../../utils/barcode";
 import { useInventory } from "../../composables/useInventory";
 import { usePrintAgent } from "../../composables/usePrintAgent";
 import {
+  LABEL_PRESETS,
   buildLabelPrintDocument,
   displayPrice as sharedDisplayPrice,
   flattenLabels,
