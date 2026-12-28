@@ -1,8 +1,8 @@
 # NOVA POS 发布说明：4.12.9
 
-> 更新日期：2026-12-27
+> 更新日期：2026-12-28
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
-> 状态：**Draft 构建 `v4.12.9-build.41` 已生成，虚拟机静默升级验收部分通过，正式发布前仍需完成真机全量验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 状态：**Draft 构建 `v4.12.9-build.46` 已生成，虚拟机静默升级与打印 host/client 角色保留验收通过；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
 
 ## 升级路径（重要）
 
@@ -24,7 +24,7 @@
 - 打印格式编辑器大幅重构：拆分面板与预览桥接、支持撤销/重做、拖拽列宽、自由排版（A4/A5/Letter/标签）、多页分页与溢出提示、画布缩放/平移、套打偏移校准、内置预设库。
 - 新增整店打印模板包导出/导入与复核校验。
 - 修复 58mm 回落、金额兜底、标签开关、iframe 清理、小票折扣展示与非税控文案清理。
-- 虚拟机验收修复：桌面端 WebView2 检测注册表 GUID 写错导致误判「未安装」并退出；`post_install.bat` / `install_all.bat` 的 `icacls` 改用 SID（`*S-1-5-32-544` / `*S-1-5-18`），修复西语等本地化 Windows 下 `superadmin.txt`、`.env`、`pg_super.txt` ACL 未收紧。
+- 虚拟机验收修复：桌面端与安装器 WebView2 检测注册表 GUID 写错导致误判「未安装」并重复拉起引导程序；`post_install.bat` / `install_all.bat` 的 `icacls` 改用 SID（`*S-1-5-32-544` / `*S-1-5-18`），修复西语等本地化 Windows 下 `superadmin.txt`、`.env`、`pg_super.txt` ACL 未收紧；修复 `/PRINTHOST=` 参数解析少截一位导致分机静默安装必失败；打印代理 PowerShell 脚本统一 UTF-8 BOM 避免中文注释在 PowerShell 5.1 下语法报错；客户端缺少 `Generic / Text Only` 驱动时沿用已有同名队列驱动；打印代理启动后等待 8899/中继端口就绪再跑自检；每轮安装重置打印角色/自检日志避免旧错误混入摘要。
 
 ### POS、业务与安全修复
 - POS 开班弹窗支持直接认领钱箱。
@@ -40,8 +40,8 @@
 
 ## 构建与验收状态
 
-- [x] 触发 `windows-build.yml` 生成 Draft（`v4.12.9-build.41`），安装包 431,819,246 bytes / SHA256 `24d6619a98078bb78a7049fd88a47b048e104d15177a51329e09b8dcf5a7531f`
+- [x] 触发 `windows-build.yml` 生成 Draft（`v4.12.9-build.46`），安装包 431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`
 - [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
-- [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录验证；打印出纸、交互式全新安装与自动更新链路待测）
-- [ ] 回填安装包 SHA256 与真机验收结果
+- [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录、host/client 角色安装与二次升级保留、打印链路自检；交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待测）
+- [ ] 回填真机验收结果
 - [ ] 确认无误后推送 `v4.12.9` tag 转为正式 Release

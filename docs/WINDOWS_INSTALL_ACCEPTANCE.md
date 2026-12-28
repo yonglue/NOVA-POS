@@ -136,3 +136,21 @@
 - 登录：本机 `superadmin` + `superadmin.txt` 口令登录 API 成功（测试前该账号口令与 `.env` 不一致，按 `docs/OPERATIONS.md` 用 `reset-admin` + `TK_MASTER_PIN` 重置后通过）。
 - 本轮发现并修复：WebView2 注册表 GUID 写错导致桌面端误判未安装；本地化 Windows 下 `icacls` 使用英文组名导致 ACL 未收紧。
 - 未完成：交互式全新安装、打印主机/分机实际出纸、正式 Release 后的应用内自动更新链路、分机角色升级。
+
+
+## 2026-12-28 · 4.12.9 虚拟机打印角色验收记录（build.46）
+
+环境：同一台 UTM Windows 虚拟机（西语界面），打印机队列 `POS-80`（测试驱动 `Microsoft Print to PDF`，宿主机 9100 端口用测试监听器模拟打印主机）。
+
+- 安装包：`v4.12.9-build.46` Draft / `NovaPOS_Setup_4.12.9.exe` / 431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`（未签名）。历史 Draft `build.40`、`build.41`、`build.42`、`build.44`、`build.45` 已废弃，不要用于验收。
+- 静默 host 安装/升级（`/ROLE=host`）：退出码 `0`；`agent.config.json` 升级前后保留 `relayEnabled=true`、`relayPort=9100`、`printerName/relayPrinter=POS-80`、`encoding=CP850`；日志记录 `agent.config.json restaurado tras la actualización`；`print-role.log` 仅本轮成功记录；`print-agent-doctor.log` 最新自检 8 项通过（1 项提醒：虚拟机未配置 A4 队列）；`/api/health` 返回 `4.12.9`。
+- 静默 client 安装/升级（`/ROLE=client /PRINTHOST=192.168.64.1`）：退出码 `0`；`agent.config.json` 保留 `relayEnabled=false`、`printerName=POS-80`；`instance/print_diag.json` 为 `role=client`、`hostAddress=192.168.64.1`；TCP 端口 `NOVA_RELAY_9100 -> 192.168.64.1:9100`；`print-agent-doctor.log` 最新自检 7 项通过（`host 192.168.64.1:9100 可达`，1 项提醒同上）；8899 仅监听本地，9100 中继未在分机启动。
+- 二次升级保留验证：host 与 client 各自再次运行同参数安装器均退出码 `0`，配置值与角色/主机地址保持不变，doctor 摘要均无 ERROR。
+- 本轮发现并修复（均已进入 build.46）：
+  1. `deploy/NovaPOS.iss` 仍使用错误的 WebView2 GUID，导致每次安装重复拉起 WebView2 引导程序并阻塞 `Start-Process -Wait`；已与 `launcher.py` 统一为真实 GUID，并补安装器 GUID 一致性测试。
+  2. `/PRINTHOST=` 前缀长度写成 10（实际 11），导致 `/ROLE=client` 始终报缺少主机 IP；已修正并补测试。
+  3. `setup-network-printer.ps1` 等打印代理 PowerShell 脚本缺少 UTF-8 BOM，西语 Windows PowerShell 5.1 下含中文注释直接语法报错；已统一加 BOM 并补测试。
+  4. 分机缺少 `Generic / Text Only` 驱动时会删掉旧队列后建不回来；已改为先复用本机同名队列已有驱动。
+  5. 打印代理刚启动端口尚未监听时安装器立即自检会误报；已让 `install-autostart.ps1 -StartNow` 等待 8899/中继端口就绪（最多 15 秒）再返回。
+  6. 安装日志会混入历史 `print-role.log` 的旧 ERROR；已让每轮安装通过 `-FreshLog` 重置角色日志与自检日志。
+- 仍未完成：交互式全新安装、真实热敏打印机实际出纸（虚拟机仅验证了测试队列接受自检任务，未产生纸质小票）、正式 Release 后的应用内自动更新链路（需先把 Draft 转正式 Release）、代码签名证书配置。
