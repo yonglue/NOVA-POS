@@ -17,11 +17,8 @@ import { Banknote, CreditCard, Fingerprint, Smartphone, Wallet, X } from 'lucide
 import { apiFetch, readApiError } from '../../utils/api';
 import { normalizeTier, pickPrice } from '../../utils/pricing';
 import {
-  balanceUsd,
   baseTotalUsd,
   goodsTotalUsd,
-  paidTotalBs,
-  paidTotalUsd,
   taxTotalUsd,
 } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
@@ -30,6 +27,8 @@ import { localize } from '../../composables/useI18n';
 import { useClientCreditControl } from '../../composables/useClientCreditControl';
 import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
+import { useWholesaleHoldOrders } from '../../composables/useWholesaleHoldOrders';
+import { useWholesalePayment } from '../../composables/useWholesalePayment';
 import { printOrPreviewOrderA4 } from '../../utils/print/orderA4';
 import { isDesktopShell } from '../../utils/print/pdf';
 import {
@@ -95,152 +94,33 @@ const emit = defineEmits([
 
 /* ───────── 挂单 / 取单（与 Detal 同一套接口，按 sale_mode=mayor 隔离）───────── */
 const canHoldOrders = computed(() => hasPermission('pos:hold'));
-const holdList = ref([]);
-const recallModalVisible = ref(false);
-const recallConfirmVisible = ref(false);
-const pendingRecall = ref(null);
-const isHolding = ref(false);
 // 审计批次5 W1：幂等键一次结算生成一次，成功后才清空；
 // 失败重试复用同一 id，后端不会把同一张批发单落两次。
 const pendingRequestId = ref(null);
-const pendingHeldOrderId = ref(null);
-const holdText = computed(() =>
-  localize({
-    recallTitle: 'Ventas pendientes',
-    recallBtn: 'Recuperar',
-    recallVoid: 'Descartar',
-    recallTime: 'Hora:',
-    recallEmpty: 'No hay ventas pendientes',
-    recallNoMatch: 'No hay ventas pendientes con esa búsqueda',
-    recallSearch: 'Buscar N° o cliente…',
-    recallFound: 'ventas',
-    holdSuccess: 'Venta pausada. Puede recuperarla en Pendientes.',
-    holdEmpty: 'Agregue productos antes de pausar la venta.',
-    holdError: 'No se pudo pausar la venta. Intente de nuevo.',
-    recallSuccess: 'Venta recuperada.',
-    recallError: 'No se pudo recuperar la venta.',
-  }),
-);
 
-const fetchHoldList = async () => {
-  if (!canHoldOrders.value) {
-    holdList.value = [];
-    return;
-  }
-  try {
-    // Mayor 只取回 Mayor 挂单，Detal / Facturación 的挂单不跨模式混用。
-    const res = await apiFetch('/api/held-orders?sale_mode=mayor');
-    holdList.value = res.ok ? await res.json() : [];
-  } catch (e) {
-    holdList.value = [];
-  }
-};
-
-const holdCurrentOrder = async () => {
-  if (!cartItems.value.length) {
-    toastNotify(holdText.value.holdEmpty, 'error');
-    return;
-  }
-  // 请求未回来前挡掉连按/自动重复，避免同一单被挂两次。
-  if (isHolding.value) return;
-  isHolding.value = true;
-  try {
-    const res = await apiFetch('/api/held-orders', {
-      method: 'POST',
-      body: JSON.stringify({
-        client_name: client.value?.name || 'Cliente general',
-        payment_method: 'Pago_Mixto',
-        sale_mode: 'mayor',
-        sales_channel: 'mayor',
-        items: cartItems.value,
-        total_amount: totalUsd.value,
-      }),
-    });
-    if (res.ok) {
-      const previousHeldId = pendingHeldOrderId.value;
-      pendingHeldOrderId.value = null;
-      if (previousHeldId != null) {
-        try {
-          await apiFetch(`/api/held-orders/${previousHeldId}`, { method: 'DELETE' });
-        } catch {
-          // 跨账号重挂时若旧单无权删除，不阻断本次新挂单成功流程
-        }
-      }
-      cartItems.value.splice(0, cartItems.value.length);
-      selectedIndex.value = -1;
-      client.value = null;
-      toastNotify(holdText.value.holdSuccess);
-      fetchHoldList();
-    } else {
-      toastNotify(holdText.value.holdError, 'error');
-    }
-  } catch (e) {
-    toastNotify(holdText.value.holdError, 'error');
-  } finally {
-    isHolding.value = false;
-  }
-};
-
-const openRecallModal = async () => {
-  await fetchHoldList();
-  recallModalVisible.value = true;
-};
-
-const applyRecall = (order) => {
-  if (!order) return;
-  try {
-    // 审计批次5 W3：挂单行补回单位/换算/税率快照，箱装线不再按主单位少扣库存。
-    const parsed = JSON.parse(order.items_json || '[]').map((row) => {
-      const part = props.partsList.find(
-        (p) => p.code === row.code && (p.brand || 'GENERAL') === (row.brand || 'GENERAL'),
-      );
-      return {
-        ...row,
-        tax_rate: row.tax_rate ?? part?.tax_rate ?? 0.16,
-        unit_code: row.unit_code || null,
-        base_quantity: row.base_quantity || null,
-        base_unit_allows_decimal:
-          row.base_unit_allows_decimal ??
-          part?.base_unit_allows_decimal ??
-          false,
-        units: Array.isArray(part?.units) ? part.units : row.units || [],
-      };
-    });
-    cartItems.value.splice(0, cartItems.value.length, ...parsed);
-    selectedIndex.value = cartItems.value.length ? 0 : -1;
-    client.value =
-      clientsSource.value.find((c) => c.name === order.client_name) || null;
-    // 挂单改为结账时由后端原子核销（同时把录单人写入 salesperson）
-    pendingHeldOrderId.value = order.id;
-    recallModalVisible.value = false;
-    recallConfirmVisible.value = false;
-    pendingRecall.value = null;
-    toastNotify(holdText.value.recallSuccess);
-  } catch (e) {
-    toastNotify(holdText.value.recallError, 'error');
-  }
-};
-
-const recallOrder = (order) => {
-  if (cartItems.value.length) {
-    pendingRecall.value = order;
-    recallConfirmVisible.value = true;
-    return;
-  }
-  applyRecall(order);
-};
-
-const cancelRecallOrder = () => {
-  recallConfirmVisible.value = false;
-  pendingRecall.value = null;
-};
-
-const confirmRecallOrder = () => applyRecall(pendingRecall.value);
-
-const deleteHeldOrder = async (id) => {
-  await apiFetch(`/api/held-orders/${id}`, { method: 'DELETE' });
-  fetchHoldList();
-};
+const {
+  holdList,
+  recallModalVisible,
+  recallConfirmVisible,
+  holdText,
+  pendingHeldOrderId,
+  fetchHoldList,
+  holdCurrentOrder,
+  openRecallModal,
+  recallOrder,
+  cancelRecallOrder,
+  confirmRecallOrder,
+  deleteHeldOrder,
+} = useWholesaleHoldOrders({
+  canHoldOrders,
+  getCartItems: () => cartItems,
+  getSelectedIndex: () => selectedIndex,
+  getClient: () => client,
+  getClientsSource: () => clientsSource,
+  getPartsList: () => props.partsList,
+  getTotalUsd: () => totalUsd,
+  toastNotify,
+});
 
 /* ───────── ESC 退出确认 ───────── */
 const exitConfirmVisible = ref(false);
@@ -843,170 +723,49 @@ const baseUsd = computed(() => baseTotalUsd(cartItems.value, effectiveDiscountPe
 const taxUsd = computed(() => taxTotalUsd(totalUsd.value, baseUsd.value));
 
 /* ───────── 当场收款 ───────── */
-// Mayor 允许当场收款，余额才挂账；没有收款入口时大额单会被信用额度直接挡住。
-const payVisible = ref(false);
-const payAmountRef = ref(null);
-const payAmountStyle = ref({});
-let payAmountFrame = 0;
-
-// 与 Detal 收款面板同一口径：金额位数超长时逐级缩小，不能穿出左栏。
-const fitPayAmount = () => {
-  if (payAmountFrame) cancelAnimationFrame(payAmountFrame);
-  payAmountFrame = requestAnimationFrame(() => {
-    const el = payAmountRef.value;
-    if (!el) return;
-    el.style.fontSize = '';
-    const baseSize = Number.parseFloat(window.getComputedStyle(el).fontSize) || 60;
-    let size = baseSize;
-    const available = el.clientWidth;
-    if (available > 0) {
-      while (size > 18 && el.scrollWidth > available + 1) {
-        size -= 2;
-        el.style.fontSize = `${size}px`;
-      }
-    }
-    payAmountStyle.value = { fontSize: `${size}px` };
-  });
-};
-const paySplit = ref({ cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 });
-// 审计批次5 W7：收款用可刷新汇率；提交前重新拉取权威值，
-// 避免页面打开期间 BCV 变价导致欠款/找零与收银员所见不一致。
-const livePayRate = ref(Number(props.bcvRate) || 0);
-watch(
-  () => props.bcvRate,
-  (v) => {
-    livePayRate.value = Number(v) || 0;
-  },
-);
-const payRate = computed(() => livePayRate.value);
-const payTotal = computed(() => Math.round(Number(totalUsd.value || 0) * 100) / 100);
-const payTotalBs = computed(() => Math.round(payTotal.value * payRate.value * 100) / 100);
-// 与 Detal 共用同一份实收/余额口径（utils/pos/calc），不再各算一套。
-const paidUsd = computed(() => paidTotalUsd(paySplit.value, payRate.value));
-// Bs 原币实收不经过 USD 分舍入反乘，避免 100 Bs 显示成 103,35 Bs。
-const paidBs = computed(() => paidTotalBs(paySplit.value, payRate.value));
-const creditUsd = computed(() => Math.max(0, balanceUsd(payTotal.value, paidUsd.value)));
-const payChangeUsd = computed(() => Math.max(0, balanceUsd(paidUsd.value, payTotal.value)));
-const creditBs = computed(() =>
-  creditUsd.value > 0 ? Math.max(0, toMoney(payTotalBs.value - paidBs.value)) : 0,
-);
-const payChangeBs = computed(() =>
-  payChangeUsd.value > 0 ? Math.max(0, toMoney(paidBs.value - payTotalBs.value)) : 0,
-);
-const cashCoverUsd = computed(() => {
-  const rate = payRate.value;
-  const cashBs = Number(paySplit.value.cashBs) || 0;
-  return Math.round(
-    ((Number(paySplit.value.cashUsd) || 0) + (rate > 0 ? cashBs / rate : 0)) * 100,
-  ) / 100;
+const {
+  payVisible,
+  payAmountRef,
+  payAmountStyle,
+  paySplit,
+  payRate,
+  payTotal,
+  payTotalBs,
+  paidUsd,
+  paidBs,
+  creditUsd,
+  payChangeUsd,
+  creditBs,
+  payChangeBs,
+  payValid,
+  fillPayRemaining,
+  payCurrency,
+  payReference,
+  cardPosRef,
+  biopagoRef,
+  pagoMovilRef,
+  cashBsRef,
+  cashUsdRef,
+  referenceRef,
+  setPayCurrency,
+  focusPayChannel,
+  payMoney,
+  payAmountText,
+  payProgress,
+  handlePayEnter,
+  handlePayKeydown,
+  payError,
+  focusFirstPayInput,
+  openPayment,
+  resetPayment,
+  refreshBcvRate,
+} = useWholesalePayment({
+  getBcvRate: () => props.bcvRate,
+  totalUsd,
+  getSubmitting: () => submitting,
+  getSubmittingRef: () => submitting,
+  onConfirmPayment: () => confirmPayment(),
 });
-const payValid = computed(() => payChangeUsd.value <= cashCoverUsd.value + 0.009);
-// 空格是单渠道开关：有金额先清空，再按一次补足剩余应收（与 Detal 同口径）。
-const fillPayRemaining = (channel) => {
-  const current = Number(paySplit.value[channel]) || 0;
-  if (current > 0.009) {
-    paySplit.value[channel] = 0;
-    return;
-  }
-  if (channel !== 'cashUsd' && !(payRate.value > 0)) return;
-  const remainingUsd = Math.max(0, Number(creditUsd.value) || 0);
-  const value = channel === 'cashUsd' ? remainingUsd : remainingUsd * payRate.value;
-  paySplit.value[channel] = toMoney(value);
-};
-// 币种切换与参考号：与 Detal 的 PosPaymentPanel 口径一致（只改展示币种，不改记账口径）。
-const payCurrency = ref('BS');
-watch([payTotal, payRate, payCurrency, payVisible], () => nextTick(fitPayAmount));
-onMounted(() => {
-  if (payVisible.value) nextTick(fitPayAmount);
-});
-onBeforeUnmount(() => {
-  if (payAmountFrame) cancelAnimationFrame(payAmountFrame);
-});
-const payReference = ref('');
-const cardPosRef = ref(null);
-const biopagoRef = ref(null);
-const pagoMovilRef = ref(null);
-const cashBsRef = ref(null);
-const cashUsdRef = ref(null);
-const referenceRef = ref(null);
-const setPayCurrency = (currency) => {
-  if (currency !== 'USD' && currency !== 'BS') return;
-  payCurrency.value = currency;
-};
-const togglePayCurrency = () => setPayCurrency(payCurrency.value === 'USD' ? 'BS' : 'USD');
-const focusPayChannel = (channel) => {
-  const map = {
-    cardPos: cardPosRef,
-    biopago: biopagoRef,
-    pagoMovil: pagoMovilRef,
-    cashBs: cashBsRef,
-    cashUsd: cashUsdRef,
-  };
-  nextTick(() => map[channel]?.value?.focus());
-};
-// 与 Detal 的 money() 一致：Bs 用 "Bs 1.234,56"，USD 用 "$ 1,234.56"。
-const payMoney = (usd, bsValue = null) =>
-  payCurrency.value === 'USD'
-    ? formatMoney(usd)
-    : `Bs ${formatMoney(bsValue ?? Number(usd || 0) * payRate.value, { withSymbol: false })}`;
-// 超大字号只放数字，币种由右上角标签标注（Detal 同款）。
-const payAmountText = (usd) =>
-  payCurrency.value === 'USD'
-    ? formatMoney(usd, { withSymbol: false })
-    : formatMoney(Number(usd || 0) * payRate.value, { withSymbol: false });
-const payProgress = computed(() => {
-  if (!(payTotal.value > 0)) return 0;
-  return Math.min(100, Math.round((Math.min(paidUsd.value, payTotal.value) / payTotal.value) * 100));
-});
-const handlePayEnter = () => {
-  if (submitting.value || !payValid.value) return;
-  confirmPayment();
-};
-const handlePayKeydown = (event) => {
-  // Shift+F2 = Biopago，和 Detal/Facturación 面板保持同一快捷键。
-  if (event.key === 'F2' && event.shiftKey) {
-    event.preventDefault();
-    focusPayChannel('biopago');
-    return;
-  }
-  const keyMap = { F1: 'cardPos', F2: 'pagoMovil', F3: 'cashBs', F4: 'cashUsd' };
-  if (keyMap[event.key]) {
-    event.preventDefault();
-    focusPayChannel(keyMap[event.key]);
-    return;
-  }
-  if (event.key === 'F5') {
-    event.preventDefault();
-    togglePayCurrency();
-    return;
-  }
-  if (event.key === 'F8') {
-    event.preventDefault();
-    nextTick(() => referenceRef.value?.focus());
-  }
-};
-const payError = ref('');
-const focusFirstPayInput = () => {
-  const order = ['cardPos', 'biopago', 'pagoMovil', 'cashBs', 'cashUsd'];
-  focusPayChannel(order.find((channel) => Number(paySplit.value[channel]) > 0) || 'cashBs');
-};
-watch(
-  [paySplit, payReference],
-  () => {
-    if (payError.value) payError.value = '';
-  },
-  { deep: true },
-);
-const openPayment = () => {
-  payError.value = '';
-  payVisible.value = true;
-  nextTick(() => focusPayChannel('cashBs'));
-};
-const resetPayment = () => {
-  paySplit.value = { cashUsd: 0, cashBs: 0, pagoMovil: 0, biopago: 0, cardPos: 0 };
-  payReference.value = '';
-  payError.value = '';
-};
 
 /* ───────── 手工改价审批 ───────── */
 const catalogUnitPrice = (item) => {
@@ -1215,25 +974,6 @@ const submit = () => {
   }
   resetPayment();
   openPayment();
-};
-
-const refreshBcvRate = async () => {
-  try {
-    const res = await apiFetch('/api/settings/bcv-rate');
-    if (res.ok) {
-      const data = await res.json();
-      const rate = Number(data.rate) || 0;
-      if (rate > 0 && !data.stale) {
-        if (Math.abs(rate - payRate.value) > 0.0001) {
-          livePayRate.value = rate;
-          return false;
-        }
-      }
-    }
-  } catch (_) {
-    /* 拉不到保持原值，提交由后端最终校验 */
-  }
-  return true;
 };
 
 const confirmPayment = async () => {
