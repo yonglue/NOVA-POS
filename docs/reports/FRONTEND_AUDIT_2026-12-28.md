@@ -53,6 +53,7 @@
 - `ReportsView.vue` 页签/报表清单、多语言文案字典、空数据模板迁至 `reports/reportsCatalog.js`（1436 → 1143 行）。
 - `PosCartTable.vue` 购物车行模型（空行构造、单位换算、价格/库存计算）迁至 `pos/posCartRowHelpers.js`，行内商品搜索状态/下拉定位/过滤逻辑迁至 `usePosCartSearch.js`，单元格焦点与键盘导航迁至 `usePosCartNavigation.js`（1480 → 1064 行）。
 - `WholesaleOrderView.vue` 客户选择/档位重算/历史回填/报价草稿/客户编辑迁至 `useWholesaleClient.js`（1649 → 1463 行）。
-- 历史超大文件仍存在：`WholesaleOrderView.vue` 1463、`App.vue` 1211、`ContabilidadView.vue` 1152、`ReportsView.vue` 1143、`PosCartTable.vue` 1064 等，建议后续单独排期拆。
+- `PayrollView.vue` 工资表/期间表列定义、状态文案与样式、金额/成本/净额计算迁至 `payroll/payrollHelpers.js`（1434 → 1374 行）。
+- 历史超大文件仍存在：`WholesaleOrderView.vue` 1463、`PayrollView.vue` 1374、`App.vue` 1211、`ContabilidadView.vue` 1152、`ReportsView.vue` 1143、`PosCartTable.vue` 1064 等，建议后续单独排期拆。
 - 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
 - 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。

@@ -619,7 +619,6 @@
 
 <script setup>
 import BaseTable from "./ui/BaseTable.vue";
-import { formatMoney, formatBsAmount } from "../utils/money";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -660,6 +659,21 @@ const props = defineProps({
 const { t } = useI18n();
 const { hasPermission } = usePermissions();
 const { showToast } = useNotifications();
+import {
+  CURRENCY_OPTIONS,
+  buildPayrollColumns,
+  buildPeriodColumns,
+  salaryTypeLabel,
+  statusLabel,
+  statusClass,
+  costStatusLabel,
+  costStatusClass,
+  payrollMoney,
+  legalDeductionsOf as legalDeductionsOfRaw,
+  companyCostOf as companyCostOfRaw,
+  netOf as netOfRaw,
+} from "./payroll/payrollHelpers";
+
 defineEmits(["navigate"]);
 
 const canManage = computed(() => hasPermission("payroll:manage"));
@@ -687,18 +701,10 @@ const periods = ref([]);
 const selectedId = ref(null);
 const items = ref([]);
 
-const payrollColumns = computed(() => [
-  { key: "employee", label: localize("Empleado"), headerClass: "px-2", cellClass: "px-2" },
-  { key: "base", label: localize("Sueldo base"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
-  { key: "bonus", label: localize("Bono"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
-  { key: "deductions", label: localize("Otras deducciones"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
-  { key: "contributions", label: localize("Aportes"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
-  { key: "cost", label: localize("Costo empresa"), align: "right", headerClass: "px-2 w-28", cellClass: "px-2" },
-  { key: "net", label: localize("Neto"), align: "right", headerClass: "px-2 w-24", cellClass: "px-2" },
-  { key: "currency", label: localize("Moneda"), headerClass: "px-2 w-24", cellClass: "px-2" },
-  { key: "method", label: localize("Forma de pago"), headerClass: "px-2 w-28", cellClass: "px-2" },
-  { key: "pay", label: localize("Pago"), headerClass: "px-2 w-28", cellClass: "px-2" },
-]);
+const payrollColumns = computed(() => buildPayrollColumns());
+const periodColumns = computed(() => buildPeriodColumns());
+const currencyOptions = CURRENCY_OPTIONS;
+
 const dirty = ref(false);
 const saving = ref(false);
 const statusBusy = ref(false);
@@ -741,20 +747,6 @@ const createForm = ref({
   employee_ids: [],
 });
 
-const currencyOptions = [
-  { value: "USD", label: "USD" },
-  { value: "VES", label: "VES" },
-];
-
-const periodColumns = computed(() => [
-  { key: "id", label: "ID", headerClass: "px-3 w-16", cellClass: "px-3" },
-  { key: "range", label: localize("Período"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "items", label: localize("Empleados"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "total", label: localize("Total neto"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "status", label: localize("Estado"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "arrow", label: "", headerClass: "px-2 w-10", cellClass: "px-2", align: "right" },
-]);
-
 const selectedPeriod = computed(
   () => periods.value.find((p) => p.id === selectedId.value) || null,
 );
@@ -768,64 +760,12 @@ const allProfilesSelected = computed(
     eligibleProfiles.value.every((row) => createForm.value.employee_ids.includes(row.employee_id)),
 );
 
-const salaryTypeLabel = (value) =>
-  ({
-    MONTHLY: localize("Mensual"),
-    BIWEEKLY: localize("Quincenal"),
-    WEEKLY: localize("Semanal"),
-    DAILY: localize("Diario"),
-    HOURLY: localize("Por hora"),
-  })[value] || value || "—";
-
 const isLegalPeriod = computed(() => selectedPeriod.value?.calculation_mode === "VE_LEGAL");
 const editable = computed(() => canManage.value && selectedPeriod.value?.status === "DRAFT" && !isLegalPeriod.value);
-
-const statusLabel = (status) =>
-  ({
-    DRAFT: localize("Borrador"),
-    APPROVED: localize("Aprobada"),
-    PAID: localize("Pagada"),
-  })[status] || status;
-
-const statusClass = (status) =>
-  ({
-    DRAFT: "bg-warning/10 text-warning border-warning/40",
-    APPROVED: "bg-accent/10 text-accent border-accent/30",
-    PAID: "bg-success/10 text-success border-success/40",
-  })[status] || "bg-surface-raised text-muted border-line";
-
-const costStatusLabel = (status) =>
-  ({
-    POSTED: localize("Costo en Finanzas"),
-    REVERSED: localize("Costo revertido"),
-  })[status] || status;
-
-const costStatusClass = (status) =>
-  ({
-    POSTED: "bg-success/10 text-success border-success/40",
-    REVERSED: "bg-danger/10 text-danger border-danger/30",
-  })[status] || "bg-surface-raised text-muted border-line";
-
-const money = (value, currency = "USD") =>
-  String(currency).toUpperCase() === "VES" ? formatBsAmount(value) : formatMoney(value);
-
-const legalDeductionsOf = (row) =>
-  Math.max(Number(row.deductions || 0) - Number(row.manual_deductions || 0), 0);
-const companyCostOf = (row) =>
-  isLegalPeriod.value
-    ? Number(row.employer_cost_ves || row.total_cost || 0)
-    : Number(row.total_cost || 0) > 0
-      ? Number(row.total_cost)
-      : Number(row.base_salary || 0) + Number(row.bonus || 0) + Number(row.employer_contributions || 0);
-const netOf = (row) => {
-  if (isLegalPeriod.value) return Number(row.net_ves || 0);
-  const base = Number(row.base_salary) || 0;
-  const bonus = Number(row.bonus) || 0;
-  const deductions = Number(row.deductions) || 0;
-  const manual = Number(row.manual_deductions || 0);
-  const legal = Math.max(deductions - manual, 0);
-  return Math.round((base + bonus - (manual + legal)) * 100) / 100;
-};
+const money = (value, currency = "USD") => payrollMoney(value, currency);
+const legalDeductionsOf = (row) => legalDeductionsOfRaw(row);
+const companyCostOf = (row) => companyCostOfRaw(row, isLegalPeriod.value);
+const netOf = (row) => netOfRaw(row, isLegalPeriod.value);
 
 const totals = computed(() => {
   const usd = { base: 0, bonus: 0, deductions: 0, manual: 0, employer: 0, cost: 0, net: 0 };
