@@ -54,6 +54,7 @@
 - `PosCartTable.vue` 购物车行模型（空行构造、单位换算、价格/库存计算）迁至 `pos/posCartRowHelpers.js`，行内商品搜索状态/下拉定位/过滤逻辑迁至 `usePosCartSearch.js`，单元格焦点与键盘导航迁至 `usePosCartNavigation.js`（1480 → 1064 行）。
 - `WholesaleOrderView.vue` 客户选择/档位重算/历史回填/报价草稿/客户编辑迁至 `useWholesaleClient.js`，报价生成/PDF 打印/失败重打迁至 `useWholesaleQuotation.js`（1649 → 1337 行）。
 - `PayrollView.vue` 工资表/期间表列定义、状态文案与样式、金额/成本/净额计算迁至 `payroll/payrollHelpers.js`，付款登记/历史/作废/工资条与导出逻辑迁至 `usePayrollPayments.js`（1434 → 1100 行）。
-- 历史超大文件仍存在：`WholesaleOrderView.vue` 1337、`PayrollView.vue` 1100、`App.vue` 1211、`ContabilidadView.vue` 1152、`ReportsView.vue` 1143、`PosCartTable.vue` 1064 等，建议后续单独排期拆。
+- `AuditLogsView.vue` 动作代码标签字典迁至 `auditLogActionLabels.js`（1186 → 598 行）；`UsersView.vue` 权限分组、资料字段标签、角色选项与角色样式迁至 `usersConfig.js`（1175 → 1046 行）。
+- 历史超大文件仍存在：`WholesaleOrderView.vue` 1337、`PayrollView.vue` 1100、`App.vue` 1211、`ContabilidadView.vue` 1152、`PosCartTable.vue` 1064、`UsersView.vue` 1046 等，建议后续单独排期拆。
 - 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
 - 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。
