@@ -1,3 +1,4 @@
+import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import vue from '@vitejs/plugin-vue'
@@ -10,8 +11,33 @@ const BACKEND = process.env.PW_API_BASE || 'http://127.0.0.1:8000'
 // 生成构建资源清单，供 Service Worker 安装时预缓存全部 JS/CSS/字体/图片。
 // 只预缓存首页 HTML 不够：断网刷新会拿到 index.html，但引用的带 hash 的 JS/CSS
 // 不在缓存里，页面只能显示空白壳。
+// 仅桌面端使用或体积较大、适合运行期按需缓存（Stale-While-Revalidate）的资源，不进移动端首屏预缓存。
+const SW_PRECACHE_EXCLUDE_SUBSTRINGS = [
+  '/vendor-echarts-',
+  '/PrintTemplatesPanel-',
+  '/PosView-',
+  '/BackupView-',
+  '/ProcurementCenterView-',
+  '/MobileBarcodeScanner-',
+]
+const SW_PRECACHE_EXCLUDE_FILES = new Set([
+  '/locales/phrasebook-en.json',
+  '/locales/phrasebook-zh.json',
+])
+
+function shouldPrecacheAsset(assetUrl) {
+  if (assetUrl.startsWith('/brand/windows/')) return false
+  if (assetUrl.startsWith('/brand/novapos_splash_')) return false
+  if (SW_PRECACHE_EXCLUDE_FILES.has(assetUrl)) return false
+  if (SW_PRECACHE_EXCLUDE_SUBSTRINGS.some((token) => assetUrl.includes(token))) return false
+  return true
+}
+
 function swAssetManifest() {
   let publicDir = ''
+  let outDir = 'dist'
+  let pkgVersion = '0.0.0'
+  let assetsHash = ''
   const walkPublic = (dir, prefix = '') => {
     const files = []
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -19,8 +45,6 @@ function swAssetManifest() {
       if (entry.isDirectory()) {
         files.push(...walkPublic(path.join(dir, entry.name), rel))
       } else if (entry.isFile() && rel !== 'sw.js') {
-        // 词库 phrasebook-*.json、品牌 SVG、PWA 图标都在 public 下，
-        // 首屏在 SW 接管前就会请求它们，必须一并预缓存。
         files.push(`/${rel}`)
       }
     }
@@ -31,6 +55,13 @@ function swAssetManifest() {
     apply: 'build',
     configResolved(config) {
       publicDir = config.publicDir
+      outDir = path.resolve(config.root, config.build.outDir)
+      try {
+        const pkg = JSON.parse(fs.readFileSync(path.join(config.root, 'package.json'), 'utf-8'))
+        pkgVersion = pkg.version || pkgVersion
+      } catch {
+        // 忽略读取失败，保留默认版本号
+      }
     },
     generateBundle(_options, bundle) {
       const files = Object.keys(bundle)
@@ -39,12 +70,27 @@ function swAssetManifest() {
       if (publicDir && fs.existsSync(publicDir)) {
         files.push(...walkPublic(publicDir))
       }
-      const uniqueFiles = [...new Set(files)].sort()
+      const uniqueFiles = [...new Set(files)].filter(shouldPrecacheAsset).sort()
+      const manifestJson = JSON.stringify(uniqueFiles)
+      assetsHash = crypto.createHash('sha256').update(manifestJson).digest('hex').slice(0, 8)
       this.emitFile({
         type: 'asset',
         fileName: 'sw-assets.json',
-        source: JSON.stringify(uniqueFiles),
+        source: manifestJson,
       })
+    },
+    closeBundle() {
+      const swPath = path.join(outDir, 'sw.js')
+      if (!assetsHash || !fs.existsSync(swPath)) return
+      const swContent = fs.readFileSync(swPath, 'utf-8')
+      const nextVersion = `v${pkgVersion}-${assetsHash}`
+      const patched = swContent.replace(
+        /const CACHE_VERSION = ['"][^'"]+['"];/,
+        `const CACHE_VERSION = '${nextVersion}';`,
+      )
+      if (patched !== swContent) {
+        fs.writeFileSync(swPath, patched, 'utf-8')
+      }
     },
   }
 }

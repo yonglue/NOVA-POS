@@ -4,6 +4,7 @@ import "./style.css";
 import App from "./App.vue";
 import { localize, getLanguage, loadPhrasebook } from "./composables/useI18n";
 import { useLicense } from "./composables/useLicense";
+import { useNotifications } from "./composables/useNotifications";
 
 // 客显窗口：不加载主界面、不要求登录，只跑一个只读大屏。
 // 用独立入口而不是在 App.vue 里 v-if，是因为副屏不该拉起整个后台
@@ -63,10 +64,32 @@ function mountMainApp() {
   // mountMainApp 在词库 JSON 异步加载完成后才执行，此时 window 的 load 事件通常已经触发；
   // 只监听 load 会导致生产环境永远不注册 SW，所以已加载完就直接注册。
   if (import.meta.env.PROD && "serviceWorker" in navigator) {
+    const { showToast } = useNotifications();
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let updateNotified = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || updateNotified) return;
+      updateNotified = true;
+      showToast(localize("Nueva versión disponible. Recargue la página para actualizar."), "info");
+    });
     const registerServiceWorker = () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
-        // 开发环境或没有 https 时静默失败即可
-      });
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((registration) => {
+          registration.addEventListener("updatefound", () => {
+            const installing = registration.installing;
+            if (!installing) return;
+            installing.addEventListener("statechange", () => {
+              if (installing.state === "installed" && navigator.serviceWorker.controller && !updateNotified) {
+                updateNotified = true;
+                showToast(localize("Nueva versión disponible. Recargue la página para actualizar."), "info");
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // 开发环境或没有 https 时静默失败即可
+        });
     };
     if (document.readyState === "complete") {
       registerServiceWorker();
