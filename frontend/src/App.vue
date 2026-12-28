@@ -598,8 +598,8 @@ import {
   watch,
 } from "vue";
 import { useTheme } from "./composables/useTheme";
+import { useAppShell } from "./composables/useAppShell";
 import { installKeyboardFlow } from "./composables/useKeyboardFlow";
-import { isMobileLayout } from "./utils/layout";
 
 useTheme();
 
@@ -609,49 +609,15 @@ onMounted(() => {
 });
 onUnmounted(() => stopKeyboardFlow?.());
 
-const isMobile = ref(isMobileLayout());
-const updateIsMobile = () => {
-  isMobile.value = isMobileLayout();
-};
-onMounted(() => {
-  window.addEventListener("resize", updateIsMobile);
-  // 桌面桥可能比首帧晚注入：注入后再算一次，避免桌面壳被误判成移动端
-  window.addEventListener("pywebviewready", updateIsMobile);
-});
-onUnmounted(() => {
-  window.removeEventListener("resize", updateIsMobile);
-  window.removeEventListener("pywebviewready", updateIsMobile);
-});
-
-/* 右上角菜单：退出软件只在桌面窗口（pywebview 注入 window.pywebview）时出现 */
-const appMenuOpen = ref(false);
-const canQuitApp = ref(false);
-const closeAppMenu = () => {
-  appMenuOpen.value = false;
-};
-const onMenuLogout = () => {
-  closeAppMenu();
-  handleLogout();
-};
-const onMenuQuit = async () => {
-  closeAppMenu();
-  try {
-    await window.pywebview?.api?.quit_app();
-  } catch (e) {
-    window.close();
-  }
-};
-onMounted(() => {
-  // pywebview 的桥可能比首帧晚注入，探测三次足够覆盖
-  const probe = () => {
-    canQuitApp.value = Boolean(window.pywebview?.api?.quit_app);
-  };
-  probe();
-  setTimeout(probe, 800);
-  setTimeout(probe, 2500);
-  document.addEventListener("click", closeAppMenu);
-});
-onUnmounted(() => document.removeEventListener("click", closeAppMenu));
+const {
+  isMobile,
+  appMenuOpen,
+  canQuitApp,
+  onMenuLogout,
+  onMenuQuit,
+  maximizeDesktopWindow,
+  restoreLoginWindow,
+} = useAppShell({ onLogout: () => handleLogout() });
 
 const CashRegisterView = defineAsyncComponent(
   () => import("./components/CashRegisterView.vue"),
@@ -814,13 +780,6 @@ const pushCartItem = (item) => {
   cartItems.value.push(item);
 };
 
-const {
-  
-  
-  
-  
-  
-} = useNotifications();
 
 const {
   isLoggedIn,
@@ -1261,30 +1220,6 @@ const confirmDeleteQuotation = async () => {
   }
 };
 
-// 桌面窗口：登录页只有一张卡片那么大，登录成功后再铺满屏幕。
-// 桌面桥的 api 是 pywebview 注入完成后才有的；直接 ?. 调用会在注入前
-// 静默失效（build.4 就是登录后没铺满）。这里按 100ms 轮询等它就绪。
-const callDesktopApi = async (name) => {
-  for (let i = 0; i < 40; i += 1) {
-    const api = window.pywebview?.api;
-    if (api && typeof api[name] === "function") {
-      try {
-        await api[name]();
-      } catch (e) {
-        // 忽略单次失败，窗口尺寸不是关键路径
-      }
-      return true;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return false;
-};
-
-const maximizeDesktopWindow = () => callDesktopApi("maximize_window");
-
-// 退出登录：桌面窗口收回登录卡片大小，否则登录页会摊在一整块大屏上
-const restoreLoginWindow = () => callDesktopApi("restore_login_window");
-
 // 刷新页面时可能已经是登录态，watch 不会触发，这里补一次
 onMounted(() => {
   if (isLoggedIn.value) maximizeDesktopWindow();
@@ -1392,176 +1327,4 @@ onUnmounted(() => {
 // ====================================================================
 </script>
 
-<style>
-@media print {
-  @page {
-    size: A4 landscape;
-    margin: 10mm;
-  }
-
-  html,
-  body {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: white !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-
-  body,
-  #app,
-  .fixed,
-  main,
-  header,
-  footer,
-  nav {
-    visibility: hidden !important;
-    background: white !important;
-    height: auto !important;
-    overflow: visible !important;
-  }
-
-  /* 客户对账单：打印时只保留复制到 body 顶层的 #statement-print-root */
-  body.statement-printing > *:not(#statement-print-root) {
-    display: none !important;
-  }
-
-  #statement-print-root {
-    display: block !important;
-    position: static !important;
-    width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff !important;
-    color: #0f172a !important;
-    font-family: "Helvetica Neue", Arial, "Noto Sans", sans-serif;
-    font-size: 8.5pt;
-    line-height: 1.35;
-    visibility: visible !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-
-  #statement-print-root * {
-    box-sizing: border-box;
-    visibility: visible !important;
-  }
-
-  #statement-print-root .sp-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-    padding-bottom: 8px;
-    margin-bottom: 10px;
-    border-bottom: 1.2pt solid #0f172a;
-  }
-
-  #statement-print-root .sp-title {
-    font-size: 18pt;
-    font-weight: 800;
-    letter-spacing: 0.02em;
-    line-height: 1.15;
-  }
-
-  #statement-print-root .sp-client {
-    margin-top: 3px;
-    font-size: 11pt;
-    font-weight: 700;
-  }
-
-  #statement-print-root .sp-meta {
-    margin-top: 2px;
-    font-size: 8pt;
-    color: #475569;
-  }
-
-  #statement-print-root .sp-head-side {
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  #statement-print-root .sp-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-  }
-
-  #statement-print-root .sp-table thead {
-    display: table-header-group;
-  }
-
-  #statement-print-root .sp-table th {
-    padding: 6px 5px;
-    background: #f8fafc;
-    border-bottom: 0.75pt solid #94a3b8;
-    color: #475569;
-    font-size: 7.5pt;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    line-height: 1.2;
-    text-align: left;
-    text-transform: uppercase;
-    vertical-align: bottom;
-  }
-
-  #statement-print-root .sp-table td {
-    padding: 5px 5px;
-    border-bottom: 0.35pt solid #e2e8f0;
-    font-size: 8.8pt;
-    vertical-align: top;
-  }
-
-  #statement-print-root .sp-table tr {
-    break-inside: avoid;
-  }
-
-  #statement-print-root .sp-right {
-    text-align: right;
-  }
-
-  #statement-print-root .sp-nowrap {
-    white-space: nowrap;
-  }
-
-  #statement-print-root .sp-mono {
-    font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-    font-variant-numeric: tabular-nums;
-  }
-
-  #statement-print-root .sp-strong {
-    font-weight: 700;
-  }
-
-  #statement-print-root .sp-type-ORDER_CHARGE {
-    color: #b91c1c;
-    font-weight: 600;
-  }
-
-  #statement-print-root .sp-type-POS_PAYMENT,
-  #statement-print-root .sp-type-CLIENT_REPAYMENT {
-    color: #047857;
-    font-weight: 600;
-  }
-
-  #statement-print-root .sp-type-ORDER_REFUND {
-    color: #b45309;
-    font-weight: 600;
-  }
-
-  #statement-print-root .sp-debt-up {
-    color: #b91c1c;
-    font-weight: 600;
-  }
-
-  #statement-print-root .sp-debt-down {
-    color: #047857;
-  }
-
-  #statement-print-root .sp-empty {
-    padding: 18px 4px;
-    text-align: center;
-    color: #64748b;
-  }
-}
-</style>
+<style src="./styles/app-print.css"></style>
