@@ -285,11 +285,9 @@ import AppSegmented from "./ui/AppSegmented.vue";
 
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
-import { systemApi } from "../api/system";
-import { apiFetch, readApiError, clearAuthStorage } from "../utils/api";
+import { apiFetch, readApiError } from "../utils/api";
 import { presentPdf } from "../utils/print/pdf";
 import { formatNumber } from "../utils/money";
-import { veDateKey } from "../utils/veDate";
 import { useInventory } from "../composables/useInventory";
 import { useFiscalTerminalSetup } from "../composables/useFiscalTerminalSetup";
 import { useIntegrityCheck } from "../composables/useIntegrityCheck";
@@ -297,6 +295,8 @@ import { useBackupRestore } from "../composables/useBackupRestore";
 import { useSystemUpdates } from "../composables/useSystemUpdates";
 import { useGeneralSettings } from "../composables/useGeneralSettings";
 import { useBackupCsvImport } from "../composables/useBackupCsvImport";
+import { useBcvRateSettings } from "../composables/useBcvRateSettings";
+import { usePasswordChange } from "../composables/usePasswordChange";
 import { usePermissions } from "../composables/usePermissions";
 import { useFiscalMode } from "../composables/useFiscalMode";
 import { useCashControlMode } from "../composables/useCashControlMode";
@@ -424,57 +424,22 @@ const backupTabItems = computed(() =>
   tabs.value.map((tab) => ({ value: tab.key, label: tab.label })),
 );
 
-const rateInput = ref(0);
-const isFetchingRate = ref(false);
-const rateColumns = computed(() => [
-  { key: "date", label: localize("Fecha"), headerClass: "px-2", cellClass: "px-2" },
-  { key: "rate", label: localize("Tasa"), align: "right", headerClass: "px-2", cellClass: "px-2" },
-  { key: "source", label: localize("Origen"), headerClass: "px-2", cellClass: "px-2" },
-  { key: "operator", label: localize("Registrado por"), headerClass: "px-2", cellClass: "px-2" },
-]);
-const rateHistory = ref([]);
-const isLoadingRateHistory = ref(false);
-const formattedRate = computed(() => formatNumber(Number(bcvRate.value) || 0, 4));
-const rateMeta = computed(() => bcvRateMeta.value || {
-  source: "",
-  stale: true,
-  locked: false,
-  lock_date: null,
-  reference_rate: null,
-  reference_at: null,
-});
-const showBillingRate = computed(
-  () =>
-    Number(bcvRate.value) > 0 &&
-    !rateMeta.value.stale &&
-    rateMeta.value.locked &&
-    (rateMeta.value.lock_date
-      ? rateMeta.value.lock_date === veDateKey()
-      : rateMeta.value.source === "manual_override"),
-);
-const referenceRateLabel = computed(() => {
-  const rate = Number(rateMeta.value.reference_rate) || 0;
-  if (rate <= 0 || !rateMeta.value.reference_at) return "";
-  if (showBillingRate.value && Math.abs(rate - (Number(bcvRate.value) || 0)) <= 1e-9) return "";
-  const at = rateMeta.value.reference_at;
-  const when = at ? new Date(at).toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" }) : "";
-  return `${localize("Última consulta BCV")}: ${formatNumber(rate, 4)}${when ? " · " + when : ""}`;
-});
-const rateUpdatedLabel = computed(() => {
-  const raw = rateMeta.value.updated_at;
-  if (!raw) return localize("Sin datos");
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime())) return localize("Sin datos");
-  return d.toLocaleString("es-VE", { dateStyle: "short", timeStyle: "short" });
-});
-const rateSourceLabel = computed(() => {
-  const source = String(rateMeta.value.source || "");
-  if (source === "manual_override" || source === "manual") return localize("Manual");
-  if (source === "official" || source === "auto" || source.startsWith("cache:official")) {
-    return localize("Oficial (BCV)");
-  }
-  if (source === "fallback" || source.startsWith("cache:")) return localize("Respaldo");
-  return localize("Sin datos");
+const {
+  rateInput,
+  isFetchingRate,
+  rateColumns,
+  rateHistory,
+  isLoadingRateHistory,
+  formattedRate,
+  rateMeta,
+  showBillingRate,
+  referenceRateLabel,
+  rateUpdatedLabel,
+  rateSourceLabel,
+} = useBcvRateSettings({
+  bcvRate,
+  bcvRateMeta,
+  localize,
 });
 const settings = ref({
   company_name: "",
@@ -503,22 +468,15 @@ const isRestoring = ref(false);
 const restoreStage = ref("");
 const autoStatus = ref(null);
 const showUploadModal = ref(false);
-const pwdForm = ref({ old_password: "", new_password: "", confirm_password: "" });
-const isChangingPwd = ref(false);
-const showPwd = ref({ old: false, new: false, confirm: false });
-const pwdConfirmTouched = ref(false);
-const pwdConfirmError = computed(() => {
-  if (!pwdConfirmTouched.value || !pwdForm.value.confirm_password) return "";
-  return pwdForm.value.new_password === pwdForm.value.confirm_password
-    ? ""
-    : localize("Las contraseñas no coinciden");
-});
-const canChangePassword = computed(
-  () =>
-    Boolean(pwdForm.value.old_password) &&
-    pwdForm.value.new_password.length >= 8 &&
-    pwdForm.value.new_password === pwdForm.value.confirm_password,
-);
+const {
+  pwdForm,
+  isChangingPwd,
+  showPwd,
+  pwdConfirmTouched,
+  pwdConfirmError,
+  canChangePassword,
+  changePassword,
+} = usePasswordChange({ showToast, localize });
 const sysVersion = ref({ version: "", build_date: "" });
 const lanInfo = ref({ ip: "", port: 8000, url: "" });
 const {
@@ -704,34 +662,8 @@ const {
   updatePgPassword,
   updateResult,
 });
-// Seguridad
-const changePassword = async () => {
-  if (!pwdForm.value.old_password) return showToast(localize("Ingresa tu contraseña actual"), "error");
-  if (pwdForm.value.new_password.length < 8) return showToast(localize("La nueva contraseña debe tener al menos 8 caracteres"), "error");
-  if (pwdForm.value.new_password !== pwdForm.value.confirm_password) return showToast(localize("Las contraseñas no coinciden"), "error");
-
-  isChangingPwd.value = true;
-  try {
-    const res = await systemApi.changePassword(
-      pwdForm.value.old_password,
-      pwdForm.value.new_password,
-    );
-    if (res.ok) {
-      showToast(localize("Contraseña actualizada. Iniciando sesión de nuevo..."), "success");
-      setTimeout(() => {
-        clearAuthStorage();
-        window.location.reload();
-      }, 1500);
-    } else {
-      showToast(await readApiError(res), "error");
-    }
-  } catch (e) { showToast(localize("Error de red"), "error"); } finally { isChangingPwd.value = false; }
-};
-
 // 通用配置
 const tExt = computed(() => buildBackupTextExt(localize));
-
-watch(bcvRate, (newVal) => { rateInput.value = newVal || 0; }, { immediate: true });
 
 watch(activeTab, (tab) => {
   if (tab === "fiscal_terminal") loadFiscalSetup();
