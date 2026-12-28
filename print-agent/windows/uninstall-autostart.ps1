@@ -1,4 +1,4 @@
-# Remove the per-user startup shortcut and stop the running agent.
+﻿# Remove the per-user startup shortcut and stop the running agent.
 $ErrorActionPreference = "SilentlyContinue"
 $startup = [Environment]::GetFolderPath("Startup")
 $shortcutPath = Join-Path $startup "NOVA POS Print Agent.lnk"

@@ -1,4 +1,4 @@
-# 把本机打印队列指向另一台机器的 NOVA print relay（TCP 9100）。
+﻿# 把本机打印队列指向另一台机器的 NOVA print relay（TCP 9100）。
 # 客户端收银机跑一次即可，不再依赖 Windows 共享打印 / SMB / 账户密码。
 #
 # 例：powershell -NoProfile -ExecutionPolicy Bypass -File setup-network-printer.ps1 -HostAddress 192.168.0.8

@@ -165,10 +165,12 @@ try {
         $config = Set-ConfigMap $config @{ relayEnabled = $false; printerName = $QueueName; relayPort = $RelayPort }
         Save-AgentConfig $config
 
-        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "setup-network-printer.ps1") `
-            -HostAddress $HostAddress -Port $RelayPort -QueueName $QueueName -DriverName $DriverName -Force
-        if ($LASTEXITCODE -ne 0) {
-            Write-Line "ERROR: 建打印机队列失败（详见上方输出）"
+        $setupOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "setup-network-printer.ps1") `
+            -HostAddress $HostAddress -Port $RelayPort -QueueName $QueueName -DriverName $DriverName -Force 2>&1
+        $setupCode = $LASTEXITCODE
+        if ($setupOut) { $setupOut | ForEach-Object { Write-Line ([string]$_) } }
+        if ($setupCode -ne 0) {
+            Write-Line "ERROR: 建打印机队列失败（退出码 $setupCode）"
             exit 2
         }
 

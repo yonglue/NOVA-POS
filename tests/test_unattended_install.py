@@ -113,3 +113,9 @@ def test_installer_resets_doctor_log_for_fresh_summary():
     assert "-Quiet -FreshLog -LogPath" in iss
     assert "[switch]$FreshLog" in doctor
     assert "if ($FreshLog)" in doctor
+
+
+def test_windows_print_agent_ps1_files_use_utf8_bom():
+    """Windows PowerShell 5.1 不带 BOM 会按 ANSI 解析含中文的脚本，可能直接语法报错。"""
+    for ps1 in sorted((ROOT / "print-agent/windows").glob("*.ps1")):
+        assert ps1.read_bytes()[:3] == b"\xef\xbb\xbf", ps1.name

@@ -1,4 +1,4 @@
-# Stop the print agent owned by this installation.
+﻿# Stop the print agent owned by this installation.
 param(
     [switch]$Quiet
 )

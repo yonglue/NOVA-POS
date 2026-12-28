@@ -1,4 +1,4 @@
-# Send raw ESC/POS bytes to a Windows print queue.
+﻿# Send raw ESC/POS bytes to a Windows print queue.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File raw-print.ps1 -PrinterName "POS-80" -FilePath "C:\tmp\ticket.bin"
 param(
     [Parameter(Mandatory = $true)][string]$PrinterName,
