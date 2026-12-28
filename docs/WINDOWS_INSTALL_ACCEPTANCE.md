@@ -124,3 +124,15 @@
 |---|---|
 | `WIN_CERT_PFX_BASE64` | 代码签名证书 pfx 的 base64；配置后自动签 `NovaPOS.exe` 与安装包 |
 | `WIN_CERT_PASSWORD` | pfx 密码 |
+## 2026-12-27 · 4.12.9 虚拟机升级验收记录（部分）
+
+环境：UTM Windows 虚拟机（Windows 10/11 界面语言西语），已安装 `4.12.8`，存在历史账号 2 个与 License 文件，无真实业务数据。
+
+- 安装包：`v4.12.9-build.41` Draft / `NovaPOS_Setup_4.12.9.exe` / 431,819,246 bytes / SHA256 `24d6619a98078bb78a7049fd88a47b048e104d15177a51329e09b8dcf5a7531f`。
+- 静默覆盖升级（`/VERYSILENT /PGPASSWORD=... /ROLE=none`）：退出码 `0`；服务 `NovaPOS-Backend`、`postgresql-x64-16` 运行中；`/api/health` 返回 `4.12.9`。
+- 数据保留：`post_install.log` 记录 `upgrade: custom .env settings preserved`、`upgrade detected accounts=2 - normal login, no Setup`；`license.json` 存在；生成 `backups\pre-upgrade-<时间>\` 备份目录。
+- 自动更新凭据：`instance\pg_super.txt` 生成；`superadmin.txt`、`.env`、`pg_super.txt` 经 `icacls` 核对仅保留 `SYSTEM` 与 `Administradores`（无 Users / Authenticated Users）。
+- 桌面端：从桌面快捷方式启动成功，显示登录页且页脚为 `v4.12.9`。
+- 登录：本机 `superadmin` + `superadmin.txt` 口令登录 API 成功（测试前该账号口令与 `.env` 不一致，按 `docs/OPERATIONS.md` 用 `reset-admin` + `TK_MASTER_PIN` 重置后通过）。
+- 本轮发现并修复：WebView2 注册表 GUID 写错导致桌面端误判未安装；本地化 Windows 下 `icacls` 使用英文组名导致 ACL 未收紧。
+- 未完成：交互式全新安装、打印主机/分机实际出纸、正式 Release 后的应用内自动更新链路、分机角色升级。

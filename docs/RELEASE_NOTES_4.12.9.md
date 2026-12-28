@@ -2,7 +2,7 @@
 
 > 更新日期：2026-12-27
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
-> 状态：**源码版本已就绪，Windows 安装包尚未构建，真机验收尚未完成**（构建与验收步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 状态：**Draft 构建 `v4.12.9-build.41` 已生成，虚拟机静默升级验收部分通过，正式发布前仍需完成真机全量验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
 
 ## 升级路径（重要）
 
@@ -40,8 +40,8 @@
 
 ## 构建与验收状态
 
-- [ ] 触发 `windows-build.yml` 生成 Draft，检查 `NovaPOS_Setup_4.12.9.exe` 与 `SHA256SUMS.txt`
+- [x] 触发 `windows-build.yml` 生成 Draft（`v4.12.9-build.41`），安装包 431,819,246 bytes / SHA256 `24d6619a98078bb78a7049fd88a47b048e104d15177a51329e09b8dcf5a7531f`
 - [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
-- [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（含 4.12.8 → 4.12.9 升级与自动更新链路）
+- [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录验证；打印出纸、交互式全新安装与自动更新链路待测）
 - [ ] 回填安装包 SHA256 与真机验收结果
 - [ ] 确认无误后推送 `v4.12.9` tag 转为正式 Release
