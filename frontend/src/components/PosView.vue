@@ -493,7 +493,6 @@
 
 <script setup>
 
-import { normalizeQty } from "../utils/quantity";
 
 import PosHeader from "./pos/PosHeader.vue";
 const PosReceivablesModal = defineAsyncComponent(() => import("./pos/PosReceivablesModal.vue"));
@@ -508,7 +507,7 @@ const ClientFormModal = defineAsyncComponent(() => import("./clients/ClientFormM
 
 const paymentPanelRef = ref(null);
 
-import { ref, computed, watch, nextTick, defineAsyncComponent } from "vue";
+import { ref, computed, watch, defineAsyncComponent } from "vue";
 import { apiFetch } from "../utils/api";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
@@ -526,6 +525,8 @@ import { usePosCheckoutConfirm } from "../composables/usePosCheckoutConfirm";
 import { usePosCheckoutFlow } from "../composables/usePosCheckoutFlow";
 import { usePosToast } from "../composables/usePosToast";
 import { usePosLifecycle } from "../composables/usePosLifecycle";
+import { usePosOverlays } from "../composables/usePosOverlays";
+import { usePosCartActions } from "../composables/usePosCartActions";
 import { usePosKeyboard } from "../composables/usePosKeyboard";
 import { usePosScanAdd } from "../composables/usePosScanAdd";
 import { usePosCartTotals } from "../composables/usePosCartTotals";
@@ -708,7 +709,6 @@ const updateCart = (newCart) => {
   if (!props.cartItems) return;
   emit("replace-cart", newCart || []);
 };
-const exitConfirmVisible = ref(false);
 let lastModalCloseAt = 0;
 let modalOpenAtEsc = false;
 const markModalClosed = () => {
@@ -903,23 +903,25 @@ watch(
   },
 );
 
-const quotationHistoryModalVisible = ref(false);
-const dailyFlowModalVisible = ref(false);
-const shiftReportModalVisible = ref(false);
-const wholesaleViewRef = ref(null);
-const shiftPendingFloat = ref(false);
-
-const pendingRequestId = ref(null);
-const pendingRequestIdSignature = ref(null);
-const makeRequestId = () => {
-  try {
-    return crypto.randomUUID();
-  } catch (e) {
-    return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
-};
-const helpModalVisible = ref(false);
-const checkoutSuccessVisible = ref(false);
+const {
+  exitConfirmVisible,
+  quotationHistoryModalVisible,
+  dailyFlowModalVisible,
+  shiftReportModalVisible,
+  wholesaleViewRef,
+  shiftPendingFloat,
+  pendingRequestId,
+  pendingRequestIdSignature,
+  makeRequestId,
+  helpModalVisible,
+  checkoutSuccessVisible,
+  openQuotationHistoryModal,
+  openShiftReportModal,
+  openShiftCloseFromFlow,
+  refreshShiftStatus,
+  confirmExitPos,
+  executeExitPos,
+} = usePosOverlays({ emit, isFiscalCheckout });
 
 const { toastMessage, toastType, showToast, clearToastTimer } = usePosToast({
   resetScanBuffer: () => resetScanBuffer(),
@@ -1006,51 +1008,17 @@ const {
   localizeTemplate,
   showToast,
 });
-const moveCartSelection = (delta) => {
-  const length = props.cartItems.length;
-  if (!length) return;
-  const current =
-    selectedCartIndex.value < 0
-      ? (delta > 0 ? 0 : length - 1)
-      : selectedCartIndex.value;
-  selectedCartIndex.value = Math.min(
-    length - 1,
-    Math.max(0, current + (selectedCartIndex.value < 0 ? 0 : delta)),
-  );
-  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(selectedCartIndex.value));
-};
-
-const adjustSelectedQty = (delta) => {
-  const index = selectedCartIndex.value;
-  const item = props.cartItems[index];
-  if (!item) return;
-  cartTableRef.value?.adjustQty(index, delta);
-  const allowDecimal =
-    (item.unit_code || "base") === "base" &&
-    Boolean(item.base_unit_allows_decimal);
-  lastScan.value = {
-    status: "ok",
-    code: item.code || "",
-    name: item.name || "",
-    quantity: normalizeQty(Number(item.quantity || 1) + delta, {
-      allowDecimal,
-      min: allowDecimal ? 0.001 : 1,
-    }),
-  };
-  nextTick(() => cartTableRef.value?.scrollToCartIndex?.(index));
-};
-
-const handleStockError = (part) => {
-  showScanError(part?.code || "", tExt.value.toastStockError);
-  showToast(`${tExt.value.toastStockError}: ${part?.code || ""}`, "error");
-};
-
-
-const focusSearch = () => {
-  nextTick(() => scanBarRef.value?.focus?.());
-};
-
-
+const { moveCartSelection, adjustSelectedQty, handleStockError, focusSearch } =
+  usePosCartActions({
+    props,
+    selectedCartIndex,
+    cartTableRef,
+    lastScan,
+    showScanError,
+    showToast,
+    tExt,
+    scanBarRef,
+  });
 
 const { wholesaleDisplayPayload, openCustomerDisplay, celebrateOnDisplay } =
   usePosCustomerDisplay({
@@ -1154,33 +1122,6 @@ const refreshAfterWholesale = async () => {
   }
 };
 
-const openQuotationHistoryModal = () => {
-  quotationHistoryModalVisible.value = true;
-};
-const openShiftReportModal = () => {
-  if (!isFiscalCheckout.value) {
-    dailyFlowModalVisible.value = true;
-    return;
-  }
-  shiftReportModalVisible.value = true;
-};
-const openShiftCloseFromFlow = () => {
-  dailyFlowModalVisible.value = false;
-  shiftReportModalVisible.value = true;
-};
-const refreshShiftStatus = async () => {
-  try {
-    const res = await apiFetch("/api/pos/shifts/current");
-    if (!res.ok) {
-      shiftPendingFloat.value = false;
-      return;
-    }
-    const data = await res.json();
-    shiftPendingFloat.value = Boolean(data?.shift?.opening_float_pending);
-  } catch {
-    shiftPendingFloat.value = false;
-  }
-};
 const {
   refundApprovalVisible,
   refundApprovalError,
@@ -1207,14 +1148,6 @@ const {
   localize,
   tExt,
 });
-
-const confirmExitPos = () => {
-  exitConfirmVisible.value = true;
-};
-const executeExitPos = () => {
-  exitConfirmVisible.value = false;
-  emit("exit-pos");
-};
 
 const {
   modeSwitchConfirmVisible,
