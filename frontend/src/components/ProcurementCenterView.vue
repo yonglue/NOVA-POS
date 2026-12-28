@@ -363,29 +363,6 @@
       @submit="submitPO"
     />
 
-    <!-- 新建供应商弹窗 -->
-    <BaseModal
-      :visible="isSupplierModalVisible"
-      :title="tExt.newSupTitle"
-      size="xl"
-      body-class="p-3 sm:p-4"
-      panel-class="max-h-[96vh]"
-      @update:visible="isSupplierModalVisible = $event"
-    >
-      <SupplierFormFields v-model="newSupplierForm" />
-
-      <template #footer>
-        <div class="flex justify-end gap-2">
-          <AppButton variant="secondary" size="md" @click="isSupplierModalVisible = false">
-            {{ t.common.cancel || "Cancelar" }}
-          </AppButton>
-          <AppButton variant="primary" size="md" write-action data-kb-submit :loading="isSavingSupplier" @click="saveNewSupplier">
-            {{ tExt.saveSupBtn }}
-          </AppButton>
-        </div>
-      </template>
-    </BaseModal>
-
     <!-- 部分收货弹窗 -->
     <PurchaseReceiveModal
       v-model:visible="isReceiveModalVisible"
@@ -406,20 +383,6 @@
       :localize="localize"
       @fill-all="fillReceiveAll"
       @submit="submitReceive()"
-    />
-
-    <!-- 采购价异常确认 / 管理员授权 -->
-    <ApprovalPasswordModal
-      :visible="priceAnomalyVisible"
-      :title="$tv('Precio de compra anormal')"
-      :message="priceAnomalyMessage"
-      :require-password="priceAnomalyRequiresAdmin"
-      :confirm-text="priceAnomalyRequiresAdmin ? $tv('Autorizar recepción') : $tv('Continuar')"
-      :cancel-text="$tv('Cancelar')"
-      :loading="isReceiving"
-      :error="priceAnomalyError"
-      @cancel="closePriceAnomaly"
-      @confirm="handlePriceAnomalyConfirm"
     />
 
     <!-- 采购退货弹窗 -->
@@ -444,18 +407,27 @@
       @submit="submitReturn"
     />
 
-    <!-- 确认弹窗 -->
-    <ConfirmDialog
-      write-action
-      :visible="isConfirmVisible"
-      :title="confirmTitle"
-      :message="confirmMessage"
-      :cancel-text="t.value?.common?.cancel || 'Cancel'"
-      :confirm-text="tExt.confirmBtn"
-      @cancel="isConfirmVisible = false"
-      @confirm="executeConfirm"
-    />
   </div>
+
+  <ProcurementModals
+    v-model:supplier-visible="isSupplierModalVisible"
+    v-model:new-supplier-form="newSupplierForm"
+    v-model:price-anomaly-visible="priceAnomalyVisible"
+    v-model:confirm-visible="isConfirmVisible"
+    :t="t"
+    :t-ext="tExt"
+    :is-saving-supplier="isSavingSupplier"
+    :price-anomaly-message="priceAnomalyMessage"
+    :price-anomaly-requires-admin="priceAnomalyRequiresAdmin"
+    :price-anomaly-error="priceAnomalyError"
+    :is-receiving="isReceiving"
+    :confirm-title="confirmTitle"
+    :confirm-message="confirmMessage"
+    @save-supplier="saveNewSupplier"
+    @cancel-price-anomaly="closePriceAnomaly"
+    @confirm-price-anomaly="handlePriceAnomalyConfirm"
+    @confirm="executeConfirm"
+  />
 
   <PdfPreviewModal
     v-model:visible="pdfPreviewVisible"
@@ -476,6 +448,8 @@
 
 <script setup>
 import { usePurchaseOrderForm } from "../composables/usePurchaseOrderForm";
+import { useProcurementDialogs } from "../composables/useProcurementDialogs";
+import ProcurementModals from "./procurement/ProcurementModals.vue";
 import { usePurchaseOrderActions } from "../composables/usePurchaseOrderActions";
 import { useProcurementLists } from "../composables/useProcurementLists";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
@@ -492,10 +466,7 @@ import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
-import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import SuppliersView from "./SuppliersView.vue";
-import SupplierFormFields from "./procurement/SupplierFormFields.vue";
-import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
@@ -503,7 +474,6 @@ import BaseTable from "./ui/BaseTable.vue";
 import StatusBadge from "./ui/StatusBadge.vue";
 import BasePagination from "./ui/BasePagination.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
-import BaseModal from "./ui/BaseModal.vue";
 import { formatMoney } from "../utils/money";
 import { formatQty, qtyStep } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
@@ -725,78 +695,6 @@ const onTabChange = (value) => {
   nextTick(() => focusFirstField());
 };
 
-const isConfirmVisible = ref(false);
-const confirmTitle = ref("");
-const confirmMessage = ref("");
-let confirmCallback = null;
-
-const showConfirm = (title, message, action) => {
-  confirmTitle.value = title;
-  confirmMessage.value = message;
-  confirmCallback = action;
-  isConfirmVisible.value = true;
-};
-
-const executeConfirm = async () => {
-  if (confirmCallback) await confirmCallback();
-  isConfirmVisible.value = false;
-};
-
-const handleKeydown = (e) => {
-  if (e.key === "Escape") {
-    if (showSupplierDropdown.value) {
-      showSupplierDropdown.value = false;
-      return;
-    }
-    if (isConfirmVisible.value) isConfirmVisible.value = false;
-    else if (isReturnModalVisible.value) isReturnModalVisible.value = false;
-    else if (isSupplierModalVisible.value) isSupplierModalVisible.value = false;
-    else if (isCreateModalVisible.value) isCreateModalVisible.value = false;
-  }
-};
-
-const openOrderModal = (order) => {
-  currentOrderDetail.value = order;
-  isOrderModalVisible.value = true;
-};
-
-const openSuggestionModal = (item) => {
-  currentSuggestion.value = item;
-  isSuggestionModalVisible.value = true;
-};
-
-const addSuggestionToCart = () => {
-  if (!currentSuggestion.value) return;
-  if (!selectedSuggestionIds.value.includes(currentSuggestion.value.code)) {
-    selectedSuggestionIds.value.push(currentSuggestion.value.code);
-  }
-  isSuggestionModalVisible.value = false;
-  showToast("" + tExt.value.addToPo);
-};
-
-
-const cancelOrder = (id) => {
-  showConfirm(
-    tExt.value.confirmVoidTitle,
-    tExt.value.confirmVoidMsg,
-    async () => {
-      try {
-        const res = await apiFetch(`/api/purchase-orders/${id}/cancel`, {
-          method: "PUT",
-        });
-        if (res.ok) {
-          showToast("" + tExt.value.toastOrderVoided);
-          fetchOrders();
-          if (currentOrderDetail.value?.id === id)
-            isOrderModalVisible.value = false;
-        }
-      } catch (e) {
-        showToast(t.value?.common_extra?.updateError || "Error al actualizar");
-      }
-    },
-  );
-};
-
 const getSupplierDebt = (id) => {
   const sup = suppliersList.value.find((s) => s.id === id);
   return sup ? sup.debt_usd || 0 : 0;
@@ -892,7 +790,7 @@ const {
 } = useProcurementLists({
   tExt,
   showToast,
-  showConfirm,
+  showConfirm: (...args) => showConfirm(...args),
   canViewSupplierDebt,
   focusFirstField,
   fetchOrders,
@@ -1033,6 +931,32 @@ const {
   getSupplierName,
 });
 
+const {
+  isConfirmVisible,
+  confirmTitle,
+  confirmMessage,
+  showConfirm,
+  executeConfirm,
+  handleKeydown,
+  openOrderModal,
+  openSuggestionModal,
+  addSuggestionToCart,
+  cancelOrder,
+} = useProcurementDialogs({
+  showSupplierDropdown,
+  isReturnModalVisible,
+  isSupplierModalVisible,
+  isCreateModalVisible,
+  isOrderModalVisible,
+  currentOrderDetail,
+  isSuggestionModalVisible,
+  currentSuggestion,
+  selectedSuggestionIds,
+  fetchOrders,
+  showToast,
+  t,
+  tExt,
+});
 
 onMounted(() => {
   fetchOrders();
