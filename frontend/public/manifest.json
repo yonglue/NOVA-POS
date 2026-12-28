@@ -28,6 +28,47 @@
       "purpose": "maskable"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "Inventario",
+      "short_name": "Inventario",
+      "description": "Consultar y gestionar productos e inventario",
+      "url": "/?tab=products",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png?v=4.12.9",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Pedidos",
+      "short_name": "Pedidos",
+      "description": "Ver historial de pedidos y ventas",
+      "url": "/?tab=transactions",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png?v=4.12.9",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Clientes",
+      "short_name": "Clientes",
+      "description": "Gestionar clientes y cuentas por cobrar",
+      "url": "/?tab=clients",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png?v=4.12.9",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
   "categories": [
     "business",
     "productivity",

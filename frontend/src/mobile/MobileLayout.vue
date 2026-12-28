@@ -331,7 +331,12 @@ onUnmounted(() => {
 });
 
 const { getMobileTabs } = usePlugins();
-const activeTab = ref("home");
+const readInitialTabFromUrl = () => {
+  if (typeof window === "undefined") return "home";
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return tab || "home";
+};
+const activeTab = ref(readInitialTabFromUrl());
 const targetOrderId = ref(null);
 const targetOrder = ref(null);
 const targetStockFilter = ref(null);

@@ -152,7 +152,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted, onActivated } from "vue";
+import { computed, ref, watch, onActivated } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { fetchMobileCached } from "./offline";
 import { useAuth } from "../composables/useAuth";
@@ -174,25 +175,56 @@ import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
 const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 
-const storeName = ref("");
 const { currentUserObj } = useAuth();
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
 );
-const recentOrders = ref([]);
-const ordersLoading = ref(true);
-const ordersError = ref(false);
 const reportRef = ref(null);
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
 const canViewPayments = computed(() => hasPermission("clients:view"));
 const canViewFinancial = computed(() => hasPermission("financial:view"));
 
+// ====== 首页数据查询：统一走 TanStack Query，保留 fetchMobileCached 离线快照 ======
+const headerQuery = useQuery({
+  queryKey: ["mobile", "settings"],
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/settings");
+    if (!res.ok) throw new Error("settings_load_failed");
+    return res.data || {};
+  },
+  staleTime: 60_000,
+});
+const storeName = computed(() => headerQuery.data.value?.company_name || "");
+
+const ordersQuery = useQuery({
+  queryKey: ["mobile", "recent-orders"],
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/pos/orders/paginated?page=1&page_size=20");
+    if (!res.ok) throw new Error("orders_load_failed");
+    const data = res.data;
+    return Array.isArray(data) ? data : (data?.items || []);
+  },
+});
+const recentOrders = computed(() => ordersQuery.data.value || []);
+const ordersLoading = computed(() => ordersQuery.isPending.value);
+const ordersError = computed(() => ordersQuery.isError.value);
+
+const paymentsQuery = useQuery({
+  queryKey: ["mobile", "recent-payments"],
+  enabled: canViewPayments,
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/clients/analytics/debt-summary?limit=20");
+    if (!res.ok) throw new Error("payments_load_failed");
+    return Array.isArray(res.data?.recent_payments) ? res.data.recent_payments : [];
+  },
+});
+const recentPayments = computed(() => (canViewPayments.value ? (paymentsQuery.data.value || []) : []));
+const paymentsLoading = computed(() => canViewPayments.value && paymentsQuery.isPending.value);
+const paymentsError = computed(() => canViewPayments.value && paymentsQuery.isError.value);
+
 // ====== 首页流水框：回款记录 / 订单 / 热销 共用一个框切换 ======
 const feedTab = ref("payments");
-const recentPayments = ref([]);
-const paymentsLoading = ref(true);
-const paymentsError = ref(false);
 const reportTopProducts = ref([]);
 const topProductsLoading = ref(true);
 
@@ -246,33 +278,9 @@ const onTopProducts = (payload) => {
   topProductsLoading.value = Boolean(payload?.loading);
 };
 
-let paymentsRequestSeq = 0;
-const loadRecentPayments = async (silent = false) => {
-  const seq = ++paymentsRequestSeq;
-  if (!canViewPayments.value) {
-    recentPayments.value = [];
-    paymentsLoading.value = false;
-    return;
-  }
-  if (!silent) {
-    paymentsLoading.value = true;
-    paymentsError.value = false;
-  }
-  try {
-    const res = await fetchMobileCached("/api/clients/analytics/debt-summary?limit=20");
-    if (seq !== paymentsRequestSeq) return;
-    if (!res.ok) throw new Error("payments_load_failed");
-    const data = res.data;
-    recentPayments.value = Array.isArray(data?.recent_payments) ? data.recent_payments : [];
-    paymentsError.value = false;
-  } catch (error) {
-    if (seq !== paymentsRequestSeq) return;
-    console.error(error);
-    if (!silent) paymentsError.value = true;
-  } finally {
-    if (seq === paymentsRequestSeq) paymentsLoading.value = false;
-  }
-};
+const loadRecentPayments = () => (canViewPayments.value ? paymentsQuery.refetch() : Promise.resolve());
+const loadRecentOrders = () => ordersQuery.refetch();
+const loadHeader = () => headerQuery.refetch();
 
 const switchTab = (tabName) => {
   window.dispatchEvent(new CustomEvent('switch-mobile-tab', { detail: tabName }));
@@ -286,62 +294,19 @@ const openOrder = (order) => {
   );
 };
 
-let ordersRequestSeq = 0;
-const loadRecentOrders = async (silent = false) => {
-  const seq = ++ordersRequestSeq;
-  if (!silent) {
-    ordersLoading.value = true;
-    ordersError.value = false;
-  }
-  try {
-    const res = await fetchMobileCached("/api/pos/orders/paginated?page=1&page_size=20");
-    if (seq !== ordersRequestSeq) return;
-    if (!res.ok) throw new Error("orders_load_failed");
-    const data = res.data;
-    recentOrders.value = Array.isArray(data) ? data : (data?.items || []);
-    ordersError.value = false;
-  } catch (error) {
-    if (seq !== ordersRequestSeq) return;
-    console.error(error);
-    if (!silent) ordersError.value = true;
-  } finally {
-    if (seq === ordersRequestSeq) ordersLoading.value = false;
-  }
-};
-
-let headerRequestSeq = 0;
-const loadHeader = async () => {
-  const seq = ++headerRequestSeq;
-  try {
-    const res = await fetchMobileCached("/api/settings");
-    if (seq !== headerRequestSeq || !res.ok) return;
-    const settings = res.data;
-    storeName.value = settings?.company_name || "";
-  } catch (error) {
-    if (seq !== headerRequestSeq) return;
-    console.error(error);
-  }
-};
-
 const handleQuickSaved = () => {
   notifyClientsChanged({ source: "mobile-quick-action" });
   loadHeader();
 };
 
 const refresh = async () => {
-  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(true), loadRecentPayments(true), loadHeader()]);
+  await Promise.allSettled([reportRef.value?.refresh(), loadRecentOrders(), loadRecentPayments(), loadHeader()]);
 };
 defineExpose({ refresh });
 
 useClientsChanged(() => {
-  loadRecentPayments(true);
-  loadRecentOrders(true);
-});
-
-onMounted(() => {
-  loadHeader();
-  loadRecentOrders();
   loadRecentPayments();
+  loadRecentOrders();
 });
 
 const ACTIVATE_REFRESH_MS = 15_000;
@@ -358,8 +323,8 @@ onActivated(() => {
   // 切回首页静默刷新销售数字与流水；汇率只在首次/回到前台时刷新，避免每次切 Tab 都请求 BCV。
   Promise.allSettled([
     reportRef.value?.refreshReport?.(true),
-    loadRecentOrders(true),
-    loadRecentPayments(true),
+    loadRecentOrders(),
+    loadRecentPayments(),
     loadHeader(),
   ]);
 });

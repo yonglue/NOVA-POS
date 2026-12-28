@@ -1,5 +1,6 @@
 import { defineComponent, h, nextTick, shallowRef } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../utils/api", () => ({
@@ -75,9 +76,15 @@ describe("MobileReportsView 成本缺失提醒", () => {
   });
 
   it("同一次登录会话只提示一次，切走再回到首页也不重复弹出", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     const wrapper = mount(Host, {
       attachTo: document.body,
-      global: { config: { globalProperties: { $tv: (text) => text } } },
+      global: {
+        plugins: [[VueQueryPlugin, { queryClient }]],
+        config: { globalProperties: { $tv: (text) => text } },
+      },
     });
     await settle();
     expect(wrapper.find('[data-testid="cost-incomplete-banner"]').exists()).toBe(true);
