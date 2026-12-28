@@ -48,7 +48,7 @@
 ### P3
 - 已启动历史大文件拆分：`SuppliersView.vue` 的删除/未保存/作废付款弹窗迁至 `suppliers/SupplierConfirmDialogs.vue`，文案字典迁至 `suppliers/supplierTextExt.js`，未付单据逻辑迁至 `useSupplierUnpaidDocs.js`，表格列定义迁至 `supplierTableColumns.js`，付款/分配/凭证/作废付款逻辑迁至 `useSupplierPayments.js`（1526 → 1066 行）。
 - `WholesaleOrderView.vue` 挂单/取单迁至 `useWholesaleHoldOrders.js`，当场收款面板状态与快捷键迁至 `useWholesalePayment.js`（1907 → 1649 行）。
-- `ContabilidadView.vue` 表格列与标签格式化迁至 `accounting/contabilidadConfig.js`，IVA 代扣台账模板迁至 `accounting/AccountingWithholdingsPanel.vue`，代扣加载/登记/导入迁至 `useAccountingWithholdings.js`（1764 → 1406 行）。
-- 历史超大文件仍存在：`WholesaleOrderView.vue` 1649、`App.vue` 1567、`PosCartTable.vue` 1480、`ReportsView.vue` 1436、`ContabilidadView.vue` 1406 等，建议后续单独排期拆。
+- `ContabilidadView.vue` 表格列与标签格式化迁至 `accounting/contabilidadConfig.js`，IVA 代扣台账模板迁至 `accounting/AccountingWithholdingsPanel.vue`，代扣加载/登记/导入迁至 `useAccountingWithholdings.js`，税籍/锁账/重发/导出/Z 报表动作迁至 `useAccountingActions.js`（1764 → 1152 行）。
+- 历史超大文件仍存在：`WholesaleOrderView.vue` 1649、`App.vue` 1567、`PosCartTable.vue` 1480、`ReportsView.vue` 1436、`ContabilidadView.vue` 1152 等，建议后续单独排期拆。
 - 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
 - 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。
