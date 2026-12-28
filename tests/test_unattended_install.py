@@ -119,3 +119,17 @@ def test_windows_print_agent_ps1_files_use_utf8_bom():
     """Windows PowerShell 5.1 不带 BOM 会按 ANSI 解析含中文的脚本，可能直接语法报错。"""
     for ps1 in sorted((ROOT / "print-agent/windows").glob("*.ps1")):
         assert ps1.read_bytes()[:3] == b"\xef\xbb\xbf", ps1.name
+
+
+def test_installer_resets_print_role_log_before_each_run():
+    iss = _iss()
+    role = (ROOT / "print-agent/windows/configure-role.ps1").read_text(encoding="utf-8-sig")
+    lines = [line for line in iss.splitlines() if "configure-role.ps1" in line and line.lstrip().startswith("Filename:")]
+    assert len(lines) == 2
+    for line in lines:
+        assert "-FreshLog -LogPath" in line
+        assert "print-role.log" in line
+    assert any("-Role host" in line and "-FreshLog" in line for line in lines)
+    assert any("-Role client" in line and "-FreshLog" in line for line in lines)
+    assert "[switch]$FreshLog" in role
+    assert "if ($FreshLog -and $LogPath" in role

@@ -99,8 +99,8 @@ Filename: "{app}\deploy\redist\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/si
 #endif
 ; 1) 按角色写配置：主机开中继并探测队列名、放行 9100；客户端建 TCP/IP 端口与 POS-80 队列。
 ;    这两步需要管理员身份（建端口、改防火墙），所以不加 runasoriginaluser。
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintHost
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintClient
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role host -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintHost
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\print-agent\windows\configure-role.ps1"" -Role client -HostFile ""{tmp}\novapos-print-host.txt"" -RelayPort 9100 -QueueName ""POS-80"" -FreshLog -LogPath ""{app}\logs\print-role.log"""; Flags: runhidden waituntilterminated postinstall; Check: IsPrintClient
 ; 2) print-agent 的登录自启由这里装。过去是 runhidden + nowait + skipifsilent：
 ; 脚本一失败，安装器照样显示"成功"，用户只会发现打印没反应。
 ; 现在等它跑完、把过程写进 logs\print-agent-install.log，失败由 [Code] 在

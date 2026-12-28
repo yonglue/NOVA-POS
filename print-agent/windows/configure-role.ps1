@@ -9,7 +9,8 @@ param(
     [int]$RelayPort = 9100,
     [string]$QueueName = "POS-80",
     [string]$DriverName = "Generic / Text Only",
-    [string]$LogPath = ""
+    [string]$LogPath = "",
+    [switch]$FreshLog
 )
 
 $ErrorActionPreference = "Stop"
@@ -87,6 +88,9 @@ function Test-ClientReady {
 }
 
 try {
+    if ($FreshLog -and $LogPath -and (Test-Path -LiteralPath $LogPath)) {
+        Remove-Item -LiteralPath $LogPath -Force -ErrorAction SilentlyContinue
+    }
     $config = Read-AgentConfig
     $mode = $Role
 
