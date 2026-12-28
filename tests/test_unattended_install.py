@@ -91,3 +91,10 @@ def test_rescue_password_is_preserved_on_upgrade_in_both_install_scripts():
         assert "TK_SUPERADMIN_PASSWORD=" in text, rel
         assert r'if exist "%INSTALL_DIR%\.env"' in text, rel
         assert 'if defined OLD_SUPER set "SUPER_PASS=!OLD_SUPER!"' in text, rel
+
+
+def test_print_agent_start_waits_for_ports_before_doctor():
+    """代理刚拉起时端口尚未监听，必须等就绪后再让安装器跑 doctor，避免误报。"""
+    text = (ROOT / "print-agent/windows/install-autostart.ps1").read_text(encoding="utf-8-sig")
+    assert "Wait-PortListening 8899 15" in text
+    assert "Wait-PortListening $relayPort 15" in text

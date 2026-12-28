@@ -13,7 +13,7 @@
 #define MyAppExeName "NovaPOS.exe"
 #define PgInstallerName "postgresql-16.x-windows-x64.exe"
 #define PrintAgentPayload "..\dist\win\novapos-print-agent-win64"
-#define WEBVIEW2_GUID "{F3017226-F98A-4B49-8F2D-9C9A3F0F5E1A}"
+#define WEBVIEW2_GUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 [Setup]
 AppId={{2C7A9E14-88B3-4F62-9D5A-6F1E3B7C4A21}

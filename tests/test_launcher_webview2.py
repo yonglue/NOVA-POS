@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import launcher
@@ -58,6 +59,15 @@ def _values(*, hklm_wow=None, hklm=None, hkcu=None):
 def test_webview2_client_guid_matches_microsoft_registry_key():
     # 固定为 Edge WebView2 Runtime 的真实注册表 GUID，防止手误写成假 GUID 导致误判「未安装」。
     assert launcher.WEBVIEW2_CLIENT_GUID == "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
+def test_installer_webview2_guid_matches_launcher():
+    # 安装器里内联的 GUID 也必须一致；否则每次安装都会误判缺 Runtime 并重复拉起引导程序。
+    iss = Path(__file__).resolve().parents[1] / "deploy" / "NovaPOS.iss"
+    text = iss.read_text(encoding="utf-8-sig")
+    match = re.search(r'^#define\s+WEBVIEW2_GUID\s+"([^"]+)"', text, re.MULTILINE)
+    assert match is not None
+    assert match.group(1) == launcher.WEBVIEW2_CLIENT_GUID
 
 
 def test_non_windows_platform_is_always_available():
