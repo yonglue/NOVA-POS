@@ -315,9 +315,10 @@ async function confirmAndPrint(approval = null) {
       });
 
       emit("clear-cart");
+      paymentSplit.value = { cardPos: 0, biopago: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
       igtfAmountUsd.value = 0;
-        paymentReference.value = "";
-      localQuoteClientName.value = "";
+      paymentReference.value = "";
+      localQuoteClientName.value = "Cliente general";
       localQuoteClientId.value = null;
       quoteClientRif.value = "";
       discountOverride.value = null;
@@ -328,6 +329,7 @@ async function confirmAndPrint(approval = null) {
       priceApprovalVisible.value = false;
       priceApprovalItems.value = [];
       priceApprovalError.value = "";
+      checkoutModalVisible.value = false;
       emit("generate-quote");
       checkoutSuccessVisible.value = true;
       setTimeout(() => {

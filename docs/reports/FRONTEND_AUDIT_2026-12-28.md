@@ -1,0 +1,47 @@
+# 前端专项审计记录（2026-12-28）
+
+范围：`frontend/src` 全量 Vue/JS（约 7.4 万行 Vue），重点检查拆分回归、模板契约、运行时正确性、认证/离线队列、安全与工程基线。
+
+## 一、自动化检查结果
+
+| 检查项 | 结果 |
+| --- | --- |
+| `npm run lint`（含 `vue/no-undef-properties: error`） | 通过，0 error |
+| `npm run typecheck` | 通过 |
+| `npm run ui:check` | 通过 |
+| `npm run i18n:check` | 通过（4 个页面未发现硬编码 label） |
+| `npm run build` | 通过 |
+| `npm run test:unit -- --run` | 89 文件 / 385 用例通过 |
+| TDZ 静态扫描（顶层 eager 引用） | 无问题 |
+| immediate watch/watchEffect 初始化顺序扫描 | 无问题 |
+| 模板未定义变量扫描（`vue/no-undef-properties` 全量） | 0 处 |
+| `npm audit --omit=dev` | 当前 npmmirror registry 不支持 audit 接口，需换官方 registry 或 CI 执行 |
+
+## 二、已修复问题
+
+### P0/P1（已修）
+
+1. **模板拆分回归（`da4702b5`）**
+   - 设置页 7 个子面板残留 `activeTab` / 父级事件名 / `logoInput` / `isLoadingRateHistory` 等引用，导致设置页空白、按钮无响应。
+   - 采购 4 个弹窗残留父级 `isOrderModalVisible` 等变量，导致弹窗打不开。
+   - 修复并新增 `vue/no-undef-properties` error 规则防回归。
+2. **离线结账状态未清理（本次提交）**
+   - `usePosCheckoutConfirm` 的 202 离线入队分支成功后未关闭支付面板、未重置 `paymentSplit`，且把客户名清成空字符串；下一单会带上一单的分摊金额且面板停留在打开状态。
+   - 已补齐：关闭支付面板、重置分摊为全 0、客户名恢复 `Cliente general`。
+
+## 三、待跟进（按优先级）
+
+### P1
+- 打印/标签链路（`utils/print/*`、`mobile/labelPrint.js`）中的 HTML 拼接与 `document.write` 需人工复核所有业务字段转义（当前未发现直接 `v-html` 注入点，`statement.js` 为 DOM 模板克隆）。
+- 为 `usePosCheckoutConfirm` 增加离线分支回归单测（当前无该 composable 测试）。
+
+### P2
+- `components/ui/BaseInput.vue` 的 `safeEval` 使用 `new Function`；输入已限制为数字和 `+ - * / ( ) .`，无直接注入风险，但不符合严格 CSP，建议替换为小型算术解析器。
+- `utils/api.js` 的 `apiFetch` 会就地 `delete options.silent/offline`，调用方复用 options 时会丢参数；建议解构出独立变量。
+- `composables/useAuth.js` 的 focus/online/visibilitychange 监听与 60 秒轮询、`useTheme`/`useCapabilities` 的模块级监听无清理函数（单页生命周期可接受，HMR/测试场景会累积）。
+- 93 处 `console.error`，生产环境可考虑接入日志开关或上报。
+
+### P3
+- 历史超大文件仍存在：`WholesaleOrderView.vue` 1907、`ContabilidadView.vue` 1764、`App.vue` 1567、`SuppliersView.vue` 1526、`PosCartTable.vue` 1480、`ReportsView.vue` 1436 等，建议后续单独排期拆。
+- 引入 `vue-tsc` 做模板类型检查，并统计单测覆盖率基线。
+- 依赖漏洞审计改在可访问官方 npm advisory 的网络/CI 执行。
