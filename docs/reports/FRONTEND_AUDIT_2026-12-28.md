@@ -29,15 +29,19 @@
    - `usePosCheckoutConfirm` 的 202 离线入队分支成功后未关闭支付面板、未重置 `paymentSplit`，且把客户名清成空字符串；下一单会带上一单的分摊金额且面板停留在打开状态。
    - 已补齐：关闭支付面板、重置分摊为全 0、客户名恢复 `Cliente general`。
 
-## 三、待跟进（按优先级）
+## 三、复核完成项（第二轮）
 
-### P1
-- 打印/标签链路（`utils/print/*`、`mobile/labelPrint.js`）中的 HTML 拼接与 `document.write` 需人工复核所有业务字段转义（当前未发现直接 `v-html` 注入点，`statement.js` 为 DOM 模板克隆）。
-- 为 `usePosCheckoutConfirm` 增加离线分支回归单测（当前无该 composable 测试）。
+### P1（已完成）
+- **打印/标签转义复核**：`utils/print/pdfPreview.js`、`utils/print/receipt.js`、`mobile/labelPrint.js` 的文本/字段输出均经过 `esc`/`escapeHtml`，颜色走 `safeColor` 白名单，自定义元素文本转义，二维码属性转义；未发现直接 `v-html` 或未转义业务字段注入点；`statement.js` 为隐藏 DOM 模板克隆，`BarcodeSvg` 先清空容器再插入生成 SVG，安全。
+- **离线结账回归单测**：新增 `composables/usePosCheckoutConfirm.test.js`，覆盖 202 离线入队后关闭支付面板、重置分摊/客户/请求号/成功提示与离线小票打印。
 
-### P2
+### P2（部分完成）
+- 已修复 `utils/api.js` 的 `apiFetch` 原地修改 `options` 问题（改为解构 `silent/offline/requestId`，不再传给底层 fetch），并新增 `utils/api.test.js` 回归测试。
+
+## 四、待跟进（按优先级）
+
+### P2（剩余）
 - `components/ui/BaseInput.vue` 的 `safeEval` 使用 `new Function`；输入已限制为数字和 `+ - * / ( ) .`，无直接注入风险，但不符合严格 CSP，建议替换为小型算术解析器。
-- `utils/api.js` 的 `apiFetch` 会就地 `delete options.silent/offline`，调用方复用 options 时会丢参数；建议解构出独立变量。
 - `composables/useAuth.js` 的 focus/online/visibilitychange 监听与 60 秒轮询、`useTheme`/`useCapabilities` 的模块级监听无清理函数（单页生命周期可接受，HMR/测试场景会累积）。
 - 93 处 `console.error`，生产环境可考虑接入日志开关或上报。
 

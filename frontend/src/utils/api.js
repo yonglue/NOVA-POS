@@ -290,18 +290,22 @@ export const setOfflineEnqueue = (fn) => {
   _offlineEnqueue = fn;
 };
 
+/**
+ * @param {string} url
+ * @param {RequestInit & { silent?: boolean, offline?: { queueOnFail?: boolean } | null, requestId?: string }} [options]
+ */
 export const apiFetch = async (url, options = {}) => {
   const token = getToken();
+  // 不修改调用方传入的 options（复用的配置对象不会因 silent/offline/requestId 被删掉）
+  const { silent: silentOpt, offline: offlineOpt, requestId, ...fetchOptions } = options;
 
   // 新增：支持 silent 模式，例如后台轮询、心跳请求不需要全局弹窗
-  const silent = options.silent || false;
-  delete options.silent;
-  const offline = options.offline || null;
-  delete options.offline;
+  const silent = silentOpt || false;
+  const offline = offlineOpt || null;
 
   // FormData 必须让浏览器自动带 multipart boundary，不能手动指定 Content-Type
   const isFormData =
-    typeof FormData !== "undefined" && options.body instanceof FormData;
+    typeof FormData !== "undefined" && fetchOptions.body instanceof FormData;
 
   const headers = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
@@ -322,11 +326,11 @@ export const apiFetch = async (url, options = {}) => {
           "X-Device-Id": getDeviceId(),
           "X-Install-Id": getInstallId(),
         }),
-    ...(options.headers || {}),
+    ...(fetchOptions.headers || {}),
   };
 
   // 新增：自动生成并注入 X-Request-Id（防重复提交幂等）
-  if (options.requestId) headers["X-Request-Id"] = options.requestId;
+  if (requestId) headers["X-Request-Id"] = requestId;
   if (!headers["X-Request-Id"]) {
     headers["X-Request-Id"] =
       typeof crypto !== "undefined" && crypto.randomUUID
@@ -337,7 +341,7 @@ export const apiFetch = async (url, options = {}) => {
   let response;
   try {
     response = await fetch(apiUrl(url), {
-      ...options,
+      ...fetchOptions,
       headers,
     });
   } catch (error) {
@@ -347,14 +351,14 @@ export const apiFetch = async (url, options = {}) => {
         let payload = {};
         try {
           payload =
-            typeof options.body === "string" ? JSON.parse(options.body) : {};
+            typeof fetchOptions.body === "string" ? JSON.parse(fetchOptions.body) : {};
         } catch (_) {
           payload = {};
         }
         const queued = await _offlineEnqueue({
           ...payload,
           _url: url,
-          _method: options.method || "GET",
+          _method: fetchOptions.method || "GET",
         });
         return new Response(
           JSON.stringify({
