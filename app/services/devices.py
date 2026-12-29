@@ -21,6 +21,7 @@ from app import terminal as terminal_ctx
 from app.database import get_session
 from app.i18n import t
 from app.models import PosDevice, _VENEZUELA_TZ
+from app.services import entitlements
 from app.services.audit import audit_detail, log_action
 
 DEVICE_PENDING = "PENDING"
@@ -270,6 +271,8 @@ def bind_device(
         and (clean_alias is None or clean_alias == (device.alias or ""))
     ):
         return device
+    if device.status != DEVICE_BOUND:
+        entitlements.assert_terminal_capacity(session, excluding_device_id=device.device_id)
     before = {
         "status": device.status,
         "register_code": device.register_code or "",

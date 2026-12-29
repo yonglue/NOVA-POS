@@ -41,18 +41,31 @@ def _canonical_payload(payload):
     ).encode("utf-8")
 
 
-def build_payload(machine_id, customer_name, sources, days, edition):
+def _normalize_limit(value):
+    if value is None or value == "":
+        return None
+    number = int(value)
+    return number if number >= 0 else None
+
+
+def build_payload(machine_id, customer_name, sources, days, edition,
+                  features=None, limits=None):
     now = datetime.datetime.now(datetime.timezone.utc)
-    return {
+    payload = {
         "license_id": uuid.uuid4().hex,
         "machine_id": machine_id,
         "fingerprint_sources": sources,
         "customer": customer_name,
         "issued_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "expires_at": (now + datetime.timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "features": ["all"],
+        "features": list(features) if features else ["all"],
         "edition": edition,
     }
+    if limits:
+        cleaned = {key: _normalize_limit(val) for key, val in limits.items() if val is not None and val != ""}
+        if cleaned:
+            payload["limits"] = cleaned
+    return payload
 
 
 def sign_document(payload, key_path):
@@ -488,7 +501,16 @@ def batch(args):
         print("❌ 有效天数应在 1 到 36500 之间。")
         return 1
     sources = [p.strip() for p in sources_text.split(",") if p.strip()]
-    payload = build_payload(machine_id, customer_name, sources, days, edition)
+    features = [f.strip() for f in args.features.split(",") if f.strip()] if args.features else None
+    limits = {
+        "stores": args.stores,
+        "terminals": args.terminals,
+        "warehouses": args.warehouses,
+    }
+    payload = build_payload(
+        machine_id, customer_name, sources, days, edition,
+        features=features, limits=limits,
+    )
 
     try:
         doc = sign_document(payload, args.key)
@@ -514,7 +536,11 @@ def main():
     parser.add_argument("--customer", help="客户名称/备注")
     parser.add_argument("--sources", help="指纹源，逗号分隔；必须与客户 Sources 完全一致")
     parser.add_argument("--days", type=int, default=3650, help="有效天数；试用默认 30")
-    parser.add_argument("--edition", default="full", choices=["trial", "full"], help="授权类型")
+    parser.add_argument("--edition", default="full", choices=["trial", "full", "basico"], help="授权类型")
+    parser.add_argument("--features", help="功能码，逗号分隔；默认 all（全部功能）")
+    parser.add_argument("--stores", type=int, help="授权门店数上限；不填表示不限")
+    parser.add_argument("--terminals", type=int, help="授权收银终端数上限；不填表示不限")
+    parser.add_argument("--warehouses", type=int, help="授权仓库数上限；不填表示不限")
     parser.add_argument("--trial", action="store_true", help="快捷签发 30 天 trial 授权")
     parser.add_argument("--out", help="输出文件路径")
     parser.add_argument("--key", default=DEFAULT_KEY, help="私钥路径；私钥不要放到客户机")
