@@ -64,7 +64,7 @@ describe("fetchMobileCached 离线快照", () => {
     apiFetchMock.mockResolvedValueOnce(jsonResponse(200, { total: 2 }));
     const online = await fetchMobileCached("/api/dashboard?x=1");
     expect(online).toMatchObject({ ok: true, data: { total: 2 }, fromCache: false });
-    expect(stores.snapshots.has("/api/dashboard?x=1")).toBe(true);
+    expect(stores.snapshots.has("/api/dashboard?x=1::store=default")).toBe(true);
 
     apiFetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const offline = await fetchMobileCached("/api/dashboard?x=1");

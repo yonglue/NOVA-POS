@@ -254,3 +254,29 @@ def test_employee_store_access_requires_linked_account(client, session):
     session.commit()
     resp = client.get(f"/api/employees/{employee.id}/stores")
     assert resp.status_code == 400
+
+
+def test_available_stores_for_switcher_admin_and_staff(client, session):
+    from app.models import StaffUser, StaffStoreAccess
+    from app.deps import Actor
+    from app.routers.branches import get_available_stores
+
+    ensure_default_context(session)
+    store2 = branches.create_store(session, code="S02", name="Sucursal Dos")
+    store3 = branches.create_store(session, code="S03", name="Sucursal Tres")
+
+    admin_data = client.get("/api/stores/available").json()
+    assert admin_data["all_stores_allowed"] is True
+    assert {s["code"] for s in admin_data["items"]} >= {"S01", "S02", "S03"}
+
+    staff = StaffUser(username="switcher_cashier", password_hash="x", role="cashier", permissions_json="[]")
+    session.add(staff)
+    session.commit()
+    session.refresh(staff)
+    session.add(StaffStoreAccess(staff_id=staff.id, store_id=store2["id"], role="cashier", permissions_json="[]", is_active=True))
+    session.commit()
+
+    staff_data = get_available_stores(session=session, actor=Actor(username="switcher_cashier", role="cashier", permissions=[]))
+    assert staff_data["all_stores_allowed"] is False
+    assert [s["id"] for s in staff_data["items"]] == [store2["id"]]
+    assert store3["id"] not in [s["id"] for s in staff_data["items"]]

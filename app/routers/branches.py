@@ -6,11 +6,12 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor
 from app.services import branches
+from app.models import StaffStoreAccess, StaffUser, Store
 from app.services.audit import audit_detail, log_action
 
 router = APIRouter(tags=["branches"])
@@ -50,6 +51,51 @@ class WarehouseUpdatePayload(BaseModel):
     ledger_id: Optional[int] = None
     transit_target_warehouse_id: Optional[int] = None
     is_active: Optional[bool] = None
+
+
+@router.get("/api/stores/available")
+def get_available_stores(
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(get_current_actor),
+):
+    """当前账号可切换的门店（移动端门店切换器）：管理员全部启用门店，员工按授权过滤。"""
+    stores = session.exec(
+        select(Store).where(Store.is_active == True).order_by(Store.code.asc())  # noqa: E712
+    ).all()
+    is_admin = actor.role in ("admin", "super_admin")
+    allowed_ids = None
+    if not is_admin:
+        staff = session.exec(
+            select(StaffUser).where(StaffUser.username == actor.username)
+        ).first()
+        if staff is not None:
+            rows = session.exec(
+                select(StaffStoreAccess).where(
+                    StaffStoreAccess.staff_id == staff.id,
+                    StaffStoreAccess.is_active == True,  # noqa: E712
+                )
+            ).all()
+            if rows:
+                allowed_ids = {row.store_id for row in rows}
+        if allowed_ids is None:
+            default = next((item for item in stores if (item.code or "").upper() == "S01"), None)
+            allowed_ids = {default.id} if default is not None else set()
+        stores = [item for item in stores if item.id in allowed_ids]
+    return {
+        "items": [
+            {
+                "id": item.id,
+                "code": item.code,
+                "name": item.name,
+                "rif": item.rif or "",
+                "address": item.address or "",
+                "default_warehouse_id": item.default_warehouse_id,
+                "ledger_id": item.ledger_id,
+            }
+            for item in stores
+        ],
+        "all_stores_allowed": is_admin,
+    }
 
 
 @router.get("/api/stores")

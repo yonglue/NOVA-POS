@@ -5536,5 +5536,9 @@ Object.assign(PHRASEBOOK, {
   "Vencido 60+ días": { zh: "逾期 60 天以上", en: "Overdue 60+ days" },
   "Sucursal": { zh: "门店", en: "Store" },
   "Guía de traslado": { zh: "调拨凭证", en: "Transfer voucher" },
+  "Cambiar tienda": { zh: "切换门店", en: "Switch store" },
+  "Tienda actual": { zh: "当前门店", en: "Current store" },
+  "Seleccionar tienda": { zh: "选择门店", en: "Select store" },
+  "No se pudieron cargar las tiendas": { zh: "无法加载门店列表", en: "Could not load stores" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });

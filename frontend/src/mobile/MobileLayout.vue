@@ -32,6 +32,8 @@
       class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
     ></div>
 
+    <MobileStoreSwitcher />
+
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
@@ -46,7 +48,7 @@
           <KeepAlive :max="6">
             <component
               :is="currentView"
-              :key="activeTab"
+              :key="`${activeTab}:${storeEpoch}`"
               ref="currentViewRef"
               :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
               :initialOrder="activeTab === 'transactions' ? targetOrder : null"
@@ -127,6 +129,7 @@ const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsVi
 const MobileOrderHistoryView = defineAsyncComponent(() => import("./MobileOrderHistoryView.vue"));
 const MobileClientsView = defineAsyncComponent(() => import("./MobileClientsView.vue"));
 const MobileSettingsView = defineAsyncComponent(() => import("./MobileSettingsView.vue"));
+const MobileStoreSwitcher = defineAsyncComponent(() => import("./MobileStoreSwitcher.vue"));
 const MobileOfflineSheet = defineAsyncComponent(() => import("./MobileOfflineSheet.vue"));
 import {
   mobileOfflineState,
@@ -324,10 +327,12 @@ onUnmounted(() => {
 
 onMounted(() => {
   window.addEventListener('navigate-to-order', handleNavigateToOrder);
+  window.addEventListener('mobile-store-changed', handleStoreChanged);
 });
 
 onUnmounted(() => {
   window.removeEventListener('navigate-to-order', handleNavigateToOrder);
+  window.removeEventListener('mobile-store-changed', handleStoreChanged);
 });
 
 const { getMobileTabs } = usePlugins();
@@ -340,6 +345,10 @@ const activeTab = ref(readInitialTabFromUrl());
 const targetOrderId = ref(null);
 const targetOrder = ref(null);
 const targetStockFilter = ref(null);
+const storeEpoch = ref(0);
+const handleStoreChanged = () => {
+  storeEpoch.value += 1;
+};
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
 const ICON_MAP = {
