@@ -278,9 +278,10 @@ def test_store_logo_upload_replaces_and_deletes(client):
     assert client.get("/api/settings").json()["logo_url"] == first_url
     assert client.get(first_url).status_code == 200
 
+    webp = b"RIFF\x00\x00\x00\x00WEBP" + b"logo-test"
     second = client.post(
         "/api/settings/logo",
-        files={"file": ("logo.webp", png, "image/webp")},
+        files={"file": ("logo.webp", webp, "image/webp")},
     )
     assert second.status_code == 200, second.text
     second_url = second.json()["logo_url"]
