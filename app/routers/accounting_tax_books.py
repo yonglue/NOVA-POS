@@ -31,6 +31,7 @@ from app.services.tax_book_export_service import (
     entry_dates,
     export_tax_book,
 )
+from app.services.tax_store_scope import store_key_for_store_id, store_id_for_tax_profile
 from app.services.tax_book_service import (
     BOOK_PURCHASES,
     BOOK_SALES,
@@ -184,23 +185,28 @@ def _latest_run(
 
 @router.get("/api/accounting/tax-profile")
 def read_tax_profile(
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
-    return {"profile": _profile_payload(get_tax_profile(session))}
+    store_key = store_key_for_store_id(session, store_id)
+    return {"profile": _profile_payload(get_tax_profile(session, store_key))}
 
 
 @router.put("/api/accounting/tax-profile")
 def update_tax_profile(
     payload: TaxProfilePayload,
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
+    store_key = store_key_for_store_id(session, store_id)
     try:
         profile = upsert_tax_profile(
             session,
+            store_key=store_key,
             legal_name=payload.legal_name,
             rif=payload.rif,
             taxpayer_type=payload.taxpayer_type,
@@ -252,18 +258,21 @@ def _detail_payload(session: Session, run: TaxBookRun) -> dict:
     z_reports: list[dict] = []
     voided: list[dict] = []
     if run.book == BOOK_SALES:
+        scope_store_id = store_id_for_tax_profile(session, profile)
         z_reports = [
             z_payload(item)
             for item in collect_z_reports(
                 session,
                 period_start=run.period_start,
                 period_end=run.period_end,
+                store_id=scope_store_id,
             )
         ]
         voided = collect_voided_sales_documents(
             session,
             period_start=run.period_start,
             period_end=run.period_end,
+            store_id=scope_store_id,
         )
     return {
         "run": _run_payload(run, entry_count=len(entries)),
@@ -282,11 +291,12 @@ def _detail_payload(session: Session, run: TaxBookRun) -> dict:
 def read_tax_periods(
     reference: Optional[date] = None,
     count: int = Query(12, ge=1, le=60),
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
-    profile = get_tax_profile(session)
+    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
     if profile is None:
         return {
             "profile": None,
@@ -325,6 +335,7 @@ def list_tax_book_runs(
     book: str = Query(...),
     period_start: date = Query(...),
     period_end: date = Query(...),
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
@@ -332,7 +343,7 @@ def list_tax_book_runs(
     book = _parse_book(book)
     if period_end < period_start:
         raise HTTPException(status_code=400, detail="PERIOD_INVALID")
-    profile = get_tax_profile(session)
+    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
     if profile is None:
         return {"profile": None, "runs": []}
     runs = session.exec(
@@ -367,13 +378,15 @@ def read_tax_book_run(
 @router.post("/api/accounting/tax-books")
 def create_tax_book_run_endpoint(
     payload: TaxBookGeneratePayload,
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
     book = _parse_book(payload.book)
+    store_key = store_key_for_store_id(session, store_id)
     try:
-        profile = require_tax_profile(session)
+        profile = require_tax_profile(session, store_key)
         run = generate_tax_book_run(
             session,
             profile,
@@ -550,13 +563,14 @@ def reissue_tax_book_run_endpoint(
 def read_vat_summary(
     period_start: date = Query(...),
     period_end: date = Query(...),
+    store_id: Optional[int] = Query(default=None, ge=1),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
     if period_end < period_start:
         raise HTTPException(status_code=400, detail="PERIOD_INVALID")
-    profile = get_tax_profile(session)
+    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
     if profile is None:
         return {"profile": None, "summary": None}
     sales = _latest_run(session, profile.id, BOOK_SALES, period_start, period_end)

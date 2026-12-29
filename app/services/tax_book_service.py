@@ -35,7 +35,9 @@ from app.fiscal.models import (
     TaxBookRun,
     TaxProfile,
 )
-from app.models import PurchaseOrder, Supplier
+from app.models import Order, PurchaseOrder, Store, Supplier
+from app.fiscal.models import FiscalTerminal
+from app.services.tax_store_scope import get_default_store_id, store_id_for_tax_profile
 from app.utils.timezone import VENEZUELA_TZ
 
 BOOK_SALES = "SALES"
@@ -564,12 +566,46 @@ def _fiscal_entry(
     )
 
 
+def _filter_sales_docs_by_store(
+    session: Session,
+    docs: list[FiscalDocument],
+    store_id: Optional[int],
+) -> list[FiscalDocument]:
+    """按门店过滤税控单据：订单归属门店优先，其次终端归属，最后回落默认门店。"""
+    if store_id is None or not docs:
+        return docs
+    default_id = get_default_store_id(session)
+    order_ids = {doc.order_id for doc in docs if doc.order_id}
+    order_store = {}
+    if order_ids:
+        for oid, sid in session.exec(select(Order.id, Order.store_id).where(Order.id.in_(order_ids))).all():
+            order_store[oid] = sid
+    terminal_ids = {doc.terminal_id for doc in docs if doc.terminal_id}
+    terminal_store = {}
+    if terminal_ids:
+        for tid, sid in session.exec(
+            select(FiscalTerminal.id, FiscalTerminal.store_id).where(FiscalTerminal.id.in_(terminal_ids))
+        ).all():
+            terminal_store[tid] = sid
+    out = []
+    for doc in docs:
+        sid = order_store.get(doc.order_id) if doc.order_id else None
+        if sid is None and doc.terminal_id:
+            sid = terminal_store.get(doc.terminal_id)
+        if sid is None:
+            sid = default_id
+        if sid == store_id:
+            out.append(doc)
+    return out
+
+
 def collect_sales_entries(
     session: Session,
     *,
     period_start: date,
     period_end: date,
     profile: TaxProfile,
+    store_id: Optional[int] = None,
 ) -> list[TaxBookEntry]:
     """从税控发票/贷项单取快照；不读内部单，不重算金额。"""
     start_dt, end_dt = _fiscal_bounds(period_start, period_end)
@@ -588,6 +624,7 @@ def collect_sales_entries(
         .order_by(FiscalDocument.fiscal_issued_at.asc(), FiscalDocument.id.asc())
     ).all()
     docs = [doc for doc in docs if period_start <= _fiscal_date(doc) <= period_end]
+    docs = _filter_sales_docs_by_store(session, docs, store_id)
     parent_ids = {
         doc.parent_document_id
         for doc in docs
@@ -618,6 +655,7 @@ def collect_voided_sales_documents(
     *,
     period_start: date,
     period_end: date,
+    store_id: Optional[int] = None,
 ) -> list[dict]:
     """返回期间内 VOIDED 税控票，只供内部 Anuladas 清单；不进入合计。"""
     start_dt, end_dt = _fiscal_bounds(period_start, period_end)
@@ -636,6 +674,7 @@ def collect_voided_sales_documents(
         .order_by(FiscalDocument.fiscal_issued_at.asc(), FiscalDocument.id.asc())
     ).all()
     docs = [doc for doc in docs if period_start <= _fiscal_date(doc) <= period_end]
+    docs = _filter_sales_docs_by_store(session, docs, store_id)
     return [
         {
             "source_type": "FISCAL_DOCUMENT",
@@ -726,6 +765,7 @@ def collect_purchase_entries(
     period_start: date,
     period_end: date,
     profile: TaxProfile,
+    store_id: Optional[int] = None,
 ) -> list[TaxBookEntry]:
     """从已收货、已登记供应商发票的采购单取快照。"""
     start_utc, end_utc = _purchase_bounds_utc(period_start, period_end)
@@ -746,6 +786,12 @@ def collect_purchase_entries(
         .order_by(PurchaseOrder.created_at.asc(), PurchaseOrder.id.asc())
     ).all()
     orders = [order for order in orders if period_start <= _purchase_date(order) <= period_end]
+    if store_id is not None:
+        default_id = get_default_store_id(session)
+        orders = [
+            order for order in orders
+            if (order.store_id if order.store_id is not None else default_id) == store_id
+        ]
     supplier_ids = {order.supplier_id for order in orders if order.supplier_id}
     suppliers = {
         supplier.id: supplier
@@ -766,6 +812,7 @@ def collect_z_reports(
     *,
     period_start: date,
     period_end: date,
+    store_id: Optional[int] = None,
 ) -> list[FiscalZReport]:
     """取期间内 Z 报告（含 DIFF）；DIFF 由 reconcile_z 显式阻断锁版。
 
@@ -773,7 +820,7 @@ def collect_z_reports(
     出现、也不参与 can_lock；锁定可被静默绕过。
     """
     start_dt, end_dt = _fiscal_bounds(period_start, period_end)
-    return session.exec(
+    reports = session.exec(
         select(FiscalZReport)
         .where(
             FiscalZReport.status.in_(Z_REPORT_STATUSES),
@@ -782,6 +829,21 @@ def collect_z_reports(
         )
         .order_by(FiscalZReport.business_date.asc(), FiscalZReport.id.asc())
     ).all()
+    if store_id is None:
+        return reports
+    default_id = get_default_store_id(session)
+    terminal_ids = {report.terminal_id for report in reports if report.terminal_id}
+    terminal_store = {}
+    if terminal_ids:
+        for tid, sid in session.exec(
+            select(FiscalTerminal.id, FiscalTerminal.store_id).where(FiscalTerminal.id.in_(terminal_ids))
+        ).all():
+            terminal_store[tid] = sid
+    return [
+        report
+        for report in reports
+        if (terminal_store.get(report.terminal_id) if terminal_store.get(report.terminal_id) is not None else default_id) == store_id
+    ]
 
 
 def reconcile_z(session: Session, run: TaxBookRun) -> dict:
@@ -800,8 +862,12 @@ def reconcile_z(session: Session, run: TaxBookRun) -> dict:
             "status": "NOT_APPLICABLE",
             "can_lock": True,
         }
+    profile = session.get(TaxProfile, run.tax_profile_id)
     reports = collect_z_reports(
-        session, period_start=run.period_start, period_end=run.period_end
+        session,
+        period_start=run.period_start,
+        period_end=run.period_end,
+        store_id=store_id_for_tax_profile(session, profile),
     )
     z_total = sum((_money(report.total_bs) for report in reports), ZERO)
     diff = (libro_total - z_total).quantize(CENT)
@@ -1090,12 +1156,14 @@ def populate_tax_book_run(session: Session, run: TaxBookRun) -> list[TaxBookEntr
     profile = session.get(TaxProfile, run.tax_profile_id)
     if profile is None:
         raise TaxBookError("TAX_PROFILE_MISSING", "No existe la identidad fiscal del run.")
+    scope_store_id = store_id_for_tax_profile(session, profile)
     if run.book == BOOK_SALES:
         entries = collect_sales_entries(
             session,
             period_start=run.period_start,
             period_end=run.period_end,
             profile=profile,
+            store_id=scope_store_id,
         )
     elif run.book == BOOK_PURCHASES:
         entries = collect_purchase_entries(
@@ -1103,6 +1171,7 @@ def populate_tax_book_run(session: Session, run: TaxBookRun) -> list[TaxBookEntr
             period_start=run.period_start,
             period_end=run.period_end,
             profile=profile,
+            store_id=scope_store_id,
         )
     else:
         raise TaxBookError("BOOK_NOT_READY", "Este libro no se llena automáticamente.")
