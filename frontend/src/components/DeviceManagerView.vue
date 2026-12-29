@@ -344,12 +344,25 @@
         </div>
       </template>
     </BaseModal>
+
+    <ConfirmDialog
+      :visible="confirmState.visible"
+      :title="confirmState.title"
+      :message="confirmState.message"
+      :confirm-text="confirmState.confirmText"
+      cancel-text="Cancelar"
+      :is-danger="confirmState.isDanger"
+      write-action
+      @cancel="closeConfirm"
+      @confirm="runConfirm"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from "vue";
 import { AlertTriangle, Monitor, Pencil, RefreshCw } from "lucide-vue-next";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppDisclosure from "./ui/AppDisclosure.vue";
 import BaseModal from "./ui/BaseModal.vue";
@@ -558,70 +571,122 @@ const submitReplace = async () => {
   }
 };
 
-const approveRecovery = async (row) => {
-  if (
-    !window.confirm(
-      localize(
-        "¿Aprobar la recuperación? El equipo anterior quedará deshabilitado.",
-      ),
-    )
-  ) {
-    return;
-  }
-  const res = await apiFetch(
-    `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-approve`,
-    { method: "POST" },
-  );
-  if (!res.ok) {
-    showToast(await readApiError(res), "error");
-    return;
-  }
-  await load();
-  showToast(localize("Recuperación aprobada"), "success");
+const confirmState = ref({
+  visible: false,
+  title: "",
+  message: "",
+  confirmText: "Confirmar",
+  isDanger: true,
+  onConfirm: null,
+});
+
+const openConfirm = ({ title, message, confirmText = "Confirmar", isDanger = true, onConfirm }) => {
+  confirmState.value = {
+    visible: true,
+    title,
+    message,
+    confirmText,
+    isDanger,
+    onConfirm,
+  };
 };
 
-const cancelRecovery = async (row) => {
-  if (!window.confirm(localize("¿Rechazar esta solicitud de recuperación?"))) {
-    return;
-  }
-  const res = await apiFetch(
-    `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-cancel`,
-    { method: "POST" },
-  );
-  if (!res.ok) {
-    showToast(await readApiError(res), "error");
-    return;
-  }
-  await load();
-  showToast(localize("Solicitud rechazada"), "success");
+const closeConfirm = () => {
+  confirmState.value = {
+    ...confirmState.value,
+    visible: false,
+    onConfirm: null,
+  };
 };
 
-const release = async (row) => {
-  if (!window.confirm(localize("¿Liberar esta caja? El equipo quedará pendiente."))) return;
-  const res = await apiFetch(
-    `/api/pos/devices/${encodeURIComponent(row.device_id)}/release`,
-    { method: "POST" },
-  );
-  if (!res.ok) {
-    showToast(await readApiError(res), "error");
-    return;
-  }
-  await load();
-  showToast(localize("Equipo liberado"), "success");
+const runConfirm = async () => {
+  const action = confirmState.value.onConfirm;
+  closeConfirm();
+  if (typeof action === "function") await action();
 };
 
-const disable = async (row) => {
-  if (!window.confirm(localize("¿Deshabilitar este equipo? No podrá operar hasta volver a vincularlo."))) return;
-  const res = await apiFetch(
-    `/api/pos/devices/${encodeURIComponent(row.device_id)}/disable`,
-    { method: "POST" },
-  );
-  if (!res.ok) {
-    showToast(await readApiError(res), "error");
-    return;
-  }
-  await load();
-  showToast(localize("Equipo deshabilitado"), "success");
+const approveRecovery = (row) => {
+  openConfirm({
+    title: "Aprobar recuperación",
+    message: "¿Aprobar la recuperación? El equipo anterior quedará deshabilitado.",
+    confirmText: "Aprobar",
+    isDanger: false,
+    onConfirm: async () => {
+      const res = await apiFetch(
+        `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-approve`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        showToast(await readApiError(res), "error");
+        return;
+      }
+      await load();
+      showToast(localize("Recuperación aprobada"), "success");
+    },
+  });
+};
+
+const cancelRecovery = (row) => {
+  openConfirm({
+    title: "Rechazar recuperación",
+    message: "¿Rechazar esta solicitud de recuperación?",
+    confirmText: "Rechazar",
+    isDanger: true,
+    onConfirm: async () => {
+      const res = await apiFetch(
+        `/api/pos/devices/${encodeURIComponent(row.device_id)}/recovery-cancel`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        showToast(await readApiError(res), "error");
+        return;
+      }
+      await load();
+      showToast(localize("Solicitud rechazada"), "success");
+    },
+  });
+};
+
+const release = (row) => {
+  openConfirm({
+    title: "Liberar caja",
+    message: "¿Liberar esta caja? El equipo quedará pendiente.",
+    confirmText: "Liberar",
+    isDanger: true,
+    onConfirm: async () => {
+      const res = await apiFetch(
+        `/api/pos/devices/${encodeURIComponent(row.device_id)}/release`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        showToast(await readApiError(res), "error");
+        return;
+      }
+      await load();
+      showToast(localize("Equipo liberado"), "success");
+    },
+  });
+};
+
+const disable = (row) => {
+  openConfirm({
+    title: "Deshabilitar equipo",
+    message: "¿Deshabilitar este equipo? No podrá operar hasta volver a vincularlo.",
+    confirmText: "Deshabilitar",
+    isDanger: true,
+    onConfirm: async () => {
+      const res = await apiFetch(
+        `/api/pos/devices/${encodeURIComponent(row.device_id)}/disable`,
+        { method: "POST" },
+      );
+      if (!res.ok) {
+        showToast(await readApiError(res), "error");
+        return;
+      }
+      await load();
+      showToast(localize("Equipo deshabilitado"), "success");
+    },
+  });
 };
 
 onMounted(load);

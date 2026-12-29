@@ -614,10 +614,22 @@
         </div>
       </template>
     </BaseModal>
+
+    <ConfirmDialog
+      :visible="confirmDiscardVisible"
+      title="Cambios sin guardar"
+      message="Hay cambios sin guardar. ¿Descartar?"
+      confirm-text="Descartar"
+      cancel-text="Cancelar"
+      :is-danger="true"
+      @cancel="closeDiscardConfirm"
+      @confirm="confirmDiscard"
+    />
   </div>
 </template>
 
 <script setup>
+import ConfirmDialog from "./ConfirmDialog.vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
@@ -791,12 +803,38 @@ const markDirty = () => {
   dirty.value = true;
 };
 
+const confirmDiscardVisible = ref(false);
+let pendingDiscardAction = null;
+
+const openDiscardConfirm = (action) => {
+  pendingDiscardAction = action;
+  confirmDiscardVisible.value = true;
+};
+
+const closeDiscardConfirm = () => {
+  confirmDiscardVisible.value = false;
+  pendingDiscardAction = null;
+};
+
+const confirmDiscard = async () => {
+  const action = pendingDiscardAction;
+  closeDiscardConfirm();
+  dirty.value = false;
+  if (typeof action === "function") await action();
+};
+
 const switchView = async (mode) => {
   if (viewMode.value === mode) return;
-  if (dirty.value && !window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
-  dirty.value = false;
-  viewMode.value = mode;
-  if (mode === "periods") await fetchPeriods();
+  const apply = async () => {
+    dirty.value = false;
+    viewMode.value = mode;
+    if (mode === "periods") await fetchPeriods();
+  };
+  if (dirty.value) {
+    openDiscardConfirm(apply);
+    return;
+  }
+  await apply();
 };
 
 const fetchPeriods = async () => {
@@ -839,11 +877,15 @@ const loadDetail = async (id) => {
 };
 
 const selectPeriod = async (row) => {
+  const apply = async () => {
+    selectedId.value = row.id;
+    await loadDetail(row.id);
+  };
   if (dirty.value && selectedId.value !== row.id) {
-    if (!window.confirm(localize("Hay cambios sin guardar. ¿Descartar?"))) return;
+    openDiscardConfirm(apply);
+    return;
   }
-  selectedId.value = row.id;
-  await loadDetail(row.id);
+  await apply();
 };
 
 const fetchEligibleProfiles = async (autoSelect = false) => {
