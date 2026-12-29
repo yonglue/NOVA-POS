@@ -2,7 +2,8 @@
 
 > 更新日期：2026-12-28
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
-> 状态：**Draft 构建 `v4.12.9-build.46` 已生成，虚拟机静默升级与打印 host/client 角色保留验收通过；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 状态：**最新草稿构建 `v4.12.9-build.48`（目标提交 `ea5fef6f`）已生成；虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收通过；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 注意：本地 `main` 在 `ea5fef6f` 之后还有 11 个未推送提交（vue-query 迁移、后端日志收敛、CI 前端门禁等），**尚未进入 build.48**。
 
 ## 升级路径（重要）
 
@@ -40,7 +41,7 @@
 
 ## 构建与验收状态
 
-- [x] 触发 `windows-build.yml` 生成 Draft（`v4.12.9-build.46`），安装包 431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`
+- [x] 触发 `windows-build.yml` 生成 Draft：最新 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，安装包 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机验收所用 `v4.12.9-build.46`（431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`）
 - [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
 - [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录、host/client 角色安装与二次升级保留、打印链路自检；交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待测）
 - [ ] 回填真机验收结果

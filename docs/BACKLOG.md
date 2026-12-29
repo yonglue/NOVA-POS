@@ -1,8 +1,8 @@
 # BACKLOG — Windows 交付后待办
 
-最后更新：2026-12-10
+最后更新：2026-12-28
 
-代码当前为 `4.12.4` 发布候选（Alembic 107 / `e1d2c3b4a596`，Windows 安装包待构建）；Windows 最近实机验收包仍为 `4.12.2`（`5cc1091`，build run `47904956089`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
+代码当前为 `4.12.9`（Alembic 117 / `c8e4f0a2d3b5`）；最新草稿构建 `v4.12.9-build.48`（目标 `ea5fef6f`），待真机验收与正式发布；最新正式 Release 仍为 4.12.8（`v4.12.8-build.32` / `b5949c5f`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，当时安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 
@@ -10,9 +10,16 @@
 
 优先级：**P0** 影响交付/POS 核心可用；**P1** 高概率返工或现场卡住；**P2** 体验与运维；**P3** 可选优化。
 
+## 当前待办（2026-12-28）
+
+- **4.12.9 正式发布前验收**：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（见 `RELEASE_NOTES_4.12.9.md`、`WINDOWS_INSTALL_ACCEPTANCE.md`）。虚拟机已完成静默升级与 host/client 打印角色保留（build.46）。
+- **CI 红灯**（远端 `ea5fef6f`）：`docs_lint` 已随 12-28 文档同步修复；`check_bundle_size.py` 的 All JS 1133.8 KB 超出 940 KB 预算；E2E `frontend/e2e/global-setup.js` 的商品 CSV 仍是英文旧表头（`code,name,...`），需改 `Código,...` 标准表头并清理 `TEST PART` 旧行业词。
+- **未推送提交**：`main` 本地领先 `origin/main` 11 个提交（vue-query 迁移、后端日志、CI 门禁、pdfPreview 拆分等）。
+
 ## 待办（2026-12-03）
 
 - **打印角色安装器未实机验收（P1，2026-12-07 追加）**：4.12.2 的 `configure-role.ps1`、`setup-network-printer.ps1`、`doctor.ps1` 只在 macOS 做静态审查，未在 Windows PowerShell 5.1 跑过。新机安装后必须核对主机 `8899`+`9100` 监听、客户端 `POS-80` 端口 `NOVA_RELAY_9100`、`instance\print_diag.json` 的 `doctor.passed=true`。
+  - 2026-12-28 更新：build.46 虚拟机已通过 `/ROLE=host|client` 静默安装、二次升级保留配置与 doctor 自检（测试队列，未产生纸质小票）；真实热敏出纸仍待真机，见 `WINDOWS_INSTALL_ACCEPTANCE.md`。
 
 - **共用收银账号可互相改绑钱箱（P1 运维约束，2026-12-07 追加）**：`POST /api/pos/shifts/current/reclaim` 只要求 `pos:checkout`，认领范围限同一 operator，没有店长二次授权。门店必须一收银员一账号；若共用账号，同账号的人可把 OPEN 抽屉改绑到自己的终端。
 

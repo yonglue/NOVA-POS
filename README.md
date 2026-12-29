@@ -2,15 +2,15 @@
 
 面向委内瑞拉市场的**行业通用**零售与批发 ERP。桌面端、移动端 Web、POS 开单/收款、库存、采购、客户欠款、财务、报表、权限和 License 授权共用一套代码。
 
-> 文档最后核对：2026-12-22
+> 文档最后核对：2026-12-28
 >
-> 当前版本：`4.12.8`（`app/__init__.py`，也是 `/api/health` 返回值）
+> 当前版本：`4.12.9`（`app/__init__.py`，也是 `/api/health` 返回值）
 >
-> 当前分支：`main`（与 `origin/main` 同步；4.12.8 发布提交 `b5949c5f`）
+> 当前分支：`main`（本地领先 `origin/main` 11 个提交未推送；远端最新为草稿构建目标 `ea5fef6f`；4.12.8 发布提交 `b5949c5f`）
 >
-> 发布基线：`v4.12.8-build.32`（Latest）→ `b5949c5f`（2026-12-22 发布，4.12.8，Windows 虚拟机实测安装/使用/License 激活通过）；4.12.5 已 Windows 10 实机验证；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
+> 发布基线：`v4.12.8-build.32`（Latest 正式版）→ `b5949c5f`（2026-12-22 发布，4.12.8，Windows 虚拟机实测安装/使用/License 激活通过）；`4.12.9` 尚未正式发布，最新草稿 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`），待真机验收后推送 `v4.12.9` tag；4.12.5 已 Windows 10 实机验证；4.12.3 发布 `v4.12.3-build.23` → `d77309b`（2026-12-08）；4.12.2 tag `v4.12.2` → `5cc1091`
 >
-> 4.12.8 为当前云端只读镜像上线候选：部署前逐项核对 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
+> 4.12.9 为当前云端只读镜像上线候选：部署前逐项核对 `docs/CLOUD_DEPLOY_CHECKLIST.md`。
 >
 > 4.12.0 发布 PR：[#18](https://github.com/yonglue/TOS-ERP/pull/18)，合并提交 `9973471`；后续审计修复 `e664abe`、`b4ce752`
 >
@@ -102,6 +102,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build_windows.ps1
 输出 `dist\NovaPOS\NovaPOS.exe`（onedir）。安装器见 `deploy\build_setup.bat`，完整流程见 `docs/deploy-guide.md`。
 
 4.12.5 已 Windows 10 实机验证（见 `docs/RELEASE_NOTES_4.12.5.md`）。4.12.8 正式版 **`v4.12.8-build.32`（Latest）** 已发布（2026-12-22，提交 `b5949c5f`；Windows 虚拟机实测安装、使用、License 激活通过；`NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes，SHA256 `08096d7a…daeb4e2`）。`v4.12.8-build.27`–`build.31` 仅为历史 Draft 草稿包，不得作为交付物（明细见 `docs/RELEASE_NOTES_4.12.6-4.12.8.md`）。
+
+4.12.9 尚未正式发布：最新草稿构建 **`v4.12.9-build.48`**（2026-12-28，目标提交 `ea5fef6f`；`NovaPOS_Setup_4.12.9.exe` 431,815,172 bytes，SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`；该包基于 `ea5fef6f`，之后主分支新增的提交尚未进包）。虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收，交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待真机（见 `docs/RELEASE_NOTES_4.12.9.md`、`docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
 
 4.12.2 Windows 产物（`v4.12.2` / `5cc1091`，构建 run [47904956089](https://github.com/yonglue/TOS-ERP/actions/runs/47904956089)，CI `47905084198`、E2E `47905084190`）：
 

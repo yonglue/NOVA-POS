@@ -1,8 +1,8 @@
 # 文档中心
 
-最后核对：2026-12-27（版本基准 4.12.9，待构建与真机验收）
+最后核对：2026-12-28（版本基准 4.12.9；最新草稿 `v4.12.9-build.48`，待真机验收与正式发布）
 
-> 当前分支：`main`（与 `origin/main` 同步；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
+> 当前分支：`main`（本地领先 `origin/main` 11 个提交未推送；远端基线为草稿构建目标 `ea5fef6f`；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
 
 ## 目录怎么分
 
@@ -27,6 +27,7 @@
 | 改界面 | `FRONTEND_GUIDELINES.md` → `manuals/USER_MANUAL_ZH.md` |
 | 改移动端界面 | `MOBILE_UI_GUIDELINES.md` → `FRONTEND_GUIDELINES.md` |
 | 交付 / 装机 / 运维 | `OPERATIONS.md` → `deploy-guide.md` → `manuals/OWNER_MANUAL_ZH.md` |
+| 发版 / 装机验收 | `RELEASE_NOTES_4.12.9.md` → `WINDOWS_INSTALL_ACCEPTANCE.md` → `IN_APP_UPDATE.md` / `UNATTENDED_INSTALL.md` |
 | 业务用户 / 培训 | `manuals/USER_MANUAL_ZH.md` / `manuals/USER_MANUAL_ES.md` |
 | 税控 / 账本 / 合规 | `fiscal/LEGAL_COMPLIANCE_VE.md` → `fiscal/SENIAT_LIBRO_改造报告_v3_2026-12-08.md` → `FISCAL_CONTRACT.md` |
 | 终端身份 / 班次 | `plans/DEVICE_IDENTITY_CHECKLIST_2026-12-08.md` |
@@ -54,6 +55,9 @@
 | `RELEASE_NOTES_4.12.6-4.12.8.md` | 4.12.6–4.12.8 发布说明与 4.12.8 正式版状态（`v4.12.8-build.32` Latest；4.12.7 无构建无发布） |
 | `RELEASE_NOTES_4.12.9.md` | 4.12.9 发布说明（应用内自动更新、无人值守安装、升级路径与待验收项） |
 | `deploy-guide.md` | Windows 构建、Inno 安装器、试用 License、验收 |
+| `IN_APP_UPDATE.md` | 应用内自动更新（设置 → Sistema → Actualizaciones）：下载、SHA256 校验、静默升级、端点与状态机 |
+| `UNATTENDED_INSTALL.md` | 无人值守/静默安装：`/PGPASSWORD=`、`/ROLE=host` / `client` / `none`、`/PRINTHOST=`、批量装机与成功判定 |
+| `WINDOWS_INSTALL_ACCEPTANCE.md` | Windows 安装/打印/升级/回滚逐项验收清单与虚拟机验收记录 |
 | `DATA_TOOLS.md` | `scripts/dev` 统一入口、GUI、`clear/seed/fresh`、Profile 规模 |
 | `CLOUD_MIRROR.md` | 本地唯一写入 + 云端只读镜像（**代码已完成，待部署验证**） |
 | `CLOUD_DEPLOY_CHECKLIST.md` | 云端只读镜像上线前检查清单：资源、部署顺序、验收、回滚 |

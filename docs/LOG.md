@@ -1,16 +1,53 @@
-- 2026-12-23 打印格式模板收尾：设置页新增 PDF 纸张选择（A4/A5/Carta，`utils/print/pdfPaper.js`），订单/报价单/采购单打印请求自动带 `?paper=`；新增 `POST /api/print-templates/sample/{doc}/{paper}/{renderer}` 用未保存草稿生成 PDF 试打样张（`app/services/print_samples.py`，8 单据 14 组合，不落账不占号），测试 `tests/test_print_template_sample.py` 4 例。
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-23
+最后核对：2026-12-28
 
 ## 当前版本
-- 后端 `4.12.8`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
-- 前端 `frontend/package.json`、`sw.js`（`CACHE_VERSION = 'v4.12.8-r6'`）与 Windows 安装器版本均为 `4.12.8`；`manifest.json` 无 `version` 字段，PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
+- 后端 `4.12.9`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
+- 前端 `frontend/package.json`（`4.12.9`）、`sw.js`（`CACHE_VERSION = 'v4.12.9-r9'`）与 Windows 安装器版本均为 `4.12.9`；`manifest.json` 无 `version` 字段（图标 `?v=4.12.9`），PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z 发布 / 目标提交 `b5949c5f` / `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes / SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`），Windows 虚拟机实测安装、使用与 License 激活通过；`v4.12.8-build.27`–`31` 为历史 Draft
-- Alembic HEAD `b7d3e9a1c2f4`，共 116 个迁移
+- `4.12.9` 尚未正式发布：最新草稿构建 `v4.12.9-build.48`（2026-12-28，目标提交 `ea5fef6f` / `NovaPOS_Setup_4.12.9.exe` 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收，交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待真机
+- Alembic HEAD `c8e4f0a2d3b5`，共 117 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-28 · 前端审计收尾 / PWA 精简 / vue-query 迁移 / 后端日志与打包
+- **前端专项审计**（`docs/reports/FRONTEND_AUDIT_2026-12-28.md`）：模板拆分回归（设置页 7 个子面板、采购 4 个弹窗残留父级变量，`da4702b5` 修复）导致设置页空白、弹窗打不开，补 `vue/no-undef-properties: error` 防回归；修复离线结账成功后支付面板未关闭、分摊未清空、客户名被清空（`4b641eb9`）；`apiFetch` 不再原地修改 `options`（`a2943e88`）；`BaseInput` 的 `new Function` 换成 `utils/safeCalc.js` 递归下降解析器（`019940ae`）。lint / typecheck / ui:check / build 通过，前端单测 96 文件 / 415 用例，E2E smoke 18 用例通过。
+- **PWA**（`faaa991b`、`2cdb2b6e`）：`sw-assets.json` 预缓存瘦身 170 文件 / 4.71 MB → 148 文件 / 2.08 MB（约 -56%）；`closeBundle` 按 sw-assets 哈希自动写 `CACHE_VERSION`；新增 Service Worker 更新提示 toast（不再静默刷新打断表单）；移除 `maximum-scale=1` / `user-scalable=no` 允许双指缩放；manifest 加 `categories`；新增 PWA shortcuts 与 `?tab=` 深链。
+- **vue-query 迁移**（`0c08f5ea`、`4736c8d9`、`122d30dc`、`5486d372`、`acac3fd8`）：移动端历史 / 审计 / 快捷动作、标签商品搜索、支付上下文加载、调价 / 订单 / 客户 / 商品；桌面端审计日志、应收、每日流水、客户。
+- **CI 门禁**（`56d66bc9`）：CI 增加 frontend lint / ui:check / unit 门禁；税控标记恢复失败补日志。
+- **后端**（`944252c2`、`408f8477`）：静默异常改为记录日志；裸 `print` 全部换成 `logging`（`auth_database`、`database`、`db_migrate`、`deps`、`main`、`backup`、`bcv`、`fx`、`housekeeping`、`quotation_pdf`、`startup_checks` 等 12 个文件）；`pyinstaller` 锁定 6.22.3。
+- **Control Interno 套打**（`ea5fef6f`）：`BOTTOM_BLOCK_LIFT = 30`，合计区（TOTALS）与备注区（OBSERVACIONES）整体上移，最低墨迹停在 y≈985（预印底栏约 y=998 起，留约 3mm）；预览补画红字 `COPIA · Sin derecho a Crédito Fiscal` 便于核对；新增套打不压底栏测试。
+- **其他**（`01556c79`、`96f9a5cd`、`88d1f1d5`）：`@tailwindcss/postcss` 移到 devDeps 并统一确认弹窗；Logo 替换测试改用合法 webp 头；`utils/print/pdfPreview.js` 拆成 `pdfPreviewModels.js` + `pdfPreviewCss.js` + 渲染入口。
+- **当前状态**：`main` 本地领先 `origin/main` 11 个提交未推送（远端基线 `ea5fef6f`，即 `v4.12.9-build.48` 目标提交）；远端 CI 的 Docs lint（本地已随 12-28 文档同步修复，待推送重跑）、bundle size（All JS 1133.8 KB / 预算 940 KB）、E2E global-setup 表头漂移仍为红。
+
+### 2026-12-27 · 4.12.9 版本号与发布说明 / 虚拟机验收修复 / 前端工程基线 / 拆大文件
+- **版本**（`80cd5d9b`）：版本号同步到 `4.12.9`，新增 `docs/RELEASE_NOTES_4.12.9.md`。
+- **Windows 虚拟机验收修复**（`97b0d977`、`3deb508f`、`5df78fce`、`030271e8`、`b60d6d06`、`70b2e3b0`、`0f4b316d`、`b80150be`）：WebView2 检测改用真实 GUID；`icacls` 改用 SID（`*S-1-5-32-544` / `*S-1-5-18`）适配西语 Windows；`/PRINTHOST=` 前缀长度修正；客户端缺 `Generic / Text Only` 驱动时沿用同名队列已有驱动；打印代理 PowerShell 脚本统一 UTF-8 BOM；打印代理启动后等 8899 / 中继端口就绪再自检；每轮安装重置 `print-role.log` 与自检日志；安装向导去掉内部步骤完成页复选框并更新侧栏版本。验收记录 `9c278d67`、`73161183`（build.46）。
+- **POS / 升级**（`76f755bb`）：POS 开班弹窗支持直接认领钱箱；升级时从旧 `.env` 保留 `TK_SUPERADMIN_PASSWORD`。
+- **打印模板**（`36df09cb`…`e1ae0612` 等）：`PrintTemplatesPanel.vue` 拆出子组件与 composable（面板状态、布局目标、选项 / 预设、预览桥接、iframe 生命周期、编辑器 controller / modal）；整店模板包导出 / 导入与复核（`70567660`）。
+- **前端工程基线**：ESLint flat config + 首轮高危修复（`3378384f`）；`vue/no-mutating-props` 清理 40 处并升 error、CI 跑 typecheck（`342364f2`）；OpenAPI 类型生成（`217d5d24`）；`@ts-check` 覆盖全部 utils（`a3e71eb6`）；23 个原生表格迁到 `BaseTable`（`ea40f4c8`）；`ReportsView` / `FinancialView` 接入 `@tanstack/vue-query`（`4cf219e2`）；清理未使用代码与 ESLint 告警（`77de07a1`）。
+- **拆大文件**：设置、采购中心、收银台、批发、工资、审计 / 用户、报表、`App.vue` 等拆出子组件与 composable，修复拆分后的 TDZ（`991e4684`、`723f2055`、`2f1b4f62`）；补 composable 单测并通过 E2E smoke（`77653c35`）。
+- **云端镜像**（`a6575bb6`）：上线前修正门店同步账号 / 令牌配置与文档状态。
+
+### 2026-12-26 · 发版闭环 / 应用内自动更新 / 无人值守安装 / 打印模板包与横向排版
+- **发版闭环**：新增 `scripts/bump_version.py` 一键同步版本号（package.json / package-lock / sw.js / manifest / index.html / backup_pre_upgrade.ps1），`--commit-tag` 生成 `release: vX.Y.Z` 提交与 tag（`f8cc15c3`）；`windows-build.yml` 推送 `v4.*` tag 时创建正式 Release，手动 dispatch 仍只生成 Draft；打包流水线补强（版本号单一来源、诊断包、WebView2 兜底、签名钩子，`5549b23a`）；`pwsh` 解析 `package-lock.json` 加 `-AsHashtable`（`370b5514`）；PyInstaller 补条码子模块与 cryptography、保留 `.env`、`icacls` 用 SID（`1d64d41d`）。
+- **应用内自动更新**（`341af6d5`）：`app/services/auto_update.py` + `update_check.py`（Release 资源挑选、流式下载、SHA256 强校验、打印角色识别、`/PGPASSWORD` `/ROLE` `/PRINTHOST` 参数、一次性 SYSTEM 计划任务、单任务状态机）；`/api/system/update-check|update-status|update-download|update-install`（`db:maintenance`，审计 `UPDATE_INSTALL`）；`post_install.bat` 写 `instance\pg_super.txt`（仅 Administrators + SYSTEM）并清理 `NovaPOS-Update` 任务；前端 `useAutoUpdate` 进度 / 确认 / 安装遮罩；新增 `docs/IN_APP_UPDATE.md`；测试 `tests/test_auto_update.py` 21 例 + `useAutoUpdate.test.js` 7 例。
+- **无人值守安装**（`4ae6b6b9`）：`NovaPOS.iss` 解析 `/ROLE=host|client|none`、`/PRINTHOST=<IPv4>`，静默安装校验 `/PGPASSWORD=` 必填、client 必填 `/PRINTHOST=`；打印代理入口改用 `Check: WantPrintAgent / IsPrintHost / IsPrintClient`；新增 `docs/UNATTENDED_INSTALL.md` 与 `tests/test_unattended_install.py`。
+- **打印模板**：所有 PDF 模板支持纵向 / 横向（`34364da7`）；A4 自由排版、导入校验、发布前检查（`5ad10865`）；整店模板包 WIP 服务 / API（`1ffa0570`）；热敏 HTML 预览对齐 ESC/POS 并同步模板缓存（`8ffa376f`）；80mm 标签改 ESC/POS 文本 + 原生 QR/条码，收银小票只走打印代理（`0f70554f`）。
+- **POS / 小票**（`555d4e9d`）：折扣出单记录与小票展示（热敏预设默认显示折扣、离线小票补 gross/discount、每日流水与历史弹窗加折扣行）；清理 `RECIBO INTERNO` / `NO VÁLIDO COMO FACTURA` 文案与 CP850 乱码清洗；桌面端默认铺满工作区、禁缩放、强制 PC 模式；关窗退出补发 logout 审计。
+
+### 2026-12-25 · 安全与健壮性修复批次 / 打印模板编辑器重做
+- **安全与健壮性**（`5ea6eb9d`、`5217ee14`、`94c0a959`、`3f235d55`、`37cdba9a`、`6f7e6711`、`406508b1`）：阻断跨表重名提权、强制建号密码长度、补 PIN 失败与权限审计；报价单打印 `copies` NameError、非有限汇率、分页上限、附件魔数；导入与报表中心拒绝非有限数值、日报最大 366 天；移动端回款拒绝非有限汇率 / 金额、SQL 聚合现金台账、pending 分页；恢复成功后再写审计、授权激活审计、Logo 魔数校验；班次汇总 PDF 临时文件清理、移动端历史补税控票号；税控代理注册限流、重打记录实际票号、复用 `z_payload`。
+- **打印模板**：58mm 回落、printer 金额兜底、标签开关、边距与 iframe 清理（`99dcb9c7`）；模板默认值 / NaN 校验 / 审计落账 / 编辑器差异与弹窗（`574bfcc2`）；`rows_per_page` 与续页模板（`a2111c80`）；打印格式列表右侧引导卡（`faccef76`）；编辑器三栏布局重做（`19449798`）、最大化 canvas + 焦点模式（`9a0ba38f`、`e853efa2`）、手型工具 / 空格 / 中键平移（`ea1c64c4`）；选项翻译与复选对齐（`9937d0c4`、`7b4a2ad4`）；Control Interno 标签翻译（`b5fc94f3`）。
+
+### 2026-12-24 · 行业通用化（字段 / 接口 / 模板） / 打印模板编辑器细粒度能力
+- **行业通用化**（`30a75e64`、`f57377eb`）：界面文案与样例去行业化；内部字段、API 与模板 schema 改名，迁移 `c8e4f0a2d3b5`（117 个）：`products.taller_price` → `mayor2_price`、`order_items.oem` → `code`、`order_refund_lines.oem` → `code`、`inventorytransaction.part_oem` → `part_code`，报价 / 挂单 / 采购单 / 审计快照 / 打印模板 JSON 的 `oem` / `show_oem` / `taller_price` 键迁移；历史客户类型 `Taller` → `Especial`，FMCG 档位 `taller` → `mayor2`。
+- **打印模板**：内置版式预设库（`feee2cad`）；统一预览切换器（`70b0b777`）；A4 与标签自由排版（`92bf242b`、`8ec171da`、`d06c3506`、`2b85938e`）；多页 A4 分页与溢出提示（`9d139402`）；可视化套打偏移校准（`a95f31d2`）；热敏细粒度选项（`0804d510`、`f985b5b8`、`dfa255fc`）；撤销 / 重做（`07de8989`）；预览拖列宽（`f4d037ea`）；模板通用设置——备注、默认份数、空区块自动隐藏、单区块恢复（`20f82c26`）；标签版式参数（`5a010015`）；PDF 表格列可视化配置（`d8f8451c`）；各单据家族选项补齐（`9412508c`、`8ab3016e`、`3ce46066`、`b67564e7`、`7a366a7c`、`58518c4e`）；A4 / A5 / Carta 与预印单弹窗内可视化预览、纸面拖拽（`1000c9b5`）；编辑器全部展开 / 折叠（`47ae4054`、`4a800ada`）；修复热敏模板渲染缺 `data-block-type` 导致纸面拖拽失效（`ba6cd071`）。
+
+### 2026-12-23 · 打印格式模板（收尾：PDF 纸张选择与试打样张）
+- 2026-12-23 打印格式模板收尾：设置页新增 PDF 纸张选择（A4/A5/Carta，`utils/print/pdfPaper.js`），订单/报价单/采购单打印请求自动带 `?paper=`；新增 `POST /api/print-templates/sample/{doc}/{paper}/{renderer}` 用未保存草稿生成 PDF 试打样张（`app/services/print_samples.py`，8 单据 14 组合，不落账不占号），测试 `tests/test_print_template_sample.py` 4 例。
 
 ### 2026-12-23 · 打印格式模板（A5/Letter 出纸 + 试打样张）
 - **纸张**：`doc_pdf._fit_pdf_to_paper`（PyMuPDF 等比缩放）接入 `build_a4_document` / `build_order_pdf` / `build_purchase_order_pdf` / `build_quotation_pdf` 的 `paper` 参数；报价单/订单/采购单 PDF 接口支持 `?paper=a4|a5|letter`（默认 a4）。
