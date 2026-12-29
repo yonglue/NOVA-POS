@@ -7,6 +7,7 @@ import { localize } from "./useI18n";
 export function useAccountingActions({
   selectedPeriod,
   profile,
+  selectedStoreId,
   terminals,
   run,
   activeBook,
@@ -129,7 +130,8 @@ export function useAccountingActions({
         default_aliquot: Number(profileForm.default_aliquot || 16),
         status: profileForm.status,
       };
-      const data = await requestJson("/api/accounting/tax-profile", {
+      const query = selectedStoreId?.value ? `?store_id=${encodeURIComponent(selectedStoreId.value)}` : "";
+      const data = await requestJson(`/api/accounting/tax-profile${query}`, {
         method: "PUT",
         body: JSON.stringify(payload),
       });

@@ -5534,5 +5534,6 @@ Object.assign(PHRASEBOOK, {
   "Vencido 1-30 días": { zh: "逾期 1-30 天", en: "Overdue 1-30 days" },
   "Vencido 31-60 días": { zh: "逾期 31-60 天", en: "Overdue 31-60 days" },
   "Vencido 60+ días": { zh: "逾期 60 天以上", en: "Overdue 60+ days" },
+  "Sucursal": { zh: "门店", en: "Store" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });
