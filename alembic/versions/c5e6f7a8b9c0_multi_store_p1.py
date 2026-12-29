@@ -99,13 +99,13 @@ def upgrade() -> None:
     conn.execute(
         sa.text(
             "INSERT INTO ledgers (code, name, kind, is_active, created_at) "
-            "VALUES ('L-HQ', 'Cuenta Casa Matriz', 'HQ', 1, '')"
+            "VALUES ('L-HQ', 'Cuenta Casa Matriz', 'HQ', true, '')"
         )
     )
     conn.execute(
         sa.text(
             "INSERT INTO ledgers (code, name, kind, is_active, created_at) "
-            "VALUES ('L-S01', 'Cuenta Tienda Principal', 'STORE', 1, '')"
+            "VALUES ('L-S01', 'Cuenta Tienda Principal', 'STORE', true, '')"
         )
     )
     store_ledger_id = conn.execute(
@@ -114,7 +114,7 @@ def upgrade() -> None:
     conn.execute(
         sa.text(
             "INSERT INTO warehouses (code, name, kind, ledger_id, is_active, created_at) "
-            "VALUES ('W-S01', 'Almacén Principal', 'STORE', :ledger, 1, '')"
+            "VALUES ('W-S01', 'Almacén Principal', 'STORE', :ledger, true, '')"
         ),
         {"ledger": store_ledger_id},
     )
@@ -124,7 +124,7 @@ def upgrade() -> None:
     conn.execute(
         sa.text(
             "INSERT INTO stores (code, name, default_warehouse_id, ledger_id, is_active, created_at) "
-            "VALUES ('S01', 'Tienda Principal', :warehouse, :ledger, 1, '')"
+            "VALUES ('S01', 'Tienda Principal', :warehouse, :ledger, true, '')"
         ),
         {"warehouse": warehouse_id, "ledger": store_ledger_id},
     )
