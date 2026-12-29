@@ -112,10 +112,10 @@ _INTERNO_COLUMN_DEFS = (
     ("desc", "DESCRIPCIÓN", 356.0, "left", True, False),
     ("qty", "CANT.", 34.0, "right", False, False),
     ("unit", "UNIDAD", 50.0, "center", False, False),
-    ("unit_price", "REF.", 60.0, "center", False, False),
+    ("unit_price", "REF. c/IVA", 60.0, "center", False, False),
     ("iva", "IVA %", 40.0, "right", False, False),
-    ("total_ref", "TOTAL REF.", 68.0, "right", True, True),
-    ("total_bs", "TOTAL BS", 84.0, "right", True, True),
+    ("total_ref", "TOTAL REF. c/IVA", 68.0, "right", True, True),
+    ("total_bs", "TOTAL BS c/IVA", 84.0, "right", True, True),
 )
 _INTERNO_SHOW_FLAGS = {
     "code": "show_code",
@@ -408,6 +408,14 @@ def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
         )
 
 
+_VE_NUMBER_TRANS = str.maketrans({",": ".", ".": ","})
+
+
+def _ve_number(text: str) -> str:
+    """美式数字文本（1,234.56）转委内瑞拉习惯（1.234,56）。"""
+    return (text or "").translate(_VE_NUMBER_TRANS)
+
+
 def _fmt_money(value) -> str:
     try:
         amount = Decimal(str(value if value is not None else 0)).quantize(
@@ -415,7 +423,7 @@ def _fmt_money(value) -> str:
         )
     except Exception:
         amount = Decimal("0.00")
-    return f"{amount:,.2f}"
+    return _ve_number(f"{amount:,.2f}")
 
 
 def _fmt_qty(value) -> str:
@@ -424,11 +432,15 @@ def _fmt_qty(value) -> str:
     except Exception:
         return str(value or "")
     if d == d.to_integral_value():
-        return f"{int(d)}"
+        return _ve_number(f"{int(d):,}")
     text = format(d.normalize(), "f")
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return text or "0"
+    whole, _, frac = text.partition(".")
+    whole_fmt = _ve_number(f"{int(whole):,}") if whole not in ("", "-") else whole
+    if frac:
+        return f"{whole_fmt},{frac}"
+    return whole_fmt or "0"
 
 
 def _fmt_rate(value) -> str:
@@ -436,7 +448,7 @@ def _fmt_rate(value) -> str:
         rate = Decimal(str(value if value is not None else 0))
     except Exception:
         rate = Decimal("0")
-    return f"{rate:,.4f}"
+    return _ve_number(f"{rate:,.4f}")
 
 
 def _fmt_iva(rate_value) -> str:
@@ -449,7 +461,7 @@ def _fmt_iva(rate_value) -> str:
     text = format(pct.normalize(), "f")
     if "." in text:
         text = text.rstrip("0").rstrip(".")
-    return f"{text or '0'}%"
+    return f"{_ve_number(text or '0')}%"
 
 
 def _line_bs(amount, rate) -> Decimal:
@@ -607,7 +619,11 @@ def _draw_table_header(
         key = col["key"]
         custom = col.get("custom_label") or ""
         if key in ("total_ref", "total_bs") and not custom:
-            lines = ("TOTAL", "REF." if key == "total_ref" else "BS")
+            # 明细金额均为含 IVA 口径，表头明确标出避免与底部税前 Subtotal 混淆。
+            lines = (
+                "TOTAL REF." if key == "total_ref" else "TOTAL BS",
+                "IVA incl.",
+            )
             x = x1 - 4.0 if align == "right" else ((x0 + x1) / 2.0 if align == "center" else x0 + 4.0)
             max_w = max(x1 - x0 - 8.0, 4.0)
             base1 = center_y - line_h / 2.0 + font_px * 0.35
@@ -756,9 +772,9 @@ def _draw_totals(
     show_bs: bool = True,
 ) -> None:
     rows = (
-        ("Subtotal USD", f"USD {subtotal_text}", BOLD, BOLD),
-        (iva_label, f"USD {iva_amount_text}", BOLD, BOLD),
-        ("Total USD", f"USD {total_usd_text}", BOLD, BOLD),
+        ("Subtotal USD (sin IVA)", f"USD {subtotal_text}", BOLD, BOLD),
+        (f"{iva_label} (incluido)", f"USD {iva_amount_text}", BOLD, BOLD),
+        ("Total USD (con IVA)", f"USD {total_usd_text}", BOLD, BOLD),
         ("Tasa de cambio BCV", f"{rate_text} Bs/USD", BOLD, BOLD),
         ("Total Bs", f"Bs {total_bs_text}", BOLD, BOLD),
     )
