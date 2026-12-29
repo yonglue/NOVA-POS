@@ -14,7 +14,7 @@ async function login(page) {
   await expect(page.locator('nav')).toBeVisible()
 }
 
-test('打印代理离线时自动降级到浏览器打印，不阻断收银', async ({ page }) => {
+test('打印代理离线时结账不阻断：提示打印失败，不再降级浏览器打印', async ({ page }) => {
   await page.addInitScript(() => {
     window.__iframePrints = 0
     // 模拟 print-agent 未启动：连接立即失败，确保走 usePosPrint 的降级分支。
@@ -73,6 +73,10 @@ test('打印代理离线时自动降级到浏览器打印，不阻断收银', as
   await page.locator('[data-testid="pos-checkout-btn"]').click()
   await orderResponse
 
-  // 代理离线会等待 ensureConnection 超时后降级；只断言最终 iframe.print 被调用。
-  await expect.poll(() => page.evaluate(() => window.__iframePrints), { timeout: 20_000 }).toBeGreaterThan(0)
+  // 4.12.9 起热敏小票只走打印代理，不再降级浏览器 iframe 打印（RAW 口经驱动重排必乱码）。
+  // 代理离线时收银照常完成，只弹错误 toast，且不得调用 iframe.print。
+  await expect(
+    page.getByText('No se pudo imprimir en la impresora térmica. Revise el agente de impresión.'),
+  ).toBeVisible({ timeout: 20_000 })
+  expect(await page.evaluate(() => window.__iframePrints)).toBe(0)
 })
