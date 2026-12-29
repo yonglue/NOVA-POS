@@ -373,7 +373,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { Download } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatNumber, formatMoney, formatBsAmount } from "../utils/money";
@@ -400,18 +401,12 @@ const isAdmin = computed(() =>
 );
 
 const query = ref("");
+const debouncedQuery = ref("");
 const dateFrom = ref("");
 const dateTo = ref("");
 const method = ref("");
 const operator = ref("");
-const loading = ref(false);
-const movements = ref([]);
-const total = ref(0);
-const totals = ref({ charges_usd: 0, payments_usd: 0, refunds_usd: 0 });
 const detailRow = ref(null);
-const hasClientScope = ref(false);
-const methods = ref([]);
-const operators = ref([]);
 
 const exportDialogVisible = ref(false);
 const exportLang = computed(() => {
@@ -497,7 +492,6 @@ const movementRowAttrs = (row) => ({
 });
 
 let debounceTimer = null;
-let requestSeq = 0;
 
 const fmt = (value) => formatMoney(value);
 const fmtSigned = (value) => {
@@ -586,47 +580,77 @@ const summaryCards = computed(() => [
   },
 ]);
 
-const params = () => {
-  const search = new URLSearchParams();
-  if (query.value.trim()) search.set("q", query.value.trim());
-  if (dateFrom.value) search.set("date_from", dateFrom.value);
-  if (dateTo.value) search.set("date_to", dateTo.value);
-  if (method.value) search.set("method", method.value);
-  if (operator.value) search.set("operator", operator.value);
-  search.set("limit", "200");
-  return search;
-};
-
-const load = async () => {
-  const seq = ++requestSeq;
-  loading.value = true;
-  try {
-    const res = await apiFetch(`/api/clients/movements?${params().toString()}`);
+const movementsQuery = useQuery({
+  queryKey: computed(() => [
+    "desktop",
+    "receivables-movements",
+    debouncedQuery.value.trim(),
+    dateFrom.value,
+    dateTo.value,
+    method.value,
+    operator.value,
+    currentLang.value,
+  ]),
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const search = new URLSearchParams();
+    const q = debouncedQuery.value.trim();
+    if (q) search.set("q", q);
+    if (dateFrom.value) search.set("date_from", dateFrom.value);
+    if (dateTo.value) search.set("date_to", dateTo.value);
+    if (method.value) search.set("method", method.value);
+    if (operator.value) search.set("operator", operator.value);
+    search.set("limit", "200");
+    const res = await apiFetch(`/api/clients/movements?${search.toString()}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
-    if (seq !== requestSeq) return; // 只认最后一次请求
-    movements.value = body.items || [];
-    total.value = body.total || 0;
-    totals.value = body.totals || { charges_usd: 0, payments_usd: 0, refunds_usd: 0 };
-    methods.value = body.filters?.methods || [];
-    operators.value = body.filters?.operators || [];
-    hasClientScope.value = (body.items || []).some(
-      (item) => item.balance_after_usd != null
-    );
-    if (detailRow.value && !movements.value.some((item) => item.id === detailRow.value.id)) {
+    const items = body.items || [];
+    return {
+      items,
+      total: body.total || 0,
+      totals: body.totals || { charges_usd: 0, payments_usd: 0, refunds_usd: 0 },
+      methods: body.filters?.methods || [],
+      operators: body.filters?.operators || [],
+      hasClientScope: items.some((item) => item.balance_after_usd != null),
+    };
+  },
+});
+
+const loading = computed(() => movementsQuery.isPending.value);
+const movements = computed(() => movementsQuery.data.value?.items || []);
+const total = computed(() => movementsQuery.data.value?.total || 0);
+const totals = computed(
+  () =>
+    movementsQuery.data.value?.totals || {
+      charges_usd: 0,
+      payments_usd: 0,
+      refunds_usd: 0,
+    },
+);
+const methods = computed(() => movementsQuery.data.value?.methods || []);
+const operators = computed(() => movementsQuery.data.value?.operators || []);
+const hasClientScope = computed(() => Boolean(movementsQuery.data.value?.hasClientScope));
+
+watch(
+  () => movements.value,
+  (list) => {
+    if (detailRow.value && !list.some((item) => item.id === detailRow.value.id)) {
       detailRow.value = null;
     }
-  } catch (error) {
-    if (seq === requestSeq) {
-      movements.value = [];
-      total.value = 0;
-      detailRow.value = null;
-      console.error("[movements]", error);
-    }
-  } finally {
-    if (seq === requestSeq) loading.value = false;
-  }
-};
+  },
+);
+
+watch(
+  () => movementsQuery.error.value,
+  (error) => {
+    if (!error) return;
+    detailRow.value = null;
+    console.error("[movements]", error);
+  },
+);
+
+const load = () => movementsQuery.refetch();
 
 const openDetail = (row) => {
   detailRow.value = row;
@@ -720,16 +744,17 @@ const executeVoid = async () => {
   }
 };
 
-watch([method, operator], () => load());
-watch(dateFrom, () => load());
-watch(dateTo, () => load());
-watch(query, () => {
+watch(query, (val) => {
   clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(load, 280);
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    debouncedQuery.value = val;
+  }, 280);
 });
-watch(currentLang, () => load());
 
-onMounted(load);
+onBeforeUnmount(() => {
+  if (debounceTimer) clearTimeout(debounceTimer);
+});
 
 defineExpose({ reload: load });
 </script>

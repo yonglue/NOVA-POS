@@ -521,7 +521,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { ChevronLeft, ChevronRight, Lock, RefreshCw, Search, Users, X } from "lucide-vue-next";
 import BaseModal from "../ui/BaseModal.vue";
 import BaseTable from "../ui/BaseTable.vue";
@@ -544,12 +545,10 @@ const selectedDate = ref(todayVE());
 const scope = ref("all");
 const selectedOperator = ref("");
 const searchQuery = ref("");
+const debouncedSearchQuery = ref("");
 const activeTab = ref("timeline");
 const autoQuoteTab = ref(false);
 const detail = ref(null);
-const loading = ref(false);
-const error = ref("");
-const flow = ref(null);
 
 const operatorOptions = computed(() => [
   { value: "", label: localize("Todos los operadores") },
@@ -731,20 +730,21 @@ function shiftDate(days) {
   d.setDate(d.getDate() + days);
   const pad = (n) => String(n).padStart(2, "0");
   selectedDate.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  fetchFlow();
 }
 function onDateChange({ start }) {
   if (!start || start === selectedDate.value) return;
   selectedDate.value = start;
-  fetchFlow();
 }
 function clearSearch() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
   searchQuery.value = "";
-  fetchFlow();
+  debouncedSearchQuery.value = "";
 }
 function setScope(next) {
   scope.value = next;
-  fetchFlow();
 }
 function selectTab(value) {
   autoQuoteTab.value = false;
@@ -752,24 +752,28 @@ function selectTab(value) {
 }
 
 let searchTimer = null;
-let fetchSeq = 0;
 
-async function fetchFlow() {
-  if (searchTimer) {
-    clearTimeout(searchTimer);
-    searchTimer = null;
-  }
-  const seq = ++fetchSeq;
-  loading.value = true;
-  try {
+const flowQuery = useQuery({
+  queryKey: computed(() => [
+    "desktop",
+    "pos-daily-flow",
+    selectedDate.value,
+    scope.value,
+    selectedOperator.value,
+    debouncedSearchQuery.value.trim(),
+  ]),
+  enabled: computed(() => props.visible),
+  staleTime: 0,
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
     const params = new URLSearchParams({
       date: selectedDate.value,
       scope: scope.value,
     });
     if (selectedOperator.value) params.set("operator", selectedOperator.value);
-    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
+    const q = debouncedSearchQuery.value.trim();
+    if (q) params.set("q", q);
     const res = await apiFetch(`/api/pos/daily-flow?${params.toString()}`);
-    if (seq !== fetchSeq) return;
     if (!res.ok) {
       if (res.status === 404) {
         throw new Error(
@@ -777,13 +781,37 @@ async function fetchFlow() {
         );
       }
       const data = await res.json().catch(() => ({}));
-      if (seq !== fetchSeq) return;
       throw new Error(data.detail || `HTTP ${res.status}`);
     }
-    const nextFlow = await res.json();
-    if (seq !== fetchSeq) return;
-    error.value = "";
-    flow.value = nextFlow;
+    return res.json();
+  },
+});
+
+const flow = computed(() => flowQuery.data.value ?? null);
+const loading = computed(() => flowQuery.isFetching.value);
+const error = computed(() =>
+  flowQuery.isError.value
+    ? flowQuery.error.value?.message || localize("Error al cargar el flujo diario")
+    : "",
+);
+
+function fetchFlow() {
+  if (searchTimer) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+  const trimmed = searchQuery.value.trim();
+  if (debouncedSearchQuery.value.trim() !== trimmed) {
+    debouncedSearchQuery.value = searchQuery.value;
+    return;
+  }
+  return flowQuery.refetch();
+}
+
+watch(
+  () => flow.value,
+  (nextFlow) => {
+    if (!nextFlow) return;
     // 当日只有报价单（或搜索只命中报价单）时自动切到报价单标签；
     // 结果不再只有报价单时，把此前自动切过去的标签还原回 Todo。
     const hasQuotes = (nextFlow?.quotes || []).length > 0;
@@ -803,20 +831,15 @@ async function fetchFlow() {
       activeTab.value = "timeline";
       autoQuoteTab.value = false;
     }
-  } catch (err) {
-    if (seq !== fetchSeq) return;
-    error.value = err?.message || localize("Error al cargar el flujo diario");
-  } finally {
-    if (seq === fetchSeq) loading.value = false;
-  }
-}
+  },
+);
 
-watch(searchQuery, () => {
-  if (!props.visible || !searchQuery.value.trim()) return;
+watch(searchQuery, (val) => {
+  if (!props.visible || !val.trim()) return;
   if (searchTimer) clearTimeout(searchTimer);
   searchTimer = setTimeout(() => {
     searchTimer = null;
-    fetchFlow();
+    debouncedSearchQuery.value = val;
   }, 350);
 });
 
@@ -828,22 +851,23 @@ watch(
       selectedOperator.value = "";
       scope.value = "all";
       searchQuery.value = "";
+      debouncedSearchQuery.value = "";
       activeTab.value = "timeline";
       autoQuoteTab.value = false;
       detail.value = null;
-      fetchFlow();
     } else {
-      // 关闭时作废未返回的请求与待触发的搜索防抖，避免后台回写状态。
       if (searchTimer) {
         clearTimeout(searchTimer);
         searchTimer = null;
       }
-      fetchSeq += 1;
-      loading.value = false;
       autoQuoteTab.value = false;
       detail.value = null;
     }
   },
   { immediate: true }
 );
+
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer);
+});
 </script>

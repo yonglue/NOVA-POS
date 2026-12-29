@@ -355,7 +355,8 @@
 </template>
 
 <script setup>
-import { computed, getCurrentInstance, onMounted, ref, toRefs, watch } from "vue";
+import { computed, getCurrentInstance, onBeforeUnmount, ref, toRefs, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { normalizeTier } from "../utils/pricing";
 import {
   FileSpreadsheet,
@@ -513,9 +514,34 @@ const sortKey = ref("");
 const sortOrder = ref(null);
 
 const clientTypeFilter = ref("ALL");
-const remoteClients = ref([]);
+const debouncedRemoteQuery = ref("");
 let remoteSearchTimer = null;
-let remoteSearchSeq = 0;
+
+const remoteLookupQuery = useQuery({
+  queryKey: computed(() => ["desktop", "clients-lookup", debouncedRemoteQuery.value.trim()]),
+  enabled: computed(() => Boolean(debouncedRemoteQuery.value.trim()) && !canViewClientPii.value),
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const res = await apiFetch(`/api/clients/lookup?q=${encodeURIComponent(debouncedRemoteQuery.value.trim())}&limit=100`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.items || [];
+  },
+});
+
+const remoteClients = computed(() =>
+  debouncedRemoteQuery.value.trim() && !canViewClientPii.value
+    ? remoteLookupQuery.data.value || []
+    : [],
+);
+
+watch(
+  () => remoteLookupQuery.error.value,
+  (e) => {
+    if (e) console.error("搜索客户失败", e);
+  },
+);
 
 const byClientType = (list) => {
   if (clientTypeFilter.value === "ALL") return list;
@@ -627,25 +653,17 @@ watch(
   () => props.clientSearchQuery,
   (query) => {
     currentPage.value = 1;
-    if (remoteSearchTimer) clearTimeout(remoteSearchTimer);
+    if (remoteSearchTimer) {
+      clearTimeout(remoteSearchTimer);
+      remoteSearchTimer = null;
+    }
     if (!query?.trim() || canViewClientPii.value) {
-      remoteClients.value = [];
+      debouncedRemoteQuery.value = "";
       return;
     }
-    const seq = ++remoteSearchSeq;
-    remoteSearchTimer = setTimeout(async () => {
-      try {
-        const res = await apiFetch(`/api/clients/lookup?q=${encodeURIComponent(query.trim())}&limit=100`);
-        if (!res.ok) {
-          if (seq === remoteSearchSeq) remoteClients.value = [];
-          return;
-        }
-        const data = await res.json();
-        if (seq === remoteSearchSeq) remoteClients.value = data.items || [];
-      } catch (e) {
-        console.error("搜索客户失败", e);
-        if (seq === remoteSearchSeq) remoteClients.value = [];
-      }
+    remoteSearchTimer = setTimeout(() => {
+      remoteSearchTimer = null;
+      debouncedRemoteQuery.value = query;
     }, 300);
   },
   { immediate: true },
@@ -653,14 +671,49 @@ watch(
 
 /* ==================== 账龄 ==================== */
 const agingAsOf = ref(new Date().toLocaleDateString("en-CA", { timeZone: "America/Caracas" }));
-const portfolioAging = ref({
+const DEFAULT_PORTFOLIO_AGING = {
   total_debt: 0,
   current: 0,
   overdue_1_30: 0,
   overdue_31_60: 0,
   overdue_60_plus: 0,
+};
+
+const portfolioAgingQuery = useQuery({
+  queryKey: computed(() => ["desktop", "clients-portfolio-aging", agingAsOf.value]),
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const params = new URLSearchParams({ side: "ar", as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/finance/aging-summary?${params.toString()}`);
+    if (!res?.ok) throw new Error(`HTTP ${res?.status}`);
+    const data = await res.json();
+    return {
+      summary: {
+        total_debt: data.total_debt || 0,
+        current: data.current || 0,
+        overdue_1_30: data.overdue_1_30 || 0,
+        overdue_31_60: data.overdue_31_60 || 0,
+        overdue_60_plus: data.overdue_60_plus || 0,
+      },
+      entities: Array.isArray(data.entities) ? data.entities : [],
+    };
+  },
 });
-const portfolioEntities = ref([]);
+
+const portfolioAging = computed(
+  () => portfolioAgingQuery.data.value?.summary || DEFAULT_PORTFOLIO_AGING,
+);
+const portfolioEntities = computed(
+  () => portfolioAgingQuery.data.value?.entities || [],
+);
+watch(
+  () => portfolioAgingQuery.error.value,
+  (e) => {
+    if (e) console.error("获取应收账龄失败", e);
+  },
+);
+
 const agingByClient = computed(() => {
   const map = new Map();
   for (const item of portfolioEntities.value) {
@@ -683,7 +736,6 @@ const overdueBadgeClass = (days) => {
   if (value > 0) return "border-warning/30 bg-warning/10 text-warning";
   return "border-line/60 bg-surface-muted text-muted";
 };
-const currentAging = ref(null);
 
 /** 账龄汇总：与客户列表同屏显示的一行指标。 */
 const portfolioMetrics = computed(() => [
@@ -694,74 +746,35 @@ const portfolioMetrics = computed(() => [
   { key: "d60", label: tExt.value.portfolio60plus, value: portfolioAging.value.overdue_60_plus, cardClass: "border-danger/40 bg-danger/10", labelClass: "text-danger", valueClass: "text-danger" },
 ]);
 
-const loadPortfolioAging = async () => {
-  try {
-    const params = new URLSearchParams({ side: "ar", as_of: agingAsOf.value });
-    const res = await apiFetch(`/api/finance/aging-summary?${params.toString()}`);
-    if (!res?.ok) return;
-    const data = await res.json();
-    portfolioAging.value = {
-      total_debt: data.total_debt || 0,
-      current: data.current || 0,
-      overdue_1_30: data.overdue_1_30 || 0,
-      overdue_31_60: data.overdue_31_60 || 0,
-      overdue_60_plus: data.overdue_60_plus || 0,
-    };
-    portfolioEntities.value = Array.isArray(data.entities) ? data.entities : [];
-  } catch (e) {
-    console.error("获取应收账龄失败", e);
-    portfolioEntities.value = [];
-  }
-};
-
-const fetchAging = async (clientId) => {
-  try {
-    const params = new URLSearchParams({ as_of: agingAsOf.value });
-    const res = await apiFetch(`/api/clients/${clientId}/aging?${params.toString()}`);
-    if (res?.ok) currentAging.value = await res.json();
-  } catch (e) {
-    console.error("获取账龄失败", e);
-  }
-};
+const loadPortfolioAging = () => portfolioAgingQuery.refetch();
 
 /* ==================== 详情 ==================== */
 const detailVisible = ref(false);
 const currentClient = ref(null);
-// 未付单据：收款时可从某一张单发起，带出它的开票汇率并定向核销。
-const openOrders = ref([]);
-const openOrdersLoading = ref(false);
-// 当前 openOrders 属于哪个客户：从列表直接点「Cobrar」时可能还是上一个客户的单。
-const openOrdersClientId = ref(null);
+const currentClientId = computed(() => currentClient.value?.id ?? null);
 
-const fetchOpenOrders = async (clientId) => {
-  openOrdersClientId.value = clientId;
-  openOrders.value = [];
-  openOrdersLoading.value = true;
-  try {
-    const res = await apiFetch(`/api/clients/${clientId}/open-orders`);
-    if (res.ok) {
-      const data = await res.json();
-      openOrders.value = Array.isArray(data?.orders) ? data.orders : [];
-    }
-  } catch (e) {
-    console.error("获取未付单据失败", e);
-  } finally {
-    openOrdersLoading.value = false;
-  }
-};
+const currentAgingQuery = useQuery({
+  queryKey: computed(() => ["desktop", "client-aging", currentClientId.value, agingAsOf.value]),
+  enabled: computed(() => detailVisible.value && canViewClientLedger.value && Boolean(currentClientId.value)),
+  staleTime: 30_000,
+  queryFn: async () => {
+    const params = new URLSearchParams({ as_of: agingAsOf.value });
+    const res = await apiFetch(`/api/clients/${currentClientId.value}/aging?${params.toString()}`);
+    if (!res?.ok) throw new Error(`HTTP ${res?.status}`);
+    return res.json();
+  },
+});
+const currentAging = computed(() => currentAgingQuery.data.value ?? null);
+watch(
+  () => currentAgingQuery.error.value,
+  (e) => {
+    if (e) console.error("获取账龄失败", e);
+  },
+);
 
 const openDetail = (client) => {
   currentClient.value = { ...client };
   detailVisible.value = true;
-  currentAging.value = null;
-  openOrders.value = [];
-  openOrdersClientId.value = null;
-  clientStatementData.value = null;
-  if (client?.id) {
-    fetchOpenOrders(client.id);
-    loadStatement(client.id);
-  }
-  if (canViewClientLedger.value && client?.id) fetchAging(client.id);
 };
 
 const onDeleteFromDetail = (client) => {
@@ -896,8 +909,6 @@ const openRepay = (client) => {
   resetRepayRequestId();
   repayVisible.value = true;
   refreshRates();
-  // 收款弹窗要显示冲抵预览，先确保这个客户的未付单已加载。
-  if (client?.id && openOrdersClientId.value !== client.id) fetchOpenOrders(client.id);
 };
 
 const openRepayForOrder = (order) => {
@@ -906,8 +917,6 @@ const openRepayForOrder = (order) => {
   resetRepayRequestId();
   repayVisible.value = true;
   refreshRates();
-  const clientId = currentClient.value?.id;
-  if (clientId && openOrdersClientId.value !== clientId) fetchOpenOrders(clientId);
 };
 
 const submitRepayment = async (payload) => {
@@ -938,8 +947,8 @@ const submitRepayment = async (payload) => {
     targetOrder.value = null;
     // 工作台开着就地刷新，不要求用户退出去再进来
     if (detailVisible.value && currentClient.value?.id) {
-      loadStatement(currentClient.value.id);
-      fetchOpenOrders(currentClient.value.id);
+      statementQuery.refetch();
+      openOrdersQuery.refetch();
     }
     emit("refresh-data");
   } catch (e) {
@@ -950,31 +959,54 @@ const submitRepayment = async (payload) => {
   }
 };
 
-/* ==================== 对账单 / WhatsApp ==================== */
+/* ==================== 未付单据 & 对账单 / WhatsApp ==================== */
 const statementModalVisible = ref(false);
-const clientStatementData = ref(null);
-const statementLoading = ref(false);
 
-const loadStatement = async (clientId, { toastOnError = false } = {}) => {
-  statementLoading.value = true;
-  try {
-    const res = await apiFetch(`/api/clients/${clientId}/statement-data`);
+const openOrdersQuery = useQuery({
+  queryKey: computed(() => ["desktop", "client-open-orders", currentClientId.value]),
+  enabled: computed(() => (detailVisible.value || repayVisible.value) && Boolean(currentClientId.value)),
+  staleTime: 30_000,
+  queryFn: async () => {
+    const res = await apiFetch(`/api/clients/${currentClientId.value}/open-orders`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return Array.isArray(data?.orders) ? data.orders : [];
+  },
+});
+const openOrders = computed(() => openOrdersQuery.data.value || []);
+const openOrdersLoading = computed(() => openOrdersQuery.isFetching.value);
+watch(
+  () => openOrdersQuery.error.value,
+  (e) => {
+    if (e) console.error("获取未付单据失败", e);
+  },
+);
+
+const statementQuery = useQuery({
+  queryKey: computed(() => ["desktop", "client-statement", currentClientId.value]),
+  enabled: computed(() => (detailVisible.value || statementModalVisible.value) && Boolean(currentClientId.value)),
+  staleTime: 30_000,
+  queryFn: async () => {
+    const res = await apiFetch(`/api/clients/${currentClientId.value}/statement-data`);
     if (!res.ok) throw new Error(await readApiError(res));
-    clientStatementData.value = await res.json();
-  } catch (e) {
+    return res.json();
+  },
+});
+const clientStatementData = computed(() => statementQuery.data.value ?? null);
+const statementLoading = computed(() => statementQuery.isFetching.value);
+watch(
+  () => statementQuery.error.value,
+  (e) => {
+    if (!e) return;
     console.error(e);
-    if (toastOnError) showToast(tExt.value.historyFetchFailed);
-  } finally {
-    statementLoading.value = false;
-  }
-};
+    if (statementModalVisible.value) showToast(tExt.value.historyFetchFailed);
+  },
+);
 
 const openStatementFor = (client) => {
   if (!client?.id) return;
   currentClient.value = { ...client };
   statementModalVisible.value = true;
-  clientStatementData.value = null;
-  loadStatement(client.id, { toastOnError: true });
 };
 
 const downloadStatementPdf = async () => {
@@ -1037,8 +1069,8 @@ const confirmBatchDelete = async () => {
   }
 };
 
-onMounted(() => {
-  loadPortfolioAging();
+onBeforeUnmount(() => {
+  if (remoteSearchTimer) clearTimeout(remoteSearchTimer);
 });
 
 // 收款或新增客户后父级会刷新 clientsList，账龄队列要同步刷新。

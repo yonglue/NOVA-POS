@@ -1,3 +1,4 @@
+import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { flushPromises, mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { setLanguage } from "../../composables/useI18n";
@@ -98,9 +99,13 @@ const okResponse = (flow) => ({
 });
 
 function mountModal() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return mount(PosDailyFlowModal, {
     props: { visible: true },
     global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
       stubs: {
         BaseModal: {
           props: ["visible", "title"],

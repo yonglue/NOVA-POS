@@ -247,7 +247,8 @@ import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseDateRange from "./ui/BaseDateRange.vue";
 
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onBeforeUnmount, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
 import { useExports } from "../composables/useExports";
@@ -265,17 +266,14 @@ const stampText = (raw) => {
   const timePart = d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", hour12: false });
   return { date: datePart, time: timePart };
 };
-const logsList = ref([]);
-const loading = ref(false);
-
 // 筛选条件状态
 const filterUsername = ref("");
+const debouncedUsername = ref("");
 const filterRole = ref("");
 const filterAction = ref("");
 const filterStart = ref("");
 const filterEnd = ref("");
-// 服务端分页总数与导出状态
-const totalCount = ref(0);
+// 导出状态
 const exporting = ref(false);
 
 // 现代提示弹窗状态
@@ -481,6 +479,8 @@ const logColumns = computed(() => [
 ])
 
 // 服务端分页：每页 10 条，筛选条件全部交给后端，总页数按 total 计算。
+const logsList = ref([]);
+const totalCount = ref(0);
 const {
   currentPage,
   pageSize,
@@ -493,52 +493,72 @@ const {
 
 const { exportAuditLogs } = useExports();
 
-let fetchSeq = 0;
 let filterTimer = null;
 
-const fetchLogs = async () => {
-  const seq = ++fetchSeq;
-  loading.value = true;
-  try {
+const logsQuery = useQuery({
+  queryKey: computed(() => [
+    "desktop",
+    "audit-logs",
+    currentPage.value,
+    pageSize,
+    debouncedUsername.value.trim(),
+    filterRole.value,
+    filterAction.value,
+    filterStart.value,
+    filterEnd.value,
+  ]),
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
     const params = new URLSearchParams({
       skip: String((currentPage.value - 1) * pageSize),
       limit: String(pageSize),
     });
-    const q = filterUsername.value.trim();
+    const q = debouncedUsername.value.trim();
     if (q) params.set("q", q);
     if (filterRole.value) params.set("role", filterRole.value);
     if (filterAction.value) params.set("action", filterAction.value);
     if (filterStart.value) params.set("start_date", filterStart.value);
     if (filterEnd.value) params.set("end_date", filterEnd.value);
     const res = await apiFetch(`/api/audit-logs?${params.toString()}`);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const resData = await res.json();
-    if (seq !== fetchSeq) return;
     if (Array.isArray(resData)) {
-      logsList.value = resData;
-      totalCount.value = resData.length;
-    } else if (resData && Array.isArray(resData.data)) {
-      logsList.value = resData.data;
-      totalCount.value = Number(resData.total ?? resData.data.length) || 0;
-      const maxPage = Math.max(1, Math.ceil(totalCount.value / pageSize));
-      if (currentPage.value > maxPage) {
-        currentPage.value = maxPage;
-        void fetchLogs();
-      }
-    } else {
-      logsList.value = [];
-      totalCount.value = 0;
+      return { items: resData, total: resData.length };
     }
-  } catch (e) {
-    console.error("获取审计日志失败:", e);
-  } finally {
-    if (seq === fetchSeq) loading.value = false;
-  }
-};
+    if (resData && Array.isArray(resData.data)) {
+      return {
+        items: resData.data,
+        total: Number(resData.total ?? resData.data.length) || 0,
+      };
+    }
+    return { items: [], total: 0 };
+  },
+});
+
+watch(
+  () => logsQuery.data.value,
+  (data) => {
+    if (!data) return;
+    logsList.value = data.items;
+    totalCount.value = data.total;
+    const maxPage = Math.max(1, Math.ceil(data.total / pageSize));
+    if (currentPage.value > maxPage) {
+      currentPage.value = maxPage;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => logsQuery.error.value,
+  (err) => {
+    if (err) console.error("获取审计日志失败:", err);
+  },
+);
 
 const changePage = (page) => {
   goToPage(page);
-  fetchLogs();
 };
 
 // 导出走后端 /api/export/audit-logs：由后端写 EXPORT_AUDIT_LOGS 留痕、做 CSV
@@ -560,37 +580,38 @@ const exportAuditLogsCsv = async () => {
       startDate: filterStart.value,
       endDate: filterEnd.value,
     });
-    if (ok) fetchLogs();
+    if (ok) await logsQuery.refetch();
   } finally {
     exporting.value = false;
   }
 };
 
-function scheduleReload(delay = 0) {
+// 用户名搜索防抖 300ms；角色、动作、日期改完即回到第一页并触发查询。
+watch(filterUsername, (val) => {
   if (filterTimer) clearTimeout(filterTimer);
   filterTimer = setTimeout(() => {
     filterTimer = null;
     currentPage.value = 1;
-    fetchLogs();
-  }, delay);
-}
-
-// 用户名搜索防抖 300ms；角色、动作、日期改完即查。
-watch(filterUsername, () => scheduleReload(300));
-watch([filterRole, filterAction, filterStart, filterEnd], () => scheduleReload(0));
+    debouncedUsername.value = val;
+  }, 300);
+});
+watch([filterRole, filterAction, filterStart, filterEnd], () => {
+  currentPage.value = 1;
+});
 
 const resetFilters = () => {
+  if (filterTimer) {
+    clearTimeout(filterTimer);
+    filterTimer = null;
+  }
   filterUsername.value = "";
+  debouncedUsername.value = "";
   filterRole.value = "";
   filterAction.value = "";
   filterStart.value = "";
   filterEnd.value = "";
-  scheduleReload(0);
+  currentPage.value = 1;
 };
-
-onMounted(() => {
-  fetchLogs();
-});
 
 onBeforeUnmount(() => {
   if (filterTimer) clearTimeout(filterTimer);
