@@ -134,7 +134,12 @@ def _create_shift(
     opened = now_ve()
     pending = auto if pending_float is None else bool(pending_float)
     tid = current_terminal_id() if terminal_id is None else terminal_id
+    from app.services.store_context import safe_terminal_attribution
+
+    store_id, ledger_id = safe_terminal_attribution(session)
     shift = CashRegisterSession(
+        store_id=store_id,
+        ledger_id=ledger_id,
         opened_at=format_ve(opened),
         closed_at=None,
         status="OPEN",

@@ -117,3 +117,25 @@ def store_warehouse_id(session: Session, store: Store) -> int:
             return int(warehouse.id)
     default_store, default_warehouse, _ledger = ensure_default_context(session)
     return int(default_warehouse.id)
+
+
+def attribution_for_store(session: Session, store: Store) -> tuple[int, int]:
+    """返回 (store_id, ledger_id)；门店未绑账套时回退默认账套 L-S01。"""
+    ledger_id = store.ledger_id
+    if not ledger_id:
+        _default_store, _warehouse, ledger = ensure_default_context(session)
+        ledger_id = ledger.id
+    return int(store.id), int(ledger_id)
+
+
+def safe_terminal_attribution(session: Session) -> tuple[Optional[int], Optional[int]]:
+    """后台/服务层写单据时的门店归属：优先收银终端绑定店，异常时回退默认店。"""
+    try:
+        store = resolve_active_store(session)
+        return attribution_for_store(session, store)
+    except Exception:
+        try:
+            default_store, _warehouse, _ledger = ensure_default_context(session)
+            return attribution_for_store(session, default_store)
+        except Exception:
+            return None, None

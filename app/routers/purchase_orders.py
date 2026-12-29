@@ -11,7 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from app.utils.formatting import format_money_ve
 from app.config import UPLOAD_DIR
 from app.i18n import t
@@ -913,7 +913,12 @@ def create_purchase_order(
     actor: Actor = Depends(RequirePermission("procurement:create")),
     _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
+    from app.services.store_context import attribution_for_store, resolve_active_store
+
+    _store = resolve_active_store(session, actor=actor, requested=x_store_id)
+    _store_id, _ledger_id = attribution_for_store(session, _store)
     # 同 (code, brand) 行在收货时按 key 归一，创建时若不拦，金额会按两行算、
     # 数量却只按后一行收（dict 覆盖），100 的订单会只收 50 还标 RECEIVED。
     seen_item_keys: set[tuple[str, str]] = set()
@@ -979,6 +984,8 @@ def create_purchase_order(
         else int(supplier.payment_terms if supplier.payment_terms is not None else 30)
     )
     po = PurchaseOrder(
+        store_id=_store_id,
+        ledger_id=_ledger_id,
         po_no=po_no,
         supplier_id=supplier.id,
         status="PENDING",

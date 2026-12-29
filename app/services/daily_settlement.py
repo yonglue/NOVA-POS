@@ -99,6 +99,18 @@ def rebuild_terminal_day(
     if row is None:
         row = CashDailySettlement(business_date=business_date, terminal_id=terminal_id or "")
         session.add(row)
+    if not row.store_id:
+        from app.services.store_context import safe_terminal_attribution
+
+        first_store_id = next((s.store_id for s in ordered if getattr(s, "store_id", None)), None)
+        if first_store_id:
+            first_ledger_id = next(
+                (s.ledger_id for s in ordered if getattr(s, "store_id", None) == first_store_id), None
+            )
+            row.store_id = first_store_id
+            row.ledger_id = first_ledger_id
+        else:
+            row.store_id, row.ledger_id = safe_terminal_attribution(session)
 
     row.terminal_label = label
     row.expected_usd = round(expected_usd, 2)

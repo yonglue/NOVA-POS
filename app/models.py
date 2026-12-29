@@ -503,6 +503,8 @@ class PurchaseOrder(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     po_no: str = Field(index=True, unique=True, max_length=50)
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
@@ -801,6 +803,8 @@ class CashRegisterSession(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     opened_at: Optional[str] = Field(default=None)
     # 不能用 default_factory：SQLAlchemy 在 INSERT 时把显式 None 当成未赋值，
     # 会回填默认时间，导致 OPEN 班次一出生就带 closed_at（汇总窗口被截断）。
@@ -886,6 +890,8 @@ class CashDailySettlement(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     business_date: str = Field(default="", max_length=10, index=True)
     terminal_id: str = Field(default="", max_length=64)
     terminal_label: str = Field(default="", max_length=100)
@@ -955,6 +961,8 @@ class PosDevice(SQLModel, table=True):
 class Expense(SQLModel, table=True):
     __tablename__ = "expenses"
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     category: str = Field(index=True, max_length=50)
     description: str = Field(default="", max_length=255)
     amount: float = Field(default=0.0)
