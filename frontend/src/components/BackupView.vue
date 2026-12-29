@@ -25,6 +25,8 @@
     />
 
     <!-- ==================== USUARIOS ==================== -->
+    <SettingsBranchesPanel v-if="activeTab === 'tiendas' && canSettings" />
+
     <div v-if="activeTab === 'usuarios'" class="space-y-6">
       <UsersView embedded @navigate="emit('navigate', $event)" />
     </div>
@@ -271,6 +273,7 @@ const SettingsSecurityPanel = defineAsyncComponent(() => import("./settings/Sett
 const SettingsBcvRatePanel = defineAsyncComponent(() => import("./settings/SettingsBcvRatePanel.vue"));
 const SettingsExportImportPanel = defineAsyncComponent(() => import("./settings/SettingsExportImportPanel.vue"));
 const SettingsCompanyPanel = defineAsyncComponent(() => import("./settings/SettingsCompanyPanel.vue"));
+const SettingsBranchesPanel = defineAsyncComponent(() => import("./settings/SettingsBranchesPanel.vue"));
 const SettingsBackupPanel = defineAsyncComponent(() => import("./settings/SettingsBackupPanel.vue"));
 const SettingsLanAccessCard = defineAsyncComponent(() => import("./settings/SettingsLanAccessCard.vue"));
 const SettingsSystemUpdatesPanel = defineAsyncComponent(() => import("./settings/SettingsSystemUpdatesPanel.vue"));

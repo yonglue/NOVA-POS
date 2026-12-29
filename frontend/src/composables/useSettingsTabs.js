@@ -5,6 +5,11 @@ export function useSettingsTabs({ localize, canSettings, canRate, canUsers, canD
   const tabs = computed(() =>
     [
       { key: "empresa", label: localize("Empresa"), visible: canSettings },
+      {
+        key: "tiendas",
+        label: localize("Sucursales y almacenes"),
+        visible: canSettings,
+      },
       { key: "tasas", label: localize("Tasas BCV"), visible: canRate },
       { key: "usuarios", label: localize("Usuarios"), visible: canUsers },
       { key: "respaldos", label: localize("Respaldos"), visible: canDb },

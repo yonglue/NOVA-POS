@@ -51,6 +51,7 @@ from app.routers import (
     accounting,
     audit_logs,
     auth,
+    branches as branches_router,
     capabilities as capabilities_router,
     clients,
     exports,
@@ -556,6 +557,7 @@ include_mirror_router(app, auth.router)
 include_mirror_router(app, audit_logs.router)
 include_mirror_router(app, purchase_orders.router)
 include_mirror_router(app, devices_router.router)
+include_mirror_router(app, branches_router.router)
 include_mirror_router(app, pos.router)
 include_mirror_router(app, fiscal.router)
 include_mirror_router(app, settings.router)
