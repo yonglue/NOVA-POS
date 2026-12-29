@@ -32,9 +32,9 @@
       class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
     ></div>
 
-    <!-- 非首页轻量门店上下文（只显示，不提供切换入口，避免误以为可在此改店） -->
+    <!-- 仅库存/调拨/低库存等门店强相关页显示轻量上下文（只显示，不提供切换入口） -->
     <div
-      v-if="!allStoresMode && activeTab !== 'home' && currentStore"
+      v-if="!allStoresMode && activeTab === 'products' && currentStore"
       class="flex shrink-0 items-center justify-center border-b border-line/50 bg-surface-raised px-4 py-1"
       data-testid="mobile-store-context"
     >
