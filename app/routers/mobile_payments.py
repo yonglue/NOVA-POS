@@ -593,20 +593,23 @@ def mobile_cash_ledger(
         ClientPaymentRecord.shift_id.is_(None),
         ClientPaymentRecord.timestamp >= cutoff,
     )
+    # 按原列分组、币种归一化放 Python 做：SELECT 与 GROUP BY 若各自写
+    # upper(coalesce(..., "USD"))，SQLAlchemy 会生成两个独立绑定参数，PostgreSQL
+    # 判定分组表达式不一致而报 GroupingError（SQLite 不报错，只在 PG 上暴露）。
     totals_rows = session.exec(
         select(
-            func.upper(func.coalesce(ClientPaymentRecord.original_currency, "USD")),
+            ClientPaymentRecord.original_currency,
             func.coalesce(func.sum(ClientPaymentRecord.original_amount), 0),
         )
         .where(*base_filter)
         .where(ClientPaymentRecord.voided_at.is_(None))
-        .group_by(func.upper(func.coalesce(ClientPaymentRecord.original_currency, "USD")))
+        .group_by(ClientPaymentRecord.original_currency)
     ).all()
     usd_total = Decimal("0.00")
     bs_total = Decimal("0.00")
     for curr, total in totals_rows:
         amount_sum = Decimal(str(total or 0))
-        if curr == "BS":
+        if (curr or "USD").upper() == "BS":
             bs_total += amount_sum
         else:
             usd_total += amount_sum
