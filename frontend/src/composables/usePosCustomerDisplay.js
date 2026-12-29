@@ -7,6 +7,7 @@ import { localize } from "./useI18n";
  */
 export function usePosCustomerDisplay({
   props,
+  getBcvRate,
   isMayor,
   totalUsd,
   effectiveDiscountPercent,
@@ -14,6 +15,8 @@ export function usePosCustomerDisplay({
   localQuoteClientName,
   showToast,
 }) {
+  const currentBsRate = () =>
+    Number((typeof getBcvRate === "function" ? getBcvRate() : null) ?? props.bcvRate ?? 0);
 // ─────────────── 客显（第二块屏）───────────────
 // 广播通道跟副屏窗口共享同一浏览器进程；副屏只是同一个 URL 加 ?display=1。
 const DISPLAY_CHANNEL = "nova-pos-display";
@@ -36,8 +39,8 @@ function displayPayload() {
     mode: "cart",
     items,
     totalUsd: totalUsd.value,
-    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
-    bcvRate: Number(props.bcvRate || 0),
+    totalBs: Math.round(totalUsd.value * currentBsRate() * 100) / 100,
+    bcvRate: currentBsRate(),
     // 散客不占副屏一行：只有真的挑了客户才显示名字
     customerName: (() => {
       const name = selectedClientDetails.value?.name || localQuoteClientName.value || "";
@@ -80,7 +83,7 @@ watch(
     (props.cartItems || []).length,
     (props.cartItems || []).map((item) => `${item.name}:${item.quantity}:${item.price}`).join("|"),
     totalUsd.value,
-    Number(props.bcvRate || 0),
+    currentBsRate(),
     selectedClientDetails.value?.name || "",
     wholesaleDisplayPayload.value,
   ],
@@ -130,8 +133,8 @@ function celebrateOnDisplay({ changeUsd = 0, changeBs = 0 } = {}) {
   pushDisplay({
     mode: "thanks",
     totalUsd: totalUsd.value,
-    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
-    bcvRate: Number(props.bcvRate || 0),
+    totalBs: Math.round(totalUsd.value * currentBsRate() * 100) / 100,
+    bcvRate: currentBsRate(),
     changeUsd,
     changeBs,
   });

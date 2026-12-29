@@ -52,6 +52,36 @@
           </span>
         </template>
 
+        <template #cell-exchange_rate="{ row: cat }">
+          <template v-if="editingId === cat.id">
+            <BaseInput
+              v-model="editCategoryRate"
+              type="number"
+              step="0.01"
+              min="0"
+              class="w-24"
+              :placeholder="$tv('BCV')"
+            />
+          </template>
+          <template v-else>
+            <span class="font-mono text-xs font-bold text-secondary">{{ rateLabel(cat) }}</span>
+          </template>
+        </template>
+
+        <template #cell-bs_rounding_step="{ row: cat }">
+          <template v-if="editingId === cat.id">
+            <BaseSelect
+              :model-value="Number(editCategoryStep) || 0"
+              size="sm"
+              :options="BS_ROUNDING_OPTIONS"
+              @update:model-value="editCategoryStep = $event"
+            />
+          </template>
+          <template v-else>
+            <span class="font-mono text-xs text-secondary">{{ stepLabel(cat) }}</span>
+          </template>
+        </template>
+
         <template #cell-actions="{ row: cat }">
           <div class="flex justify-end gap-1.5">
             <template v-if="editingId === cat.id">
@@ -109,6 +139,8 @@ import { localize, localizeTemplate } from "../../composables/useI18n";
 import { Edit3, Trash2, Tags } from "lucide-vue-next";
 import BaseInput from "../ui/BaseInput.vue";
 import BaseTable from "../ui/BaseTable.vue";
+import BaseSelect from "../ui/BaseSelect.vue";
+import { BS_ROUNDING_OPTIONS } from "../../utils/bsPricing";
 import ConfirmDialog from "../ConfirmDialog.vue"
 import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
@@ -120,6 +152,8 @@ const categories = ref([]);
 const newCategoryName = ref("");
 const editingId = ref(null);
 const editCategoryName = ref("");
+const editCategoryRate = ref("");
+const editCategoryStep = ref(0);
 const isProcessing = ref(false);
 const confirmState = ref({ visible: false, title: "", message: "", onConfirm: null });
 const askConfirm = (title, message, onConfirm) => {
@@ -138,8 +172,21 @@ const categoryColumns = computed(() => [
     label: localizeTemplate("Productos Registrados"),
     align: "center",
   },
+  { key: "exchange_rate", label: localizeTemplate("Tasa Bs/USD"), align: "center" },
+  { key: "bs_rounding_step", label: localizeTemplate("Redondeo Bs"), align: "center" },
   { stickyRight: true, key: "actions", label: localizeTemplate("Acciones"), align: "right" },
 ]);
+
+const rateLabel = (cat) => {
+  const rate = Number(cat.exchange_rate) || 0;
+  return rate > 0 ? rate : localize("BCV");
+};
+const stepLabel = (cat) => {
+  const step = Number(cat.bs_rounding_step) || 0;
+  if (!(step > 0)) return localize("Al centavo");
+  const found = BS_ROUNDING_OPTIONS.find((o) => Math.abs(o.value - step) < 1e-9);
+  return found ? found.label : String(step);
+};
 
 const fetchCategories = async () => {
   try {
@@ -177,6 +224,9 @@ const handleCreate = async () => {
 const startEdit = (cat) => {
   editingId.value = cat.id;
   editCategoryName.value = cat.name;
+  const rate = Number(cat.exchange_rate) || 0;
+  editCategoryRate.value = rate > 0 ? String(rate) : "";
+  editCategoryStep.value = Number(cat.bs_rounding_step) || 0;
 };
 
 const handleUpdate = async (id) => {
@@ -185,7 +235,11 @@ const handleUpdate = async (id) => {
   try {
     const res = await apiFetch(`/api/categories/${id}`, {
       method: "PUT",
-      body: JSON.stringify({ name: editCategoryName.value.trim() })
+      body: JSON.stringify({
+        name: editCategoryName.value.trim(),
+        exchange_rate: Number(editCategoryRate.value) || 0,
+        bs_rounding_step: Number(editCategoryStep.value) || 0,
+      })
     });
     if (res.ok) {
       showToast(localize("Categoría actualizada"), "success");

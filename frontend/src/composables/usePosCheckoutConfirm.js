@@ -12,6 +12,7 @@ import { formatMoney, toMoney } from "../utils/money";
  */
 export function usePosCheckoutConfirm({
   props,
+  getBcvRate,
   emit,
   checkoutSuccessToast,
   autoPrintReceipt,
@@ -52,6 +53,9 @@ export function usePosCheckoutConfirm({
   totalTaxUsd,
   totalUsd,
 }) {
+  // 本单有效 Bs 汇率（分类汇率+取整后的 total_bs / total_usd）；未传时回退全局 BCV。
+  const currentBsRate = () =>
+    Number((typeof getBcvRate === "function" ? getBcvRate() : null) ?? props.bcvRate ?? 0);
 const printData = ref(null);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
@@ -289,7 +293,7 @@ async function confirmAndPrint(approval = null) {
         client_name: localQuoteClientName.value || "Cliente general",
         client_rif: quoteClientRif.value || "",
         cashier: props.currentUser?.username || "Admin",
-        exchange_rate: Number(props.bcvRate || 0),
+        exchange_rate: currentBsRate(),
         change: 0,
         due_date: "",
         payment_terms: 0,
@@ -300,7 +304,7 @@ async function confirmAndPrint(approval = null) {
         discount_amount_usd: Number(discountAmountUsd.value || 0),
         client_discount_percent: Number(effectiveDiscountPercent.value || 0),
         total_usd: Number(totalUsd.value || 0),
-        total_bs: Number(totalUsd.value || 0) * Number(props.bcvRate || 0),
+        total_bs: Number(totalUsd.value || 0) * currentBsRate(),
         base_usd: Number(totalBaseUsd.value || 0),
         tax_usd: Number(totalTaxUsd.value || 0),
         igtf_usd: 0,
@@ -423,7 +427,7 @@ async function confirmAndPrint(approval = null) {
       fiscalIssueError = localize("No se pudo emitir la factura fiscal. Revise Facturación.");
     }
 
-    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || props.bcvRate || 0);
+    const fiscalRate = Number(fiscalDoc?.bcv_rate || data.bcv_rate || currentBsRate() || 0);
     printData.value = {
       company_name: systemConfig.value?.company_name || "",
       rif: systemConfig.value?.rif || "",
@@ -453,7 +457,12 @@ async function confirmAndPrint(approval = null) {
       client_rif: fiscalDoc?.client_rif || data.client_rif || quoteClientRif.value || "",
       cashier: props.currentUser?.username || "Admin",
       // 一律使用后端返回的权威汇率/总额/找零，避免前端汇率与服务端缓存汇率不一致
-      exchange_rate: Number(fiscalDoc?.bcv_rate ?? data.bcv_rate ?? props.bcvRate ?? 0),
+      exchange_rate: Number(
+        fiscalDoc?.bcv_rate ??
+          (data.total_usd > 0 && data.total_bs > 0
+            ? data.total_bs / data.total_usd
+            : data.bcv_rate ?? currentBsRate()),
+      ),
       change: Number(data.change_usd || 0),
       // 赊账三件套：到期日 / 账期 / 挂账后的累计欠款
       due_date: data.due_date || "",
@@ -498,7 +507,7 @@ async function confirmAndPrint(approval = null) {
       ),
       total_usd: Number(fiscalDoc?.total_usd_reference ?? data.total_usd ?? totalUsd.value),
       total_bs: Number(
-        fiscalDoc?.total_bs ?? data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
+        fiscalDoc?.total_bs ?? data.total_bs ?? totalUsd.value * currentBsRate(),
       ),
       payment: { ...paymentSplit.value },
       reference: paymentReference.value,
@@ -529,7 +538,7 @@ async function confirmAndPrint(approval = null) {
     if (!fiscalIssueFailed) {
       celebrateOnDisplay({
         changeUsd,
-        changeBs: Math.round(changeUsd * Number(props.bcvRate || 0) * 100) / 100,
+        changeBs: Math.round(changeUsd * currentBsRate() * 100) / 100,
       });
     }
 

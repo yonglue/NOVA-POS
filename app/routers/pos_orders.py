@@ -39,6 +39,10 @@ import app.services.fx as fx
 import app.services.pos_checkout as pos_checkout
 import app.services.shifts as shifts
 from app.services import config_service
+from app.services import bs_pricing
+from app.services import payment_methods as payment_methods_service
+from app.services import held_order_lock as hold_lock
+from app import terminal as terminal_ctx
 
 
 logger = logging.getLogger(__name__)
@@ -241,6 +245,8 @@ def create_pos_order(
             raise HTTPException(status_code=400, detail=t("FX_RATE_UNAVAILABLE"))
 
         credit_control_enabled = config_service.get_client_credit_control_enabled(session)
+        # 分类级 Bs 汇率与取整：按行换算取整后求和，作为非税控单的 Bs 应收总额。
+        bs_goods_total = bs_pricing.goods_bs_total(session, items_to_create, d_bcv_rate)
         totals = compute_order_totals(
             sale_mode=sale_mode,
             client=client,
@@ -253,6 +259,8 @@ def create_pos_order(
             declared_igtf=payload.igtf_amount,
             payment_terms_days=payload.payment_terms_days,
             credit_control_enabled=credit_control_enabled,
+            bs_goods_total=bs_goods_total,
+            cash_usd_igtf_enabled=payment_methods_service.cash_usd_igtf_enabled(session),
         )
         igtf_amount = totals.igtf_amount
         total_usd = totals.total_usd
@@ -304,6 +312,14 @@ def create_pos_order(
                         "message": "El pedido en espera ya fue tomado o eliminado.",
                     },
                 )
+            # 跨终端同单互斥：挂单被另一台终端有效占用时拒绝结账，
+            # 避免一台正在收款、另一台也把同一张单卖掉。
+            if hold_lock.lock_blocked_by_other(
+                consumed_held,
+                terminal_ctx.current_terminal_id(),
+                actor.username,
+            ):
+                raise HTTPException(status_code=409, detail=hold_lock.locked_detail(consumed_held))
             salesperson = (consumed_held.created_by or "").strip() or actor.username
 
         pos_checkout.apply_order_stock(

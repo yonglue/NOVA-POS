@@ -53,6 +53,8 @@ def compute_order_totals(
     declared_igtf,
     payment_terms_days: Optional[int],
     credit_control_enabled: bool = True,
+    bs_goods_total: Optional[Decimal] = None,
+    cash_usd_igtf_enabled: bool = True,
 ) -> OrderTotals:
     is_fiscal = document_kind == DOCUMENT_KIND_FISCAL
     is_legacy_debt_payment = pos_checkout.is_debt_payment(payment_method)
@@ -69,7 +71,12 @@ def compute_order_totals(
             "cashBs": 0,
         }
         expected_igtf = (
-            pos_checkout.calculate_igtf(goods_total, payment_method, normalized_splits)
+            pos_checkout.calculate_igtf(
+                goods_total,
+                payment_method,
+                normalized_splits,
+                cash_usd_igtf_enabled=cash_usd_igtf_enabled,
+            )
             if is_fiscal
             else Decimal("0.00")
         )
@@ -81,7 +88,10 @@ def compute_order_totals(
         # total 与拆分校验自洽（否则旧的 collected/change 会落在新 total 上，
         # 出现 paid_amount > total_usd / 负欠款）。
         expected_igtf = pos_checkout.calculate_igtf(
-            goods_total, payment_method, payment_splits
+            goods_total,
+            payment_method,
+            payment_splits,
+            cash_usd_igtf_enabled=cash_usd_igtf_enabled,
         )
         total_usd = pos_checkout.money(goods_total + expected_igtf)
         for _ in range(_IGTF_SETTLE_MAX_STEPS):
@@ -91,7 +101,10 @@ def compute_order_totals(
                 )
             )
             expected_igtf = pos_checkout.calculate_igtf(
-                goods_total, payment_method, normalized_splits
+                goods_total,
+                payment_method,
+                normalized_splits,
+                cash_usd_igtf_enabled=cash_usd_igtf_enabled,
             )
             settled_total = pos_checkout.money(goods_total + expected_igtf)
             if settled_total == total_usd:
@@ -108,9 +121,14 @@ def compute_order_totals(
     else:
         expected_igtf = Decimal("0.00")
         total_usd = pos_checkout.money(goods_total)
+        # 分类汇率/取整下，货品 Bs 总额（按行取整求和）与 USD 总额的比值
+        # 就是本单 Bs 渠道的结算汇率：客户按屏幕显示的 Bs 总额付款即恰好结清。
+        settle_rate = bcv_rate
+        if bs_goods_total is not None and bs_goods_total > 0 and total_usd > 0:
+            settle_rate = bs_goods_total / total_usd
         collected_usd, change_usd, normalized_splits = (
             pos_checkout.validate_and_sum_payment_splits(
-                payment_splits, total_usd, bcv_rate
+                payment_splits, total_usd, settle_rate
             )
         )
 
@@ -155,7 +173,17 @@ def compute_order_totals(
                 )
     igtf_amount = pos_checkout.validate_igtf(declared_igtf, expected_igtf)
     total_usd = pos_checkout.money(goods_total + igtf_amount)
-    total_bs = pos_checkout.money(total_usd * bcv_rate)
+    # 非税控单：Bs 总额采用按分类规则逐行换算后的货品 Bs 合计；
+    # 税控财政发票保持全量 BCV 汇率（税务口径），不套用分类规则。
+    if not is_fiscal and bs_goods_total is not None and bs_goods_total > 0:
+        total_bs = pos_checkout.money(bs_goods_total)
+    else:
+        total_bs = pos_checkout.money(total_usd * bcv_rate)
+
+    # 下面残差并入现金渠道时，Bs 渠道按本单结算汇率换算。
+    residual_bs_rate = bcv_rate
+    if not is_fiscal and bs_goods_total is not None and bs_goods_total > 0 and total_usd > 0:
+        residual_bs_rate = total_bs / total_usd
     tendered_usd = collected_usd + change_usd
     # 参考号统一改为选填：电子支付不再强制，收银员可按客户提供的凭证填写。
     debt_amount = pos_checkout.money(total_usd - collected_usd)
@@ -175,10 +203,10 @@ def compute_order_totals(
         if normalized_splits:
             bs_part = Decimal(str(normalized_splits.get("cashBs", 0) or 0))
             usd_part = Decimal(str(normalized_splits.get("cashUsd", 0) or 0))
-            bs_part_usd = (bs_part / bcv_rate) if bcv_rate > 0 else Decimal("0.00")
-            if bs_part_usd >= usd_part and bcv_rate > 0:
+            bs_part_usd = (bs_part / residual_bs_rate) if residual_bs_rate > 0 else Decimal("0.00")
+            if bs_part_usd >= usd_part and residual_bs_rate > 0:
                 normalized_splits["cashBs"] = float(
-                    pos_checkout.money(bs_part + residual * bcv_rate)
+                    pos_checkout.money(bs_part + residual * residual_bs_rate)
                 )
             else:
                 normalized_splits["cashUsd"] = float(

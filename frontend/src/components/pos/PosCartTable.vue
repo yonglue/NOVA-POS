@@ -237,7 +237,7 @@
                 ? `${$tv('Precio lista')}: $${formatMoney(Number(row.price) * Number(row.quantity), { withSymbol: false })} · ${$tv('Descuento')} ${formatNumber(Number(props.discountPercent), 2)}%`
                 : ''"
             >
-              {{ formatBs(lineTotal(row), props.bcvRate) }}
+              {{ bsForCategory(lineTotal(row), props.getCategory ? props.getCategory(row) : row.category) }}
               <span class="block text-[10px] font-bold text-muted">
                 {{ formatMoney(lineTotal(row), { withSymbol: false }) }}
               </span>
@@ -288,7 +288,7 @@
           </span>
           <span class="shrink-0 text-right">
             <span class="block font-mono text-[12px] font-bold text-primary">
-              {{ formatBs(searchUnitPrice(part), props.bcvRate) }}
+              {{ bsForCategory(searchUnitPrice(part), part.category) }}
               <span class="text-[9px] font-semibold text-muted">/ {{ suggestedUnit(part).label }}</span>
               <span v-if="Number(props.discountPercent) > 0" class="ml-1 text-[9px] text-accent">-{{ formatNumber(Number(props.discountPercent), 2) }}%</span>
             </span>
@@ -311,7 +311,8 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { ChevronDown, Search, Trash2 } from "lucide-vue-next";
-import { formatBs, formatMoney, formatNumber, toMoney } from "../../utils/money";
+import { formatBsAmount, formatMoney, formatNumber, toMoney } from "../../utils/money";
+import { usdToBsForCategory } from "../../utils/bsPricing";
 import { pickPrice, normalizeTier, PRICE_TIERS } from "../../utils/pricing";
 import { createPosCartHelpers } from "./posCartRowHelpers";
 import { usePosCartSearch } from "../../composables/usePosCartSearch";
@@ -336,7 +337,13 @@ const props = defineProps({
   showDiscount: { type: Boolean, default: false },
   // 主币种 Bs：行金额默认显示 Bs，USD 只作辅助小字。
   bcvRate: { type: Number, default: 0 },
+  // 分类级 Bs 汇率/取整规则（{分类名: {exchange_rate, rounding_step}}）与行分类解析。
+  bsRules: { type: Object, default: () => ({}) },
+  getCategory: { type: Function, default: null },
 });
+
+const bsForCategory = (usd, category) =>
+  formatBsAmount(usdToBsForCategory(usd, category, props.bsRules, props.bcvRate));
 
 const isRetail = computed(
   () => !props.forceWholesale && normalizeTier(props.clientType) === "Normal",

@@ -68,6 +68,7 @@ from app.routers import (
     settings,
     aging,
     license as license_router,
+    payment_methods as payment_methods_router,
 )
 from app.security import hash_password, verify_password
 from app.startup_checks import config_advisories, config_warnings, report
@@ -538,6 +539,8 @@ def serve_upload(
 include_mirror_router(app, parts.router)
 include_mirror_router(app, inventory.router)
 include_mirror_router(app, categories.router)
+include_mirror_router(app, payment_methods_router.router)
+include_mirror_router(app, payment_methods_router.pos_router)
 include_mirror_router(app, units.router)
 include_mirror_router(app, clients.router)
 include_mirror_router(app, mobile_payments.router)

@@ -52,6 +52,7 @@ export function useOfflineQueue() {
 
   let _onlineHandler = null;
   let _offlineHandler = null;
+  let _retryTimer = null;
 
   async function refreshCount() {
     try {
@@ -212,7 +213,10 @@ export function useOfflineQueue() {
   }
 
   function init() {
-    refreshCount();
+    refreshCount().then(() => {
+      // 启动/刷新页面时先把上次没传完的单补传掉（如浏览器崩溃后重开）。
+      if (isOnline.value && pendingCount.value > 0) flush();
+    });
     if (typeof window !== "undefined") {
       _onlineHandler = () => {
         isOnline.value = true;
@@ -223,6 +227,15 @@ export function useOfflineQueue() {
       };
       window.addEventListener("online", _onlineHandler);
       window.addEventListener("offline", _offlineHandler);
+      // 门店服务器断网时浏览器 navigator.onLine 往往仍为 true，不会触发 online 事件；
+      // 每 30 秒兜底重试一次待补传队列，恢复后自动补传。
+      if (!_retryTimer) {
+        _retryTimer = window.setInterval(() => {
+          if (!isOnline.value || syncing.value) return;
+          if (pendingCount.value > 0) flush();
+          else refreshCount();
+        }, 30000);
+      }
     }
   }
 
@@ -231,6 +244,10 @@ export function useOfflineQueue() {
       if (_onlineHandler) window.removeEventListener("online", _onlineHandler);
       if (_offlineHandler)
         window.removeEventListener("offline", _offlineHandler);
+      if (_retryTimer) {
+        window.clearInterval(_retryTimer);
+        _retryTimer = null;
+      }
       _onlineHandler = null;
       _offlineHandler = null;
     }

@@ -59,6 +59,31 @@ class Category(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True, max_length=100)
+    # 分类级 Bs 汇率覆盖（Bs/USD）：0 = 用当日全局 BCV 汇率；>0 = 该分类商品按此汇率折 Bs。
+    exchange_rate: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    # 分类级 Bs 取整步长：0 = 四舍五入到分；0.1/0.5/1/5/10/50/100 = 取整到该步长。
+    bs_rounding_step: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+
+
+class PaymentMethodConfig(SQLModel, table=True):
+    """支付方式级配置：名称、币种、是否收 IGTF、启用与排序。
+
+    终端收银的收款渠道（CASH_USD / CASH_BS / CARD_POS / BIOPAGO / PAGO_MOVIL /
+    TRANSFER_BS / ZELLE / USDT）由本表统一管理；默认种子行为与历史硬编码一致。
+    """
+
+    __tablename__ = "payment_method_configs"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=100)
+    # USD / BS
+    currency: str = Field(default="BS", max_length=8)
+    igtf_enabled: bool = Field(default=False)
+    enabled: bool = Field(default=True)
+    sort_order: int = Field(default=0)
+    updated_at: str = Field(default="", max_length=40)
 
 
 class PriceAdjustmentLog(SQLModel, table=True):
@@ -891,6 +916,20 @@ class HeldOrder(SQLModel, table=True):
     # 谁挂的单。全店共享一个池后，至少能追溯来源操作员。
     created_by: str = Field(
         default="", max_length=50,
+        sa_column_kwargs={"server_default": ""},
+    )
+    # 跨终端同单互斥：取回挂单时写入占用者与终端，防止两台收银机同时处理同一张挂单。
+    # 锁超过 TTL 自动失效；locked_by 为空表示空闲。
+    locked_by: str = Field(
+        default="", max_length=50,
+        sa_column_kwargs={"server_default": ""},
+    )
+    locked_terminal: str = Field(
+        default="", max_length=64,
+        sa_column_kwargs={"server_default": ""},
+    )
+    locked_at: str = Field(
+        default="", max_length=40,
         sa_column_kwargs={"server_default": ""},
     )
     items_json: str

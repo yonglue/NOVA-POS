@@ -722,7 +722,13 @@ def prepare_order_items(
     )
 
 
-def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Optional[dict], rate: Optional[Decimal] = None) -> Decimal:
+def calculate_igtf(
+    goods_total: Decimal,
+    payment_method: str,
+    payment_splits: Optional[dict],
+    rate: Optional[Decimal] = None,
+    cash_usd_igtf_enabled: bool = True,
+) -> Decimal:
     """按“实际以 divisa 现金支付的部分”计算 IGTF；这是服务端唯一权威口径。
 
     规则：
@@ -733,7 +739,7 @@ def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Op
     from app.config import IGTF_RATE as configured_rate
 
     effective = Decimal(str(configured_rate if rate is None else rate))
-    if effective <= 0:
+    if effective <= 0 or not cash_usd_igtf_enabled:
         return Decimal("0.00")
     goods = money(goods_total)
     if payment_splits is None:

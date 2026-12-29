@@ -6,6 +6,7 @@ import { computed, ref } from "vue";
 import { apiFetch, AUTH_CURRENT_USER_KEY, authStorage } from "../utils/api";
 import { FEATURES } from "../config/features";
 import { getAllParts, putParts, getOfflineScope } from "../offline/db";
+import { loadOfflineCache, saveOfflineCache } from "../offline/cache";
 
 const bcvRate = ref(0);
 const bcvRateMeta = ref({
@@ -153,8 +154,20 @@ export function useInventory() {
   };
   const fetchClients = async () => {
     if (!checkUserPermission("clients:view")) return;
+    const scope = getOfflineScope();
     const data = await safeJson("/api/clients");
-    if (data) clientsList.value = data;
+    // 请求期间账号已切换：不能把上一个账号的客户写进当前账号的缓存。
+    if (scope !== getOfflineScope()) return;
+    if (Array.isArray(data)) {
+      clientsList.value = data;
+      saveOfflineCache("clients", data);
+      return;
+    }
+    // 离线/接口不可达：回退上次成功同步的客户快照，收银台仍可选客户挂账。
+    if (clientsList.value.length === 0) {
+      const cached = loadOfflineCache("clients");
+      if (Array.isArray(cached)) clientsList.value = cached;
+    }
   };
 
   const fetchTransactions = async (opts = {}) => {
@@ -209,7 +222,9 @@ export function useInventory() {
 
   // 🌟 从后端取“实际用于计价”的权威汇率快照（含来源/时间/是否过期）
   const fetchBcvRate = async () => {
+    const scope = getOfflineScope();
     const data = await safeJson("/api/settings/bcv-rate");
+    if (scope !== getOfflineScope()) return;
     if (data) {
       bcvRate.value = Number(data.rate) || 0;
       bcvRateMeta.value = {
@@ -220,6 +235,29 @@ export function useInventory() {
         lock_date: data.lock_date || null,
         reference_rate: data.reference_rate ?? null,
         reference_at: data.reference_at || null,
+        offline: false,
+      };
+      // 缓存最近一次成功汇率：断网/服务器不可达时离线收银仍可按上次汇率算 Bs。
+      if (Number(bcvRate.value) > 0) {
+        saveOfflineCache("bcv_rate", {
+          rate: bcvRate.value,
+          meta: bcvRateMeta.value,
+        });
+      }
+      return;
+    }
+    const cached = loadOfflineCache("bcv_rate");
+    if (cached && Number(cached.rate) > 0) {
+      bcvRate.value = Number(cached.rate);
+      bcvRateMeta.value = {
+        source: cached.meta?.source || "offline_cache",
+        updated_at: cached.meta?.updated_at || null,
+        stale: false,
+        locked: cached.meta?.locked === true,
+        lock_date: cached.meta?.lock_date || null,
+        reference_rate: cached.meta?.reference_rate ?? null,
+        reference_at: cached.meta?.reference_at ?? null,
+        offline: true,
       };
     }
   };

@@ -104,8 +104,36 @@ export function useWholesaleHoldOrders({
     recallModalVisible.value = true;
   };
 
-  const applyRecall = (order) => {
+  // 跨终端同单互斥：先占用挂单，另一台收银机正在处理时拒绝取回。
+  const claimHeldOrder = async (order) => {
+    try {
+      const res = await apiFetch(`/api/held-orders/${order.id}/claim`, { method: "POST" });
+      if (res.ok) return { ok: true };
+      let detail = null;
+      try {
+        detail = (await res.json()).detail;
+      } catch {
+        detail = null;
+      }
+      const message =
+        (typeof detail === "string" ? detail : detail?.message) ||
+        (res.status === 409
+          ? "El pedido en espera está siendo procesado en otra caja."
+          : holdText.value.recallError);
+      return { ok: false, message };
+    } catch {
+      return { ok: false, message: holdText.value.recallError };
+    }
+  };
+
+  const applyRecall = async (order) => {
     if (!order) return;
+    const claim = await claimHeldOrder(order);
+    if (!claim.ok) {
+      toastNotify(claim.message, "error");
+      fetchHoldList();
+      return;
+    }
     const cartItems = getCartItems();
     const client = getClient();
     try {
