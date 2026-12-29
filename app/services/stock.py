@@ -24,6 +24,11 @@ from app.i18n import t
 from app.models import InventoryTransaction, Product
 from app.services.audit import audit_detail, log_action
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    get_default_warehouse_id,
+    get_or_create_balance,
+)
 from app.services.quantity import (
     assert_qty_for_unit,
     format_qty,
@@ -144,7 +149,13 @@ def apply_stock_lines(
     parts_by_id = _lock_parts(session, part_ids, require_active=require_active)
 
     unit_map = unit_allows_decimal_map(session)
-    running = {part_id: qty(part.stock) for part_id, part in parts_by_id.items()}
+    warehouse_id = get_default_warehouse_id(session)
+    balances = {
+        part_id: get_or_create_balance(session, part, warehouse_id)
+        for part_id, part in parts_by_id.items()
+    }
+    running = {part_id: qty(bal.qty or 0) for part_id, bal in balances.items()}
+    reserved = {part_id: qty(bal.reserved_qty or 0) for part_id, bal in balances.items()}
     planned: list[tuple[StockLine, Product, Decimal, Decimal, Decimal, str]] = []
     conflicts: list[dict] = []
     insufficient: list[str] = []
@@ -217,9 +228,11 @@ def apply_stock_lines(
             new_stock = old_stock + delta
             tx_type = line.tx_type or line.direction
 
-        if new_stock < 0:
+        # 按仓可用量校验：不得为负，也不得把已被锁定的库存卖/调出去。
+        if new_stock < 0 or (delta < 0 and new_stock < reserved[line.part_id]):
+            available = old_stock - reserved[line.part_id]
             insufficient.append(
-                f"{part.code}: {format_qty(old_stock)} < {format_qty(abs(delta))}"
+                f"{part.code}: {format_qty(available)} < {format_qty(abs(delta))}"
             )
             continue
 
@@ -256,8 +269,14 @@ def apply_stock_lines(
 
     result = StockApplyResult()
     for line, part, old_stock, new_stock, quantity, tx_type in planned:
-        part.stock = new_stock
-        session.add(part)
+        balance = apply_balance_delta(
+            session,
+            part,
+            new_qty=new_stock,
+            warehouse_id=warehouse_id,
+            check_available=False,
+        )
+        new_stock = qty(balance.qty or 0)
 
         total_amount = _money_total(quantity, line.unit_price)
         customer_or_supplier = (line.customer_or_supplier or "").strip()
@@ -280,6 +299,7 @@ def apply_stock_lines(
             batch_no=line.batch_no,
             reason=reason,
             authorized_by=line.authorized_by,
+            warehouse_id=warehouse_id,
             timestamp=line.timestamp
             or datetime.now(timezone.utc).replace(tzinfo=None),
         )

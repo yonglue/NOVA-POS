@@ -27,9 +27,10 @@ from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
 from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
 from app.schemas import PositiveQuantity, QuantityType
-from app.services.quantity import assert_qty_for_unit, format_qty
+from app.services.quantity import assert_qty_for_unit, format_qty, qty
 from app.services.quantity import unit_allows_decimal_map
 from app.services.stock import StockLine, apply_stock_lines
+from app.services.inventory_balance import apply_balance_delta, get_default_warehouse_id
 from app.i18n import t
 from app.services.audit import audit_detail, log_action
 
@@ -514,9 +515,14 @@ def mobile_stock_in(
                 field="quantity",
             )
             old_stock = part.stock
-            # 行锁内直接改 ORM 对象：流水余额与同一事务提交后的库存完全一致。
-            part.stock += item.quantity
-            session.add(part)
+            warehouse_id = get_default_warehouse_id(session)
+            balance = apply_balance_delta(
+                session,
+                part,
+                delta=qty(item.quantity),
+                warehouse_id=warehouse_id,
+            )
+            new_stock_value = balance.qty
 
             unit_cost = part.cost_price or 0.0
             total_amount = float(
@@ -533,11 +539,12 @@ def mobile_stock_in(
                     "PURCHASE_RECEIVE", tx_counterparty, batch_no, None
                 ),
                 quantity=item.quantity,
-                balance_after=part.stock,
+                balance_after=new_stock_value,
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=tx_counterparty,
                 operator=operator,
+                warehouse_id=warehouse_id,
                 batch_no=batch_no,
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )

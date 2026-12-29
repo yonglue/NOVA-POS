@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.inventory_balance import apply_balance_delta, get_default_warehouse_id
 from app.services.idempotency import (
     commit_idempotent,
     operation_key,
@@ -1651,8 +1652,13 @@ def return_purchase_order(
                 )
 
             new_stock = (current_stock - ret_qty).quantize(Decimal("0.0001"))
-            part.stock = new_stock
-            session.add(part)
+            warehouse_id = get_default_warehouse_id(session)
+            apply_balance_delta(
+                session,
+                part,
+                delta=-ret_qty,
+                warehouse_id=warehouse_id,
+            )
 
             prev_base = line_base_at(item, already_received)
             new_received = (already_received - ret_qty).quantize(Decimal("0.0001"))
@@ -1679,6 +1685,7 @@ def return_purchase_order(
                     total_amount=-float(line_cost_total),
                     customer_or_supplier=supplier_name,
                     operator=actor.username,
+                    warehouse_id=warehouse_id,
                     reason=reason_text,
                 )
             )

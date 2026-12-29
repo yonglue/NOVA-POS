@@ -28,6 +28,11 @@ from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    get_default_warehouse_id,
+    get_or_create_balance,
+)
 from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
 from app.services.refund_math import item_base_usd as _refund_item_base_usd
 from app.services.pos_pricing import (
@@ -660,24 +665,35 @@ def apply_order_stock(
     client_name: str,
     operator: Optional[str] = None,
 ) -> None:
-    """在汇率/总额/班次校验全部通过后，按已排序的 part_id 原子扣库存并写流水。"""
+    """汇率/总额/班次校验通过后，按默认销售仓扣减库存（校验可用量）并写流水。"""
+    warehouse_id = get_default_warehouse_id(session)
     for line in prepared.stock_lines:
         part_id = line["part_id"]
-        base_qty = line["base_qty"]
-        result = session.exec(
-            update(Product)
-            .where(Product.id == part_id, Product.stock >= base_qty)
-            .values(stock=Product.stock - base_qty)
-        )
-        if result.rowcount != 1:
-            current = session.get(Product, part_id)
-            available = current.stock if current else 0
+        base_qty = qty(line["base_qty"])
+        current_part = session.get(Product, part_id)
+        if current_part is None:
             raise HTTPException(
                 status_code=400,
-                detail=t("INSUFFICIENT_STOCK", part_name=line["part_name"], available=available),
+                detail=t("INSUFFICIENT_STOCK", part_name=line["part_name"], available=0),
             )
-        current_part = session.get(Product, part_id)
-        balance = current_part.stock if current_part else 0
+        current_balance = get_or_create_balance(session, current_part, warehouse_id)
+        available = qty(current_balance.qty or 0) - qty(current_balance.reserved_qty or 0)
+        if available < base_qty:
+            raise HTTPException(
+                status_code=400,
+                detail=t(
+                    "INSUFFICIENT_STOCK",
+                    part_name=line["part_name"],
+                    available=qty(available),
+                ),
+            )
+        balance_row = apply_balance_delta(
+            session,
+            current_part,
+            delta=-base_qty,
+            warehouse_id=warehouse_id,
+        )
+        balance = balance_row.qty if balance_row else 0
         session.add(InventoryTransaction(
             part_id=part_id,
             part_code=line["part_code"],
@@ -690,6 +706,7 @@ def apply_order_stock(
             total_amount=line["total_amount"],
             customer_or_supplier=client_name,
             operator=operator,
+            warehouse_id=warehouse_id,
             reason=line["tx_reason"],
         ))
 
@@ -1138,16 +1155,18 @@ def process_refund_transactions(
         if refund_base_qty <= 0:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
 
-        restored = session.exec(
-            update(Product)
-            .where(Product.id == part.id)
-            .values(stock=Product.stock + refund_base_qty)
-        )
-        if restored.rowcount != 1:
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
-
+        warehouse_id = get_default_warehouse_id(session)
         current_part = session.get(Product, part.id)
-        balance = current_part.stock if current_part else 0
+        if current_part is None:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
+        # 退货回原开单店默认仓，按原出库成本冲回不影响仓均价
+        restored_balance = apply_balance_delta(
+            session,
+            current_part,
+            delta=qty(refund_base_qty),
+            warehouse_id=warehouse_id,
+        )
+        balance = restored_balance.qty if restored_balance else 0
         unit_label = part.base_unit
         if item.unit_code:
             fmcg_unit = (
@@ -1186,6 +1205,7 @@ def process_refund_transactions(
             total_amount=line_net,
             customer_or_supplier=tx_counterparty,
             operator=created_by,
+            warehouse_id=warehouse_id,
             reason=tx_reason,
         ))
 

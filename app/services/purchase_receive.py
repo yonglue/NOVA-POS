@@ -14,6 +14,11 @@ from app.i18n import t
 from app.services.code_normalize import normalize_brand
 from app.services.internal_codes import allocate_internal_code
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    create_initial_balance,
+    get_default_warehouse_id,
+)
 from app.services.quantity import assert_qty_for_unit, qty_is_integral
 from app.security import verify_password
 from fastapi import HTTPException
@@ -166,6 +171,7 @@ def process_part_receive(
     unit_price = Decimal(str(item.get("cost_unit_price", item["unit_price"])))
     line_total = Decimal(str(item.get("cost_line_total", item["line_total"])))
 
+    warehouse_id = get_default_warehouse_id(session)
     part = session.exec(
         select(Product).where(func.upper(func.trim(Product.code)) == code, func.upper(func.trim(Product.brand)) == brand)
     ).first()
@@ -187,26 +193,24 @@ def process_part_receive(
             (stock_expr > 0, cast(stock_expr, Float)),
             else_=0.0,
         )
-        new_cost_expr = cast(func.round(cast(
-            (
-                available_stock_expr * func.coalesce(Product.cost_price, 0.0)
-                + float(quantity * unit_price)
-            ) * 1.0 / (available_stock_expr + float(quantity)), Numeric), 4), Float)
-
-        changed = session.exec(
-            update(Product)
-            .where(
-                Product.id == part.id,
-                func.coalesce(Product.stock, 0) + float(quantity) > 0,
-            )
-            .values(
-                stock=Product.stock + quantity,
-                cost_price=new_cost_expr,
-            )
-            .execution_options(synchronize_session=False)
-        )
-        if changed.rowcount != 1:
+        old_qty = Decimal(str(part.stock or 0))
+        if old_qty + quantity <= 0:
             raise HTTPException(status_code=409, detail=t("PO_PART_STOCK_ABNORMAL", code=code))
+        base_qty = max(old_qty, Decimal("0"))
+        old_cost = Decimal(str(part.cost_price or 0))
+        new_cost = (
+            (base_qty * old_cost + quantity * unit_price) / (base_qty + quantity)
+        ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        apply_balance_delta(
+            session,
+            part,
+            delta=quantity,
+            warehouse_id=warehouse_id,
+            inbound_unit_cost=unit_price,
+            avg_cost=new_cost,
+        )
+        part.cost_price = float(new_cost)
+        session.add(part)
     else:
         # 修复 bug：同一编码已存在其他品牌时，禁止静默新建商品。
         # (code, brand) 是库存唯一键（见 parts._ensure_unique_code_brand、pos.resolve_part），
@@ -234,7 +238,7 @@ def process_part_receive(
                 },
             )
         # 🚫 新商品不直接用进价当售价，置 0 强制后台定价，避免毛利为 0
-        session.add(Product(
+        new_part = Product(
             name=name,
             code=code,
             internal_code=allocate_internal_code(session),
@@ -243,7 +247,16 @@ def process_part_receive(
             price=0.0,
             cost_price=float(unit_price),
             category="未分类（待定价）",
-        ))
+        )
+        session.add(new_part)
+        session.flush()
+        create_initial_balance(
+            session,
+            new_part,
+            quantity,
+            avg_cost=unit_price,
+            warehouse_id=warehouse_id,
+        )
 
     # 记录流水
     current_part = session.exec(select(Product).where(func.upper(func.trim(Product.code)) == code, func.upper(func.trim(Product.brand)) == brand)).first()
@@ -270,6 +283,7 @@ def process_part_receive(
         total_amount=float(line_total),
         customer_or_supplier=supplier_name,
         operator=operator,
+        warehouse_id=warehouse_id,
     ))
 
 

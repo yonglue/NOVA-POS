@@ -65,6 +65,74 @@ class Category(SQLModel, table=True):
     bs_rounding_step: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
 
 
+class Ledger(SQLModel, table=True):
+    """账套：门店一店一账套，总部独立账套。"""
+
+    __tablename__ = "ledgers"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=120)
+    # STORE / HQ
+    kind: str = Field(default="STORE", max_length=16)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class Store(SQLModel, table=True):
+    """门店 / 销售点：交易与税务主体。"""
+
+    __tablename__ = "stores"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=160)
+    rif: str = Field(default="", max_length=40)
+    address: str = Field(default="", max_length=300)
+    phone: str = Field(default="", max_length=40)
+    logo: str = Field(default="", max_length=500)
+    default_warehouse_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class Warehouse(SQLModel, table=True):
+    """仓库：归公司所有，门店通过 default_warehouse_id 绑定；无 store_id。"""
+
+    __tablename__ = "warehouses"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=160)
+    # STORE / HQ / REGION / TRANSIT
+    kind: str = Field(default="STORE", max_length=16)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    transit_target_warehouse_id: Optional[int] = Field(default=None, index=True)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class InventoryBalance(SQLModel, table=True):
+    """库存真源：按仓余额（qty / reserved_qty / avg_cost），商品合计写回 Product.stock 缓存。"""
+
+    __tablename__ = "inventory_balances"
+    __table_args__ = (
+        UniqueConstraint("product_id", "warehouse_id", name="uq_inventory_balance_product_warehouse"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    product_id: int = Field(index=True, foreign_key="products.id")
+    warehouse_id: int = Field(index=True)
+    qty: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+    reserved_qty: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+    avg_cost: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+
+
 class PaymentMethodConfig(SQLModel, table=True):
     """支付方式级配置：名称、币种、是否收 IGTF、启用与排序。
 
@@ -208,6 +276,7 @@ class InventoryTransaction(SQLModel, table=True):
     batch_no: Optional[str] = Field(default=None, max_length=64)
     reason: Optional[str] = Field(default=None, max_length=100)
     authorized_by: Optional[str] = Field(default=None, max_length=100)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
     timestamp: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,

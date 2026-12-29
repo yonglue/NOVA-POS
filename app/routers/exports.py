@@ -35,6 +35,11 @@ from app.services.parts_import import (
 from app.services.internal_codes import allocate_internal_code
 from app.services.quantity import qty
 from app.services.inventory_kind import KIND_GROUPS
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    create_initial_balance,
+    get_default_warehouse_id,
+)
 from app.services.inventory_time import (
     parse_ve_date,
     utc_to_ve_naive,
@@ -925,7 +930,14 @@ def import_parts_csv(
                 target_stock = current_stock
                 delta = 0
             if update_stock and stock_provided and delta != 0:
-                existing.stock = target_stock
+                warehouse_id = get_default_warehouse_id(session)
+                apply_balance_delta(
+                    session,
+                    existing,
+                    new_qty=target_stock,
+                    warehouse_id=warehouse_id,
+                    check_available=False,
+                )
                 tx_type = "IN" if delta > 0 else "OUT"
                 session.add(InventoryTransaction(
                     part_id=existing.id,
@@ -938,6 +950,7 @@ def import_parts_csv(
                     total_amount=round(float(abs(delta)) * float(existing.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
+                    warehouse_id=warehouse_id,
                     reason="Ajuste por importación",
                 ))
                 stock_adjusted_count += 1
@@ -963,6 +976,14 @@ def import_parts_csv(
                     raise HTTPException(
                         status_code=409, detail=t("EXPORT_DUPLICATE_PAIR")
                     )
+                warehouse_id = get_default_warehouse_id(session)
+                create_initial_balance(
+                    session,
+                    product,
+                    qty(stock_val),
+                    avg_cost=product.cost_price or 0,
+                    warehouse_id=warehouse_id,
+                )
                 session.add(InventoryTransaction(
                     part_id=product.id,
                     part_code=code,
@@ -974,6 +995,7 @@ def import_parts_csv(
                     total_amount=round(float(stock_val) * float(product.cost_price or 0), 2),
                     customer_or_supplier="Importación",
                     operator=actor.username,
+                    warehouse_id=warehouse_id,
                     reason="Carga inicial (importación)",
                 ))
                 stock_adjusted_count += 1

@@ -10,6 +10,7 @@ from sqlalchemy import update
 from sqlmodel import Session, select
 
 from app.models import (
+    InventoryBalance,
     InventoryTransaction,
     Product,
     PurchaseOrder,
@@ -207,6 +208,13 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
             update(Product)
             .where(Product.id == part_id)
             .values(stock=Product.stock - 1)
+            .execution_options(synchronize_session=False)
+        )
+        # P1 多仓：库存真源在 inventory_balances，模拟并发出库需同步扣减仓余额。
+        db_session.exec(
+            update(InventoryBalance)
+            .where(InventoryBalance.product_id == part_id)
+            .values(qty=InventoryBalance.qty - 1)
             .execution_options(synchronize_session=False)
         )
         db_session.add(
