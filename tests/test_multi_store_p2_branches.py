@@ -6,6 +6,7 @@ from sqlmodel import select
 
 from app.models import InventoryBalance, Ledger, Store, Warehouse
 from app.services import branches, entitlements, license_state
+from app.services.inventory_balance import ensure_default_context
 
 
 def _patch_license(monkeypatch, payload):
@@ -111,3 +112,101 @@ def test_bind_existing_warehouse_to_store_and_reject_double_binding(client, sess
     assert other.status_code == 200
     resp = client.patch(f"/api/stores/{other.json()['id']}", json={"default_warehouse_id": wh["id"]})
     assert resp.status_code == 409
+
+
+def test_pos_order_uses_selected_store_warehouse_and_attributes(client, session, monkeypatch):
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.models import Order, Product
+    from app.routers import pos_orders as pos_router
+    from app.services.inventory_balance import transfer_between_warehouses
+    from tests.shift_helpers import open_cash_shift
+
+    open_cash_shift(client)
+    store = client.post("/api/stores", json={"code": "S02", "name": "Sucursal Este"}).json()
+    product_resp = client.post(
+        "/api/parts/json",
+        json={
+            "code": "P2-S02-1",
+            "name": "Producto S02",
+            "brand": "GENERAL",
+            "category": "General",
+            "stock": 10,
+            "price": "10.00",
+            "cost_price": "2.00",
+            "tax_rate": "0.16",
+        },
+    )
+    assert product_resp.status_code == 200, product_resp.text
+    product = session.get(Product, product_resp.json()["id"])
+    default_wh = session.exec(select(Warehouse).where(Warehouse.code == "W-S01")).first()
+    target_wh = session.get(Warehouse, store["default_warehouse_id"])
+    transfer_between_warehouses(
+        session,
+        product,
+        from_warehouse_id=default_wh.id,
+        to_warehouse_id=target_wh.id,
+        quantity=Decimal("4"),
+    )
+    session.commit()
+    monkeypatch.setattr(
+        pos_router.fx,
+        "get_effective_rate",
+        lambda session=None, force_refresh=False: SimpleNamespace(rate=Decimal("40.0000"), stale=False),
+    )
+    resp = client.post(
+        "/api/pos/orders",
+        headers={"X-Store-Id": "S02"},
+        json={
+            "client_name": "Cliente General",
+            "payment_method": "Cash_USD",
+            "sale_mode": "detal",
+            "bcv_rate": 40.0,
+            "igtf_amount": 0.0,
+            "items": [
+                {"code": "P2-S02-1", "name": "Producto S02", "brand": "GENERAL", "quantity": 3, "price": 10.0}
+            ],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    session.expire_all()
+    order = session.exec(select(Order).order_by(Order.id.desc())).first()
+    assert order.store_id == store["id"]
+    assert order.warehouse_id == target_wh.id
+    assert order.ledger_id == store["ledger_id"]
+    from app.models import InventoryBalance
+
+    def _bal(wh_id):
+        return session.exec(
+            select(InventoryBalance).where(
+                InventoryBalance.product_id == product.id,
+                InventoryBalance.warehouse_id == wh_id,
+            )
+        ).first()
+
+    assert Decimal(str(_bal(target_wh.id).qty)) == Decimal("1")
+    assert Decimal(str(_bal(default_wh.id).qty)) == Decimal("6")
+
+
+def test_staff_store_access_restricts_selected_store(session):
+    from app.models import StaffStoreAccess, StaffUser
+    from app.services import store_context
+    from app.deps import Actor
+
+    ensure_default_context(session)
+    store2 = branches.create_store(session, code="S02", name="Sucursal Este")
+    staff = StaffUser(username="cajero_s02", password_hash="x", role="cashier", permissions_json="[]")
+    session.add(staff)
+    session.commit()
+    actor = Actor(username="cajero_s02", role="cashier", permissions=[])
+
+    with pytest.raises(HTTPException) as exc:
+        store_context.resolve_active_store(session, actor=actor, requested="S02")
+    assert exc.value.status_code == 403
+    assert exc.value.detail["code"] == "STORE_ACCESS_DENIED"
+
+    session.add(StaffStoreAccess(staff_id=staff.id, store_id=store2["id"], is_active=True))
+    session.commit()
+    resolved = store_context.resolve_active_store(session, actor=actor, requested="S02")
+    assert resolved.code == "S02"

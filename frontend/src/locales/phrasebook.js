@@ -2,6 +2,8 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "En uso": { zh: "使用中", en: "In use" },
+  "Usar tienda": { zh: "切换到该店", en: "Use store" },
   "Sucursales y almacenes": { zh: "门店与仓库", en: "Branches & warehouses" },
   "Cada tienda tiene su propio almacén de venta y libro contable. Los almacenes centrales o regionales se usan para abastecer a las tiendas.": { zh: "每家门店有自己的销售仓和账套；总部仓或区域仓用于给门店供货。", en: "Each store has its own sales warehouse and ledger. Central or regional warehouses supply the stores." },
   "Tiendas": { zh: "门店", en: "Stores" },

@@ -664,9 +664,17 @@ def apply_order_stock(
     prepared: PreparedOrderItems,
     client_name: str,
     operator: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> None:
-    """汇率/总额/班次校验通过后，按默认销售仓扣减库存（校验可用量）并写流水。"""
+    """汇率/总额/班次校验通过后，按门店默认销售仓扣减库存（校验可用量）并写流水。"""
     warehouse_id = get_default_warehouse_id(session)
+    if store_id is not None:
+        from app.models import Store
+        from app.services.store_context import store_warehouse_id
+
+        store = session.get(Store, store_id)
+        if store is not None:
+            warehouse_id = store_warehouse_id(session, store)
     for line in prepared.stock_lines:
         part_id = line["part_id"]
         base_qty = qty(line["base_qty"])
@@ -1155,7 +1163,7 @@ def process_refund_transactions(
         if refund_base_qty <= 0:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
 
-        warehouse_id = get_default_warehouse_id(session)
+        warehouse_id = order.warehouse_id or get_default_warehouse_id(session)
         current_part = session.get(Product, part.id)
         if current_part is None:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))

@@ -66,6 +66,7 @@
               <th class="py-2 pr-3">{{ $tv("Almacén de venta") }}</th>
               <th class="py-2 pr-3">{{ $tv("Libro contable") }}</th>
               <th class="py-2 pr-3">{{ $tv("Estado") }}</th>
+              <th class="py-2 text-right">{{ $tv("Acciones") }}</th>
             </tr>
           </thead>
           <tbody>
@@ -81,6 +82,10 @@
                 <span class="rounded-md px-2 py-0.5 text-[11px] font-bold" :class="store.is_active ? 'bg-success/10 text-success' : 'bg-surface-raised text-muted'">
                   {{ store.is_active ? $tv("Activa") : $tv("Inactiva") }}
                 </span>
+              </td>
+              <td class="py-2.5 text-right">
+                <span v-if="activeStoreId === String(store.id)" class="rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">{{ $tv("En uso") }}</span>
+                <AppButton v-else-if="store.is_active" variant="ghost" size="sm" @click="useStore(store)">{{ $tv("Usar tienda") }}</AppButton>
               </td>
             </tr>
           </tbody>
@@ -179,7 +184,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { Building2, Store, Warehouse } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
-import { apiFetch, readApiError } from "../../utils/api";
+import { apiFetch, readApiError, getActiveStoreId, setActiveStoreId } from "../../utils/api";
 import { useLicense } from "../../composables/useLicense";
 
 const { limitOf, hasFeature } = useLicense();
@@ -190,6 +195,7 @@ const togglingId = ref(null);
 const errorMessage = ref("");
 const successMessage = ref("");
 const showStoreForm = ref(false);
+const activeStoreId = ref(getActiveStoreId());
 const showWarehouseForm = ref(false);
 const storeForm = reactive({ code: "", name: "", rif: "", address: "", phone: "" });
 const warehouseForm = reactive({ code: "", name: "", kind: "HQ", transit_target_warehouse_id: null });
@@ -242,6 +248,13 @@ const loadAll = async () => {
   } catch (error) {
     errorMessage.value = error?.message || String(error);
   }
+};
+
+const useStore = (store) => {
+  setActiveStoreId(store.id);
+  activeStoreId.value = String(store.id);
+  successMessage.value = `Tienda activa: ${store.code} · ${store.name}.`;
+  errorMessage.value = "";
 };
 
 const createStore = async () => {

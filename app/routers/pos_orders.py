@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import cast, func, Numeric, Float, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -146,7 +146,13 @@ def create_pos_order(
     payload: POSOrderCreatePayload,
     actor: Actor = Depends(RequirePermission("pos:checkout")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
+    from app.services import store_context
+
+    store = store_context.resolve_active_store(
+        session, actor=actor, requested=x_store_id
+    )
     request_id = (payload.request_id or "").strip() or None
     request_fingerprint = payload_fingerprint(payload) if request_id else None
     cached = _idempotent_response(session, request_id, request_fingerprint)
@@ -323,7 +329,7 @@ def create_pos_order(
             salesperson = (consumed_held.created_by or "").strip() or actor.username
 
         pos_checkout.apply_order_stock(
-            session, prepared_items, client_name, actor.username
+            session, prepared_items, client_name, actor.username, store_id=store.id
         )
 
         order_no = make_order_no(
@@ -382,6 +388,9 @@ def create_pos_order(
         )
         new_order = Order(
             order_no=order_no,
+            store_id=store.id,
+            ledger_id=store.ledger_id,
+            warehouse_id=store.default_warehouse_id,
             client_name=client_name,
             client_id=client.id if client else None,
             request_id=request_id,

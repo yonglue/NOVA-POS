@@ -627,6 +627,10 @@ class Order(SQLModel, table=True):
     # business_date 是委内瑞拉时区的营业日，历史数据由迁移按 created_at 回填。
     terminal_id: str = Field(default="", max_length=64, index=True)
     business_date: str = Field(default="", max_length=10, index=True)
+    # 多店归属：交易门店、核算账套、扣库仓（开单时落库，退货回原仓）。
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
 
     items: List["OrderItem"] = Relationship(
         back_populates="order",
@@ -1747,6 +1751,24 @@ class AdminUser(SQLModel, table=True):
     role: str = Field(default="super_admin")
     token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class StaffStoreAccess(SQLModel, table=True):
+    """员工多店授权：一个员工可被授权多家门店，权限按门店分别授予。"""
+
+    __tablename__ = "staff_store_access"
+    __table_args__ = (
+        UniqueConstraint("staff_id", "store_id", name="uq_staff_store_access_staff_store"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    staff_id: int = Field(index=True, foreign_key="staffuser.id")
+    store_id: int = Field(index=True, foreign_key="stores.id")
+    role: str = Field(default="cashier", max_length=40)
+    permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    is_default: bool = Field(default=False)
+    is_active: bool = Field(default=True)
 
 
 class StaffUser(SQLModel, table=True):
