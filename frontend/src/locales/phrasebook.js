@@ -5549,5 +5549,11 @@ Object.assign(PHRASEBOOK, {
   "Solicitar, aprobar, despachar y recibir traslados": { zh: "申请、审批、发出和接收调拨", en: "Request, approve, dispatch and receive transfers" },
   "Sin traslados": { zh: "暂无调拨", en: "No transfers" },
   "No se pudieron cargar los traslados": { zh: "无法加载调拨列表", en: "Could not load transfers" },
+  "Tiendas y almacenes": { zh: "门店与仓库", en: "Stores and warehouses" },
+  "Usar": { zh: "使用", en: "Use" },
+  "Región": { zh: "区域仓", en: "Region" },
+  "Esta tienda aún no tiene perfil fiscal configurado.": { zh: "该门店尚未配置税务档案。", en: "This store has no tax profile configured yet." },
+  "Sin generar": { zh: "未生成", en: "Not generated" },
+  "Sin períodos fiscales disponibles": { zh: "暂无税务期间", en: "No tax periods available" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });

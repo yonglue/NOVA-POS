@@ -95,6 +95,43 @@
         </div>
       </section>
 
+      <!-- 多门店管理入口 -->
+      <section v-if="canManageStores || canViewAccounting">
+        <MobileSectionTitle :title="labels.multiStore" class="mb-2" />
+        <div class="overflow-hidden rounded-xl border border-line bg-surface">
+          <button
+            v-if="canManageStores"
+            type="button"
+            class="flex w-full items-center justify-between border-b border-line/60 p-3 text-left active:bg-surface-muted"
+            data-testid="mobile-settings-stores"
+            @click="storesSheetOpen = true"
+          >
+            <span class="flex items-center gap-3">
+              <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                <StoreIcon :size="16" />
+              </span>
+              <span class="text-sm font-semibold text-primary">{{ $tv("Tiendas y almacenes") }}</span>
+            </span>
+            <ChevronRight :size="16" class="shrink-0 text-muted" />
+          </button>
+          <button
+            v-if="canViewAccounting"
+            type="button"
+            class="flex w-full items-center justify-between p-3 text-left active:bg-surface-muted"
+            data-testid="mobile-settings-tax-books"
+            @click="taxBooksSheetOpen = true"
+          >
+            <span class="flex items-center gap-3">
+              <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                <BookOpen :size="16" />
+              </span>
+              <span class="text-sm font-semibold text-primary">{{ $tv("Libros fiscales") }}</span>
+            </span>
+            <ChevronRight :size="16" class="shrink-0 text-muted" />
+          </button>
+        </div>
+      </section>
+
       <!-- 手机现金台账：只统计老板本人收的现金，不含钱箱 -->
       <section v-if="canPay && !isReadonly">
         <MobileSectionTitle :title="labels.myCash" class="mb-2">
@@ -135,6 +172,10 @@
 
     <!-- 修改密码：移动端全屏表单 -->
     <MobileChangePasswordSheet :open="showChangePwd" @close="showChangePwd = false" />
+
+    <MobileStoresSheet :open="storesSheetOpen" @close="storesSheetOpen = false" />
+
+    <MobileTaxBooksSheet :open="taxBooksSheetOpen" @close="taxBooksSheetOpen = false" />
 
     <MobileConfirmDialog
       :visible="showLogoutConfirm"
@@ -193,12 +234,14 @@
 
 <script setup>
 import { computed, ref, onMounted, onActivated, onDeactivated } from "vue";
-import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe } from "lucide-vue-next";
+import { ArrowLeft, Moon, Sun, LogOut, Settings, KeyRound, ChevronRight, Globe, Store as StoreIcon, BookOpen } from "lucide-vue-next";
 import { useI18n, localizeReactive } from "../composables/useI18n";
 import { useTheme } from "../composables/useTheme";
 import { useAppVersion } from "../composables/useAppVersion";
 import { useAuth } from "../composables/useAuth";
 import { useCapabilities } from "../composables/useCapabilities";
+import { usePermissions } from "../composables/usePermissions";
+import { defineMobileAsyncSheet } from "./ui/asyncSheet";
 import { fetchMobileCached } from "./offline";
 import { formatBsAmount, formatMoney } from "../utils/money";
 import MobileButton from "./ui/MobileButton.vue";
@@ -217,6 +260,8 @@ import MobileSegment from "./ui/MobileSegment.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import MobileChangePasswordSheet from "./MobileChangePasswordSheet.vue";
+const MobileStoresSheet = defineMobileAsyncSheet(() => import("./MobileStoresSheet.vue"));
+const MobileTaxBooksSheet = defineMobileAsyncSheet(() => import("./MobileTaxBooksSheet.vue"));
 
 // 视图级文案：localizeReactive 按当前语言翻译，未收录的 key 回退原文
 const labels = localizeReactive({
@@ -236,11 +281,17 @@ const labels = localizeReactive({
   viewDetail: "Ver detalle",
   cashHint: "Solo efectivo recibido por el propietario; no entra a la caja.",
   noCash: "Todavía no hay cobros en efectivo.",
+  multiStore: "Multi-tienda",
 })
 
 const { isDark, setTheme } = useTheme();
 const { currentUserObj, handleLogout } = useAuth();
 const { readonly: isReadonly } = useCapabilities();
+const { hasPermission } = usePermissions();
+const canManageStores = computed(() => hasPermission("settings:manage"));
+const canViewAccounting = computed(() => hasPermission("accounting:view"));
+const storesSheetOpen = ref(false);
+const taxBooksSheetOpen = ref(false);
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
 );
