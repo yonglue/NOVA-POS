@@ -5544,5 +5544,10 @@ Object.assign(PHRASEBOOK, {
   "Vista consolidada de casa matriz": { zh: "总部合并视角", en: "Headquarters consolidated view" },
   "Ventas consolidadas": { zh: "合并销售额", en: "Consolidated sales" },
   "Selecciona una tienda para operar esta sección": { zh: "请选择具体门店后操作此模块", en: "Select a store to use this section" },
+  "Multi-almacén": { zh: "多仓库", en: "Multi-warehouse" },
+  "Stock bajo": { zh: "低库存", en: "Low stock" },
+  "Solicitar, aprobar, despachar y recibir traslados": { zh: "申请、审批、发出和接收调拨", en: "Request, approve, dispatch and receive transfers" },
+  "Sin traslados": { zh: "暂无调拨", en: "No transfers" },
+  "No se pudieron cargar los traslados": { zh: "无法加载调拨列表", en: "Could not load transfers" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });

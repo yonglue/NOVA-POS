@@ -523,6 +523,10 @@
       @select="handleMoreSelect"
     />
 
+    <MobileStockAlertsSheet :open="stockAlertsOpen" @close="stockAlertsOpen = false" />
+
+    <MobileTransfersSheet :open="transfersOpen" @close="transfersOpen = false" @changed="refresh" />
+
     <MobileConfirmDialog
       :visible="!!deleteTarget"
       :title="labels.deleteProductTitle"
@@ -577,7 +581,7 @@ import { formatGrossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
 import { keepPreviousData, useInfiniteQuery } from "@tanstack/vue-query";
-import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X } from 'lucide-vue-next';
+import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X, Truck } from 'lucide-vue-next';
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
 import { cleanScannedCode, findExactCodeMatch } from "./inventoryOps";
@@ -613,6 +617,8 @@ const MobileArchivedProductsSheet = defineMobileAsyncSheet(() => import("./Mobil
 const MobileBulkCreateSheet = defineMobileAsyncSheet(() => import("./MobileBulkCreateSheet.vue"));
 const MobileLabelsSheet = defineMobileAsyncSheet(() => import("./MobileLabelsSheet.vue"));
 import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
+const MobileStockAlertsSheet = defineMobileAsyncSheet(() => import("./MobileStockAlertsSheet.vue"));
+const MobileTransfersSheet = defineMobileAsyncSheet(() => import("./MobileTransfersSheet.vue"));
 const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
@@ -633,6 +639,8 @@ const labels = localizeReactive({
   margin: "Margen",
   marginMarkup: "Margen s/ costo",
   moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
+  moreGroupMulti: "Multi-almacén", stockAlerts: "Alertas de stock", transfers: "Traslados",
+  moreStockAlertsDesc: "Ver productos bajos o agotados por almacén", moreTransfersDesc: "Solicitar, aprobar, despachar y recibir traslados",
   moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
   moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
   moreExportDesc: "Descargar el inventario en Excel, CSV o PDF", moreArchivedDesc: "Ver y restaurar productos archivados",
@@ -836,6 +844,8 @@ const archivedOpen = ref(false);
 const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
+const stockAlertsOpen = ref(false);
+const transfersOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const openedSheets = reactive({});
@@ -894,6 +904,15 @@ const moreGroups = computed(() => {
   }
   if (batchTools.length > 0) {
     groups.push({ key: "batch", title: labels.moreGroupBatch, items: batchTools });
+  }
+
+  const multiTools = [];
+  if (canViewProducts.value) {
+    multiTools.push({ key: "stockAlerts", label: labels.stockAlerts, description: labels.moreStockAlertsDesc, icon: AlertTriangle });
+    multiTools.push({ key: "transfers", label: labels.transfers, description: labels.moreTransfersDesc, icon: Truck });
+  }
+  if (multiTools.length > 0) {
+    groups.push({ key: "multi", title: labels.moreGroupMulti, items: multiTools });
   }
 
   const dataTools = [];
@@ -1164,6 +1183,8 @@ const moreActions = {
   export: () => { exportSheetOpen.value = true; },
   archived: () => { archivedOpen.value = true; },
   select: () => { enterSelectionMode(); },
+  stockAlerts: () => { stockAlertsOpen.value = true; },
+  transfers: () => { transfersOpen.value = true; },
 };
 const handleMoreSelect = async (key) => {
   const action = moreActions[key];
