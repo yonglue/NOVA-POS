@@ -112,10 +112,11 @@ if (!ADMIN_PASS) throw new Error('❌ 缺少环境变量 PW_ADMIN_PASS，拒绝�
   const shiftBody = await shiftRes.json()
   console.log(`[GlobalSetup] admin 班次已就绪 #${shiftBody.shift?.id ?? shiftBody.id ?? '?'}`)
 
-  // 4. 商品 TK-12345 用 import_parts upsert（可重入，stock 强制回 999）
+  // 4. 商品 TK-12345 用 import_parts upsert（可重入，新商品带初始库存 999）
+  // 表头必须是当前通用导入模板（西语标准列）；英文旧表头会被后端 400 拒绝。
   const csv = [
-    'code,name,brand,category,stock,price,cost_price,bin_location,cross_references',
-    'TK-12345,TEST PART,GENERAL,未分类,999,77.00,50.00,A-1,'
+    'Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada',
+    'TK-12345,E2E Product,GENERAL,未分类,999,77.00,50.00,A-1,'
   ].join('\n')
   const formData = new FormData()
   formData.append('file', new Blob([csv], { type: 'text/csv' }), 'e2e-fixture.csv')

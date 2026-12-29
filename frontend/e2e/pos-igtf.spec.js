@@ -21,7 +21,7 @@ test('POS 内部销售：不计 IGTF，现金按货款全额提交', async ({ pa
   const searchInput = page.locator('[data-testid="pos-scan-input"]')
   await searchInput.fill('TK-12345')
   await searchInput.press('Enter')
-  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('TEST PART')
+  await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('E2E Product')
   await page.waitForTimeout(1500)
 
   await page.locator('[data-testid="pos-open-checkout"]').click()

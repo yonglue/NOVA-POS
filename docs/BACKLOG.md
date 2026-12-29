@@ -13,8 +13,8 @@
 ## 当前待办（2026-12-28）
 
 - **4.12.9 正式发布前验收**：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（见 `RELEASE_NOTES_4.12.9.md`、`WINDOWS_INSTALL_ACCEPTANCE.md`）。虚拟机已完成静默升级与 host/client 打印角色保留（build.46）。
-- **CI 红灯**（远端 `ea5fef6f`）：`docs_lint` 已随 12-28 文档同步修复；`check_bundle_size.py` 的 All JS 1133.8 KB 超出 940 KB 预算；E2E `frontend/e2e/global-setup.js` 的商品 CSV 仍是英文旧表头（`code,name,...`），需改 `Código,...` 标准表头并清理 `TEST PART` 旧行业词。
-- **未推送提交**：`main` 本地领先 `origin/main` 11 个提交（vue-query 迁移、后端日志、CI 门禁、pdfPreview 拆分等）。
+- **CI 红灯**（远端 `ea5fef6f`）：`docs_lint` 与 E2E 夹具（`global-setup.js` 商品 CSV 表头 + `E2E Product` 改名 + 2 处过期断言）已在本地修复，待推送重跑；`check_bundle_size.py` 的 All JS 1133.8 KB 超出 940 KB 预算，仍待处理。
+- **未推送提交**：`main` 本地领先 `origin/main` 未推送（vue-query 迁移、后端日志、CI 门禁、pdfPreview 拆分、E2E 夹具修复等）。
 
 ## 待办（2026-12-03）
 

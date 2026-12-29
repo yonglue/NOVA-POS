@@ -39,7 +39,7 @@ test.describe('POS 核心业务与打印闭环', () => {
     // 加购
     await searchInput.fill('TK-12345')
     await searchInput.press('Enter')
-    await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('TEST PART')
+    await expect(page.locator('[data-testid="cart-table"] tbody tr').first()).toContainText('E2E Product')
     
     // 核心修复：不需要填钱！因为系统加购后默认会自动填满“刷卡”金额
     await page.waitForTimeout(1500) // 等待 watch(goodsTotalUsd) 触发
@@ -137,9 +137,9 @@ test.describe('POS 核心业务与打印闭环', () => {
     })
     const previewBtn = page.locator('[data-testid="pos-preview-thermal-btn"]').first()
     await expect(previewBtn).toBeVisible({ timeout: 10_000 })
-    // Presupuestos Detal：历史同时保留 A4 与 80mm 两个入口
-    await expect(page.locator('[data-testid="pos-preview-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
-    await expect(page.locator('[data-testid="pos-reprint-a4-btn"]').first()).toBeVisible({ timeout: 10_000 })
+    // Detal 发票历史只保留 80mm 小票入口；A4 查看/打印仅 Mayor（批发）历史才有（4.12.9 起）。
+    await expect(page.locator('[data-testid="pos-preview-a4-btn"]')).toHaveCount(0)
+    await expect(page.locator('[data-testid="pos-reprint-a4-btn"]')).toHaveCount(0)
     await expect(page.locator('[data-testid="pos-reprint-thermal-btn"]').first()).toBeVisible({ timeout: 10_000 })
     await previewBtn.click()
     const previewModal = page.locator('[data-testid="pos-thermal-preview-modal"]')

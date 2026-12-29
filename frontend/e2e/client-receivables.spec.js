@@ -102,7 +102,7 @@ test('客户还款后欠款正确扣减', async ({ page, request }) => {
       payment_method: 'Fiado',
       sale_mode: 'mayor',
       // 用目录价 77 下单（改价会触发 PRICE_APPROVAL_REQUIRED 管理员审批），产生 77 欠款
-      items: [{ code: 'TK-12345', name: 'TEST PART', brand: 'GENERAL', quantity: 1, price: '77' }],
+      items: [{ code: 'TK-12345', name: 'E2E Product', brand: 'GENERAL', quantity: 1, price: '77' }],
     },
   })
   if (!fiadoRes.ok()) throw new Error(`创建赊账订单失败: ${fiadoRes.status()} ${await fiadoRes.text()}`)

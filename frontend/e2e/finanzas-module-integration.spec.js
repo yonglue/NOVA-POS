@@ -64,7 +64,7 @@ test.describe('Finanzas 跨模块集成', () => {
         items: [
           {
             code: 'TK-12345',
-            name: 'TEST PART',
+            name: 'E2E Product',
             brand: 'GENERAL',
             quantity: 2,
             price: '77',

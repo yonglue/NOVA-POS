@@ -202,7 +202,7 @@ test('Compras: recibir una orden suma stock y deja entrada en Kardex', async ({ 
     supplier_id: supplier.id,
     supplier_name: supplier.name,
     items: [
-      { code: SKU, name: 'TEST PART', brand: 'GENERAL', quantity: 10, unit_price: 50 },
+      { code: SKU, name: 'E2E Product', brand: 'GENERAL', quantity: 10, unit_price: 50 },
     ],
   })
   expect(poRes.ok).toBeTruthy()
@@ -242,7 +242,7 @@ test('Inventario: conflicto de stock obliga a recontar y no pisa la venta', asyn
   const concurrentOut = await apiPost(page, '/api/transactions', {
     type: 'OUT',
     part_code: SKU,
-    part_name: 'TEST PART',
+    part_name: 'E2E Product',
     quantity: 1,
     unit_price: 10,
     customer_or_supplier: 'E2E conflicto de stock',

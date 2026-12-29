@@ -86,7 +86,7 @@ test.describe('POS 离线缓存', () => {
       const target = cached.find(p => (p.code || '').toUpperCase().includes('TK-12345')) || {
         id: 1,
         code: 'TK-12345',
-        name: 'TEST PART',
+        name: 'E2E Product',
         brand: 'GENERAL',
         stock: 999,
         price: 77,

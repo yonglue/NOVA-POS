@@ -289,7 +289,7 @@ test('报价列表 Cargar a Mayor 只回到 Mayor 并恢复购物车', async ({ 
       items: [
         {
           code: PRODUCT_CODE,
-          name: 'TEST PART',
+          name: 'E2E Product',
           brand: 'GENERAL',
           quantity: 1,
           price: 77,

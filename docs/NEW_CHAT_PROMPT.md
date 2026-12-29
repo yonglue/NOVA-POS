@@ -14,7 +14,7 @@
 8. docs/RELEASE_NOTES_4.12.9.md 与 docs/WINDOWS_INSTALL_ACCEPTANCE.md（4.12.9 待验收项）
 
 项目位置：/Users/elias/NOVA-POS
-当前开发分支：main（本地领先 origin/main 11 个提交未推送；远端最新 ea5fef6f = v4.12.9-build.48 目标提交；feat/unify-record-modals 已合入）
+当前开发分支：main（本地领先 origin/main 未推送；远端最新 ea5fef6f = v4.12.9-build.48 目标提交；feat/unify-record-modals 已合入）
 当前提交：以 git log -1 为准（2026-12-28 文档同步时：88d1f1d5）
 当前版本：4.12.9（未正式发布；最新草稿 v4.12.9-build.48，目标 ea5fef6f；4.12.8 正式版 v4.12.8-build.32 仍是当前最新正式 Release）
 迁移：117 个版本，BASE 8d4738dec4d2，HEAD c8e4f0a2d3b5（2026-12-28 核对）
@@ -30,7 +30,7 @@
 - 移动端 Web、PWA、离线队列、备份/恢复、License 试用与正式授权、本地打印代理。
 - 4.12.8 已发布正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z，目标提交 `b5949c5f`），Windows 虚拟机实测安装、使用与 License 激活通过；4.12.5 已 Windows 10 实机验证；4.12.6 / 4.12.7 无构建无发布。4.12.8 基线包含收银管控模式（simple / strict）、每日只读流水与单据详情、客户信用控制、移动端催收工作台 / 扫码库存作业 / 离线 PWA、Control Interno 套打；云端只读镜像代码完成、待部署验证。
 - 4.12.9 系列（2026-12-24~12-28，尚未正式发布）：行业通用化迁移 `c8e4f0a2d3b5`（`taller_price`→`mayor2_price`、`oem`→`code` 等）；打印格式模板编辑器全面重做（自由排版、多页分页、拖拽列宽、撤销重做、缩放平移、套打偏移、预设库、整店模板包导入导出）；应用内自动更新 / 无人值守安装 / `bump_version.py` + tag 发版闭环；Windows 虚拟机验收修复（WebView2 GUID、ACL SID、BOM、`/PRINTHOST=` 等）；ESLint / `@tanstack/vue-query` / TS 类型与 `typecheck` / 23 原生表格迁 `BaseTable` / 拆大文件；前端专项审计修复；PWA 预缓存瘦身与 `?tab=` 深链；Control Interno 套打底部内容上移。详见 `docs/LOG.md` 顶部 2026-12-24~12-28 条目。
-- 4.12.9 构建状态：最新草稿 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，`NovaPOS_Setup_4.12.9.exe` 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机静默升级与 host/client 打印角色保留已在 build.46 验收通过；正式发布前仍需真机交互式全新安装、真实热敏出纸与正式 Release 自动更新链路。本地 `main` 在 `ea5fef6f` 之后的 11 个提交未推送、未进 build.48。
+- 4.12.9 构建状态：最新草稿 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，`NovaPOS_Setup_4.12.9.exe` 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机静默升级与 host/client 打印角色保留已在 build.46 验收通过；正式发布前仍需真机交互式全新安装、真实热敏出纸与正式 Release 自动更新链路。本地 `main` 在 `ea5fef6f` 之后的未推送提交（vue-query 迁移、后端日志收敛、CI 前端门禁、E2E 夹具修复等）未进 build.48。
 - 班次审计：`GET /api/pos/shifts/{id}/audit` + `Caja → Historial` 盾牌按钮，签账/重算/实盘三方对照与归属异常清单（只读）。
 - 4.12.0 审计红线：税控 UNKNOWN 禁止自动重发、failover 保留 FAILED 记录、关班差异 >0.01 强制管理员密码/员工条码、流水恢复 `transactions:history`、`tax_rate` 严格 0–1、孤儿 `INTERNAL_SALE+PENDING` 迁移重置。
 - 4.12.1 终端号漂移修复：同一操作员在另一终端有 OPEN 抽屉时返回 `other_terminal`，钱箱页可认领并写 `SHIFT_TERMINAL_RECLAIM`；`?t=caja1` 固定终端号；无迁移。
@@ -47,8 +47,8 @@
 
 当前待办（2026-12-28 核对）：
 - 4.12.9 正式发布前：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（`docs/WINDOWS_INSTALL_ACCEPTANCE.md`、`docs/RELEASE_NOTES_4.12.9.md`）。
-- CI 红灯（远端 `ea5fef6f` 的运行）：`docs_lint`（文档已同步，待推送重跑）；`check_bundle_size.py`（All JS 1133.8 KB / 预算 940 KB）；E2E `frontend/e2e/global-setup.js` 商品导入 CSV 仍是英文旧表头，需改 `Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada` 并去掉 `TEST PART` 这类旧行业用词。
-- 本地 `main` 有 11 个未推送提交，push 前先跑 `docs_lint.py`、前端 `lint / ui:check / typecheck / test:unit / build`。
+- CI 红灯（远端 `ea5fef6f` 的运行）：`docs_lint` 与 E2E 夹具已在本地修复（待推送重跑）；`check_bundle_size.py` 仍红（All JS 1133.8 KB / 预算 940 KB），待处理。
+- 本地 `main` 有未推送提交，push 前先跑 `docs_lint.py`、前端 `lint / ui:check / typecheck / test:unit / build`；E2E 夹具修复的本地验证基线：smoke 18/18、含改名的 11 个主套件文件 57/57、`pos-quote` 2/2。
 
 重要约束：
 - 私钥 keys/license_private.pem 绝不进安装包、绝不提交 GitHub。

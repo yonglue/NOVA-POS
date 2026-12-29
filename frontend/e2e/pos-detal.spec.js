@@ -90,7 +90,7 @@ async function createHeld(request, headers, { saleMode, clientName }) {
       sales_channel: saleMode,
       items: [{
         code: SKU,
-        name: 'TEST PART',
+        name: 'E2E Product',
         brand: 'GENERAL',
         quantity: 1,
         price: '77.00',

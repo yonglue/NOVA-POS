@@ -30,9 +30,9 @@ test('pos → pantalla: abrir ventana y ver el artículo', async ({ page, contex
   await scan.fill('E2E-RPT-001');
   await scan.press('Enter');
 
-  await expect(page.getByText('E2E PART').first()).toBeVisible();
+  await expect(page.getByText('E2E Product').first()).toBeVisible();
   // 副屏应当自己收到这一单，不用任何手动广播
-  await expect(display.getByText('E2E PART')).toBeVisible();
+  await expect(display.getByText('E2E Product')).toBeVisible();
   await expect(display.getByText('$10,00').first()).toBeVisible();
   await display.screenshot({ path: '/tmp/display-live.png' });
 });

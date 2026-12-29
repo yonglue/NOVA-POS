@@ -130,7 +130,7 @@ export default async function globalSetup() {
   }
 
   // 商品：用 CSV 导入，保证库存与成本字段齐全
-  const csv = ['Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada', `${SKU},E2E PART,E2E,未分类,50,10.00,5.00,A-E2E,`].join('\n');
+  const csv = ['Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada', `${SKU},E2E Product,E2E,未分类,50,10.00,5.00,A-E2E,`].join('\n');
   const fd = new FormData();
   fd.append('file', new Blob([csv], { type: 'text/csv' }), 'reportes-e2e.csv');
   const partRes = await fetch(`${API}/api/import/parts`, {
@@ -174,7 +174,7 @@ export default async function globalSetup() {
       supplier_invoice_no: 'FAC-E2E-001',
       payment_terms_days: 30,
       iva_amount_usd: 8,
-      items: [{ code: SKU, name: 'E2E PART', brand: 'E2E', quantity: 10, unit_price: 5 }],
+      items: [{ code: SKU, name: 'E2E Product', brand: 'E2E', quantity: 10, unit_price: 5 }],
     },
   });
   await jsonFetch(`/api/purchase-orders/${po.po_id}/receive`, { method: 'POST', token: adminToken, body: {} });
@@ -192,7 +192,7 @@ export default async function globalSetup() {
     body: {
       client_id: client.id, client_name: client.name, payment_method: 'Fiado', sale_mode: 'mayor',
       request_id: 'e2e-report-credit-001',
-      items: [{ code: SKU, name: 'E2E PART', brand: 'E2E', quantity: 2, price: 10 }],
+      items: [{ code: SKU, name: 'E2E Product', brand: 'E2E', quantity: 2, price: 10 }],
     },
   });
   await jsonFetch('/api/pos/orders', {
@@ -202,7 +202,7 @@ export default async function globalSetup() {
       // 内部销售不计 IGTF（fiscal_mode 已在上面显式关闭），按货款实收即可。
       payment_splits: { cashUsd: 10, cardPos: 0, pagoMovil: 0, cashBs: 0 },
       request_id: 'e2e-report-cash-001',
-      items: [{ code: SKU, name: 'E2E PART', brand: 'E2E', quantity: 1, price: 10 }],
+      items: [{ code: SKU, name: 'E2E Product', brand: 'E2E', quantity: 1, price: 10 }],
     },
   });
 

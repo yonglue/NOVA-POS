@@ -50,7 +50,7 @@ async function createFiscalOrder(page, request) {
       items: [
         {
           code: FIXTURE_CODE,
-          name: 'TEST PART',
+          name: 'E2E Product',
           brand: 'GENERAL',
           quantity: 1,
           price: 77,
@@ -186,7 +186,7 @@ test('Detal 取回旧 Mayor 档挂单后按 Normal 重算', async ({ page }) => 
         items: [
           {
             code: 'TK-12345',
-            name: 'TEST PART',
+            name: 'E2E Product',
             brand: 'GENERAL',
             quantity: 1,
             price: 6,
@@ -537,7 +537,9 @@ test('Cierre Z 打开 Cierre de caja；Facturación 有 Fiscal 页签，Presupue
   const shiftDialog = page.getByRole('dialog', { name: 'Cierre de caja' })
   await expect(shiftDialog.getByRole('heading', { name: 'Cierre de caja' })).toBeVisible()
   await expect(shiftDialog.getByRole('tab', { name: 'Fiscal' })).toHaveCount(0)
-  await shiftDialog.getByRole('button', { name: 'Cerrar' }).last().click()
+  // tab=current 的底栏只有「Imprimir resumen」与「Cerrar caja y guardar / Cerrar con autorización」，
+  // 没有纯「Cerrar」底栏按钮；用右上角关闭图标（aria-label=Cerrar，DOM 里第一个）关掉弹窗。
+  await shiftDialog.getByRole('button', { name: 'Cerrar' }).first().click()
   await expect(shiftDialog).toHaveCount(0)
 })
 

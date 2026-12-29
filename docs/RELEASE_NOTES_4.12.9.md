@@ -3,7 +3,7 @@
 > 更新日期：2026-12-28
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
 > 状态：**最新草稿构建 `v4.12.9-build.48`（目标提交 `ea5fef6f`）已生成；虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收通过；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
-> 注意：本地 `main` 在 `ea5fef6f` 之后还有 11 个未推送提交（vue-query 迁移、后端日志收敛、CI 前端门禁等），**尚未进入 build.48**。
+> 注意：本地 `main` 在 `ea5fef6f` 之后还有未推送提交（vue-query 迁移、后端日志收敛、CI 前端门禁、E2E 夹具修复等），**尚未进入 build.48**。
 
 ## 升级路径（重要）
 
