@@ -172,6 +172,7 @@
 
 <script setup>
 import { computed, onDeactivated, ref, watch } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { Check, Loader2, Pencil, Plus, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
@@ -184,6 +185,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached, isMobileOnline } from "./offline";
+import { MOBILE_CATEGORIES_QUERY_KEY } from "./useMobileCatalogMeta";
 
 const DEFAULT_CATEGORY = "General";
 
@@ -192,6 +194,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["close"]);
 
+const queryClient = useQueryClient();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const canManage = computed(() => hasPermission("parts:manage"));
@@ -308,6 +311,7 @@ async function createCategory() {
     }
     newName.value = "";
     showToast(localize("Categoría creada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_CATEGORIES_QUERY_KEY });
     loadCategories(false);
   } catch {
     showToast(localize("Error de red"), "error");
@@ -350,6 +354,7 @@ async function saveCategoryName(category) {
     }
     cancelEdit();
     showToast(localize("Categoría actualizada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_CATEGORIES_QUERY_KEY });
     loadCategories(false);
   } catch {
     showToast(localize("Error de red"), "error");
@@ -378,6 +383,7 @@ async function confirmDelete() {
     categories.value = categories.value.filter((row) => row.id !== category.id);
     if (editingId.value === category.id) cancelEdit();
     showToast(localize("Categoría eliminada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_CATEGORIES_QUERY_KEY });
     loadCategories(false);
   } catch {
     showToast(localize("Error de red"), "error");

@@ -374,6 +374,7 @@ import {
   getFmcgPackUnit,
 } from "../utils/packaging";
 import { isMobileOnline } from "./offline";
+import { useMobileCatalogMeta } from "./useMobileCatalogMeta";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -444,8 +445,10 @@ const labels = localizeReactive({
 const sheetTitle = computed(() => (isCreate.value ? labels.newProduct : labels.editProduct));
 
 const MAX_IMAGES = 5;
-const categoryOptionsFromApi = ref([]);
-const unitsFromApi = ref([]);
+const {
+  categoryNames: categoryOptionsFromApi,
+  units: unitsFromApi,
+} = useMobileCatalogMeta(() => props.open);
 
 const submitting = ref(false);
 const errorMessage = ref("");
@@ -659,25 +662,6 @@ function onPackagingChange(value) {
   if (!(Number(form.packaging_qty) > 1)) form.packaging_qty = "12";
 }
 
-async function loadOptions() {
-  try {
-    const [catRes, unitRes] = await Promise.all([
-      apiFetch("/api/categories", { silent: true }),
-      apiFetch("/api/units", { silent: true }),
-    ]);
-    if (catRes.ok) {
-      const data = await catRes.json().catch(() => []);
-      if (Array.isArray(data)) categoryOptionsFromApi.value = data.map((c) => c.name).filter(Boolean);
-    }
-    if (unitRes.ok) {
-      const data = await unitRes.json().catch(() => []);
-      if (Array.isArray(data)) unitsFromApi.value = data;
-    }
-  } catch {
-    /* 离线或选项加载失败时保留现有分类/单位 */
-  }
-}
-
 watch(
   form,
   () => {
@@ -693,7 +677,6 @@ watch(
   ([open]) => {
     if (open) {
       resetForm(props.part || null);
-      loadOptions();
     } else {
       cleanupNewImageUrls();
       confirmBelowCost.value = false;

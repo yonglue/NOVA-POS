@@ -117,6 +117,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { Check, Loader2, RotateCcw } from "lucide-vue-next";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
@@ -148,15 +149,58 @@ const labels = localizeReactive({
   retry: "Reintentar",
 });
 
-const info = ref(null);
+const queryClient = useQueryClient();
 const newQuantity = ref("");
 const reason = ref("");
 const quantityTouched = ref(false);
-const loading = ref(false);
 const saving = ref(false);
-const loadError = ref("");
-const loadRetryable = ref(false);
 const submitError = ref("");
+
+class InitialStockLoadError extends Error {
+  constructor(message, retryable = false) {
+    super(message);
+    this.retryable = retryable;
+  }
+}
+
+const initialStockQuery = useQuery({
+  queryKey: computed(() => ["mobile", "initial-stock", props.part?.id || null]),
+  enabled: computed(() => props.open && Boolean(props.part?.id)),
+  retry: false,
+  queryFn: async () => {
+    const partId = props.part?.id;
+    let res;
+    try {
+      res = await apiFetch(`/api/products/${partId}/initial-stock`, { silent: true });
+    } catch (error) {
+      console.error(error);
+      throw new InitialStockLoadError(localize("No se pudo cargar la carga inicial"), true);
+    }
+    if (!res.ok) {
+      const msg = (await readApiError(res)) || localize("No se pudo cargar la carga inicial");
+      throw new InitialStockLoadError(msg, false);
+    }
+    const data = await res.json();
+    if (data.initial_quantity == null) {
+      throw new InitialStockLoadError(
+        localize("No hay carga inicial registrada para este producto."),
+        false,
+      );
+    }
+    if (!data.can_correct) {
+      throw new InitialStockLoadError(
+        localize("Restaure el producto antes de corregir la carga inicial."),
+        false,
+      );
+    }
+    return data;
+  },
+});
+
+const info = computed(() => initialStockQuery.data.value || null);
+const loading = computed(() => initialStockQuery.isFetching.value && !info.value);
+const loadError = computed(() => initialStockQuery.error.value?.message || "");
+const loadRetryable = computed(() => Boolean(initialStockQuery.error.value?.retryable));
 
 const allowedDecimal = computed(() => Boolean(props.part?.base_unit_allows_decimal));
 const initialQuantity = computed(() => Number(info.value?.initial_quantity ?? 0));
@@ -186,40 +230,17 @@ const deltaLabel = computed(() => {
   return delta.value > 0 ? `+${formatQty(delta.value)}` : formatQty(delta.value);
 });
 
-async function loadInfo() {
-  if (!props.part?.id) return;
-  loading.value = true;
-  loadError.value = "";
-  loadRetryable.value = false;
+function loadInfo() {
   submitError.value = "";
-  info.value = null;
-  try {
-    const res = await apiFetch(`/api/products/${props.part.id}/initial-stock`, { silent: true });
-    if (!res.ok) {
-      loadError.value = (await readApiError(res)) || localize("No se pudo cargar la carga inicial");
-      return;
-    }
-    const data = await res.json();
-    if (data.initial_quantity == null) {
-      loadError.value = localize("No hay carga inicial registrada para este producto.");
-      return;
-    }
-    if (!data.can_correct) {
-      loadError.value = localize("Restaure el producto antes de corregir la carga inicial.");
-      return;
-    }
-    info.value = data;
-    newQuantity.value = formatQty(data.initial_quantity);
-    reason.value = "";
-    quantityTouched.value = false;
-  } catch (error) {
-    console.error(error);
-    loadError.value = localize("No se pudo cargar la carga inicial");
-    loadRetryable.value = true;
-  } finally {
-    loading.value = false;
-  }
+  return initialStockQuery.refetch();
 }
+
+watch(info, (data) => {
+  if (!data) return;
+  newQuantity.value = formatQty(data.initial_quantity);
+  reason.value = "";
+  quantityTouched.value = false;
+});
 
 function requestClose() {
   if (saving.value) return;
@@ -254,6 +275,7 @@ async function submit() {
       return;
     }
     const data = await res.json();
+    await queryClient.invalidateQueries({ queryKey: ["mobile", "initial-stock", props.part.id] });
     emit("saved", data);
     emit("close");
   } catch (error) {
@@ -267,15 +289,9 @@ async function submit() {
 watch(
   () => props.open,
   (open) => {
-    if (open) {
-      void loadInfo();
-    } else {
-      loading.value = false;
+    if (!open) {
       saving.value = false;
-      loadError.value = "";
-      loadRetryable.value = false;
       submitError.value = "";
-      info.value = null;
     }
   },
 );

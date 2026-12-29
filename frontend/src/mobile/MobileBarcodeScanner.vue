@@ -213,9 +213,6 @@
 
 <script setup>
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
-import { BrowserMultiFormatReader } from "@zxing/browser";
-import { DecodeHintType } from "@zxing/library";
-import { SCAN_FORMATS } from "./scanFormats";
 import { AlertTriangle, Image as ImageIcon, Keyboard, Loader2, RotateCcw, ScanBarcode, X, Zap } from "lucide-vue-next";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { cleanScannedCode, normalizeBarcodeValue } from "./inventoryOps";
@@ -265,9 +262,26 @@ const CAMERA_ABSENCE_RESET_MS = 500;
 const IMAGE_MAX_SIDE = 1600;
 const IMAGE_MAX_BYTES = 15 * 1024 * 1024;
 
-const hints = new Map();
-hints.set(DecodeHintType.POSSIBLE_FORMATS, SCAN_FORMATS);
-const reader = new BrowserMultiFormatReader(hints);
+let readerPromise = null;
+async function getReader() {
+  if (!readerPromise) {
+    readerPromise = Promise.all([
+      import("@zxing/browser"),
+      import("@zxing/library"),
+      import("./scanFormats"),
+    ])
+      .then(([{ BrowserMultiFormatReader }, { DecodeHintType }, { SCAN_FORMATS }]) => {
+        const hints = new Map();
+        hints.set(DecodeHintType.POSSIBLE_FORMATS, SCAN_FORMATS);
+        return new BrowserMultiFormatReader(hints);
+      })
+      .catch((error) => {
+        readerPromise = null;
+        throw error;
+      });
+  }
+  return readerPromise;
+}
 
 const videoRef = ref(null);
 const fileInput = ref(null);
@@ -410,6 +424,8 @@ async function startCamera() {
   }, CAMERA_START_TIMEOUT_MS);
 
   try {
+    const reader = await getReader();
+    if (!props.open || token !== startToken) return;
     const nextControls = await reader.decodeFromConstraints(
       {
         audio: false,
@@ -543,6 +559,8 @@ async function decodeImageFile(file) {
       source = await loadImageElement(canvas.toDataURL("image/jpeg", 0.9));
       if (token !== startToken || !props.open) return;
     }
+    const reader = await getReader();
+    if (token !== startToken || !props.open) return;
     const result = await reader.decodeFromImageElement(source);
     if (token !== startToken || !props.open) return;
     const code = cleanScannedCode(result?.getText?.());

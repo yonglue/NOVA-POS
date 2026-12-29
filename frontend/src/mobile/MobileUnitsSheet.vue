@@ -209,6 +209,7 @@
 
 <script setup>
 import { computed, onDeactivated, ref, watch } from "vue";
+import { useQueryClient } from "@tanstack/vue-query";
 import { Check, Loader2, Pencil, Plus, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
@@ -221,12 +222,14 @@ import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached, isMobileOnline } from "./offline";
+import { MOBILE_UNITS_QUERY_KEY } from "./useMobileCatalogMeta";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
 });
 const emit = defineEmits(["close"]);
 
+const queryClient = useQueryClient();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const canManage = computed(() => hasPermission("parts:manage"));
@@ -340,6 +343,7 @@ async function createUnit() {
     newName.value = "";
     newAllowsDecimal.value = false;
     showToast(localize("Unidad creada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_UNITS_QUERY_KEY });
     loadUnits(false);
   } catch {
     showToast(localize("Error de red"), "error");
@@ -376,6 +380,7 @@ async function saveUnitName(unit) {
     }
     cancelEdit();
     showToast(localize("Unidad actualizada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_UNITS_QUERY_KEY });
     loadUnits(false);
   } catch {
     showToast(localize("Error de red"), "error");
@@ -404,6 +409,7 @@ async function toggleDecimal(unit) {
       units.value[idx] = updated?.id ? updated : { ...unit, allows_decimal: target };
     }
     showToast(localize("Unidad actualizada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_UNITS_QUERY_KEY });
   } catch {
     showToast(localize("Error de red"), "error");
   } finally {
@@ -430,6 +436,7 @@ async function confirmDelete() {
     units.value = units.value.filter((row) => row.id !== unit.id);
     if (editingId.value === unit.id) cancelEdit();
     showToast(localize("Unidad eliminada"), "success");
+    queryClient.invalidateQueries({ queryKey: MOBILE_UNITS_QUERY_KEY });
     loadUnits(false);
   } catch {
     showToast(localize("Error de red"), "error");

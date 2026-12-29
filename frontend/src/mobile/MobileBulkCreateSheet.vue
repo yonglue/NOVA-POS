@@ -503,6 +503,7 @@ import { apiDownload } from "../utils/download";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { isMobileOnline } from "./offline";
+import { useMobileCatalogMeta } from "./useMobileCatalogMeta";
 import {
   applyBulkFormToRows,
   buildBulkPayload,
@@ -588,8 +589,10 @@ const rows = ref([]);
 const expandedUid = ref(null);
 const applyOpen = ref(false);
 const confirmOpen = ref(false);
-const categoriesFromApi = ref([]);
-const unitsFromApi = ref([]);
+const {
+  categoryNames: categoriesFromApi,
+  unitNames: unitsFromApi,
+} = useMobileCatalogMeta(() => props.open);
 const applyForm = reactive({
   category: "",
   unit: "",
@@ -737,40 +740,11 @@ const resetAll = () => {
   resetApplyForm();
 };
 
-async function loadOptions() {
-  if (!isMobileOnline.value) return;
-  try {
-    const [catRes, unitRes] = await Promise.all([
-      apiFetch("/api/categories", { silent: true }),
-      apiFetch("/api/units", { silent: true }),
-    ]);
-    if (catRes.ok) {
-      const data = await catRes.json().catch(() => []);
-      if (Array.isArray(data)) {
-        categoriesFromApi.value = data
-          .map((item) => (typeof item === "string" ? item : item?.name))
-          .filter(Boolean);
-      }
-    }
-    if (unitRes.ok) {
-      const data = await unitRes.json().catch(() => []);
-      if (Array.isArray(data)) {
-        unitsFromApi.value = data
-          .map((item) => (typeof item === "string" ? item : item?.name))
-          .filter(Boolean);
-      }
-    }
-  } catch {
-    /* 离线或加载失败时保留默认选项 */
-  }
-}
-
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     resetAll();
-    loadOptions();
   },
   { immediate: true },
 );

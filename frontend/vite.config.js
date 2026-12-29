@@ -19,6 +19,7 @@ const SW_PRECACHE_EXCLUDE_SUBSTRINGS = [
   '/BackupView-',
   '/ProcurementCenterView-',
   '/MobileBarcodeScanner-',
+  '/vendor-zxing-',
   '/PartsView-',
   '/ClientsView-',
   '/ContabilidadView-',
@@ -149,8 +150,8 @@ export default defineConfig({
             if (/\/node_modules\/(?:vue|@vue|pinia)\//.test(mod)) return 'vendor-vue'
             // 只被懒加载子树（MobileLayout）引用的重依赖，不强制归入 vendor，
             // 由打包器按引用关系分到对应 chunk，避免首屏预加载。
+            if (mod.includes('/@zxing/')) return 'vendor-zxing'
             if (
-              mod.includes('/@zxing/') ||
               mod.includes('/html-to-image/') ||
               mod.includes('/jsbarcode/') ||
               mod.includes('/qrcode-generator/')
