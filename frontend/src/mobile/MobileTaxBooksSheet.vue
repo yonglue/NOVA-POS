@@ -60,6 +60,27 @@
               </p>
             </div>
 
+            <div v-if="currentTotals.run_id && canManage" class="grid grid-cols-2 gap-2">
+              <MobileButton
+                v-if="currentTotals.status !== 'LOCKED'"
+                variant="secondary"
+                size="sm"
+                :loading="saving"
+                @click="lockRun"
+              >
+                {{ $tv("Bloquear libro") }}
+              </MobileButton>
+              <MobileButton
+                v-if="canReissue && currentTotals.status === 'LOCKED'"
+                variant="secondary"
+                size="sm"
+                :loading="saving"
+                @click="reissueRun"
+              >
+                {{ $tv("Reemitir") }}
+              </MobileButton>
+            </div>
+
             <MobileButton
               v-if="canManage"
               variant="primary"
@@ -81,6 +102,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { localize } from "../composables/useI18n";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileChip from "./ui/MobileChip.vue";
@@ -93,6 +115,7 @@ const props = defineProps({ open: { type: Boolean, default: false } });
 defineEmits(["close"]);
 const { hasPermission } = usePermissions();
 const canManage = computed(() => hasPermission("accounting:manage"));
+const canReissue = computed(() => hasPermission("accounting:reissue"));
 const formatBs = formatBsAmount;
 
 const profile = ref(null);
@@ -157,6 +180,41 @@ async function selectPeriod(p) {
 
 function setBook(value) {
   book.value = value;
+}
+
+async function lockRun() {
+  if (!currentTotals.value.run_id || saving.value) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    const res = await apiFetch(`/api/accounting/tax-books/${currentTotals.value.run_id}/lock`, { method: "POST" });
+    if (!res.ok) throw new Error(await readApiError(res));
+    await loadSummary();
+  } catch (e) {
+    error.value = String(e?.message || e);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function reissueRun() {
+  if (!currentTotals.value.run_id || saving.value) return;
+  const reason = window.prompt(localize("Motivo de reemisión"), "");
+  if (!reason) return;
+  saving.value = true;
+  error.value = "";
+  try {
+    const res = await apiFetch(`/api/accounting/tax-books/${currentTotals.value.run_id}/reissue`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    await loadSummary();
+  } catch (e) {
+    error.value = String(e?.message || e);
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function generate() {

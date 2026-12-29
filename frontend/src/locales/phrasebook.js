@@ -5555,5 +5555,6 @@ Object.assign(PHRASEBOOK, {
   "Esta tienda aún no tiene perfil fiscal configurado.": { zh: "该门店尚未配置税务档案。", en: "This store has no tax profile configured yet." },
   "Sin generar": { zh: "未生成", en: "Not generated" },
   "Sin períodos fiscales disponibles": { zh: "暂无税务期间", en: "No tax periods available" },
+  "Motivo de reemisión": { zh: "重发原因", en: "Reissue reason" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });
