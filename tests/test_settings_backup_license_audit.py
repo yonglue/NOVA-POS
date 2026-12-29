@@ -25,22 +25,13 @@ def test_backup_upload_restore_no_audit_on_409(session, monkeypatch):
 
     upload = MagicMock()
     upload.filename = "backup_test.zip"
-    chunks = [b"PK\x03\x04dummy", b""]
-
-    async def fake_read(_size):
-        return chunks.pop(0)
-
-    upload.read = fake_read
-
-    import asyncio
+    upload.file = io.BytesIO(b"PK\x03\x04dummy")
 
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            backup_router.upload_restore_backup(
-                file=upload,
-                actor=_admin_actor(),
-                session=session,
-            )
+        backup_router.upload_restore_backup(
+            file=upload,
+            actor=_admin_actor(),
+            session=session,
         )
     assert exc_info.value.status_code == 409
     logs = session.exec(
@@ -61,23 +52,15 @@ def test_backup_upload_restore_logs_audit_on_success(session, monkeypatch):
 
     upload = MagicMock()
     upload.filename = "backup_ok.zip"
-    chunks = [b"PK\x03\x04dummy", b""]
+    upload.file = io.BytesIO(b"PK\x03\x04dummy")
 
-    async def fake_read(_size):
-        return chunks.pop(0)
-
-    upload.read = fake_read
-
-    import asyncio
     import os
 
     try:
-        res = asyncio.run(
-            backup_router.upload_restore_backup(
-                file=upload,
-                actor=_admin_actor(),
-                session=session,
-            )
+        res = backup_router.upload_restore_backup(
+            file=upload,
+            actor=_admin_actor(),
+            session=session,
         )
         assert res["status"] == "success"
         logs = session.exec(

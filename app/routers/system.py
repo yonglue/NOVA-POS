@@ -400,8 +400,11 @@ exit /b 0
 
 
 @router.get("/api/system/client-shortcut")
-def download_client_shortcut(request: Request):
-    """下载即用：脚本里已写好本机地址，客户端双击就能生成桌面图标。"""
+def download_client_shortcut(
+    request: Request,
+    _actor: Actor = Depends(get_current_actor),
+):
+    """下载即用：脚本里已写好本机地址，客户端双击就能生成桌面图标。需登录。"""
     script = _CLIENT_SHORTCUT_BAT.replace("@@BASEURL@@", _public_base_url(request))
     # Windows 的 .bat 需要 CRLF，否则 cmd 解析偶发异常
     script = script.replace("\r\n", "\n").replace("\n", "\r\n")

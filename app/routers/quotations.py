@@ -391,7 +391,7 @@ def generate_and_save_quotation(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
     )
-    quotation_no = make_quotation_no()
+    quotation_no = make_quotation_no(session)
 
     lang = normalize_lang(getattr(payload, "lang", "es"))
 

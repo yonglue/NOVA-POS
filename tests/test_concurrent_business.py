@@ -91,7 +91,7 @@ def test_concurrent_quotations_do_not_change_client_debt(monkeypatch, concurrent
                         lambda **kw: None, raising=False)
     _counter = itertools.count(1)
     monkeypatch.setattr("app.routers.quotations.make_quotation_no",
-                        lambda: f"QTEST-{next(_counter):04d}", raising=False)
+                        lambda *args, **kwargs: f"QTEST-{next(_counter):04d}", raising=False)
 
     with Session(concurrent_engine) as s:
         c = Client(name="CONC-CREDIT", debt=0.0, credit_limit=100.0)

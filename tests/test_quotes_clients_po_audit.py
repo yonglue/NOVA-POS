@@ -1,4 +1,4 @@
-import asyncio
+import io
 import json
 from unittest.mock import MagicMock
 
@@ -119,19 +119,12 @@ def test_supplier_payment_attachment_magic_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(po_router, "UPLOAD_DIR", upload_dir)
     upload = MagicMock()
     upload.filename = "fake.pdf"
-    chunks = [b"<html>not pdf</html>", b""]
-
-    async def fake_read(_size):
-        return chunks.pop(0)
-
-    upload.read = fake_read
+    upload.file = io.BytesIO(b"<html>not pdf</html>")
 
     with pytest.raises(HTTPException) as exc_info:
-        asyncio.run(
-            po_router.upload_supplier_payment_attachment(
-                file=upload,
-                actor=Actor(username="admin", role="admin", permissions=["*"]),
-            )
+        po_router.upload_supplier_payment_attachment(
+            file=upload,
+            actor=Actor(username="admin", role="admin", permissions=["*"]),
         )
     assert exc_info.value.status_code == 400
     assert list(upload_dir.iterdir()) == []

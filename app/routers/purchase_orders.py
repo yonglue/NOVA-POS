@@ -945,7 +945,7 @@ def create_purchase_order(
         session.add(supplier)
         session.flush()
 
-    po_no = payload.po_no.strip() if payload.po_no and payload.po_no.strip() else make_po_no()
+    po_no = payload.po_no.strip() if payload.po_no and payload.po_no.strip() else make_po_no(session)
     
     existing_po = session.exec(select(PurchaseOrder).where(PurchaseOrder.po_no == po_no)).first()
     if existing_po:

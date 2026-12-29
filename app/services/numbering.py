@@ -37,15 +37,18 @@ def make_order_no(
     sales_channel: str | None = None,
     is_fiscal: bool = False,
 ) -> str:
-    """生成 POS 订单号。
+    """生成 POS 订单号（均使用数据库行锁自增序列，避免随机撞号）。
 
-    - 税控正单：FAC-XXXX-XXXX（沿用旧随机段，税控另有票据序列）
+    - 税控正单：FAC-00001
     - Detal：D-00001（5 位起，按公司递增）
     - Mayor：M-00001（同上）
     """
     channel = (sales_channel or "").strip().lower()
     if is_fiscal or channel == "fiscal":
-        return f"FAC-{_random_digits(4)}-{_random_digits(4)}"
+        if session is None:
+            raise ValueError("make_order_no 需要数据库会话以分配流水号")
+        value = _allocate_order_seq(session, "FAC")
+        return f"FAC-{value:05d}"
     is_mayor = (sale_mode or "").strip().lower() == "mayor" or channel == "mayor"
     prefix = "M" if is_mayor else "D"
     if session is None:
@@ -53,19 +56,28 @@ def make_order_no(
     value = _allocate_order_seq(session, prefix)
     return f"{prefix}-{value:05d}"
 
-def make_po_no() -> str:
-    """生成采购订单号 (PO-YYYYMMDD-XXXX)"""
+def make_po_no(session: Session | None = None) -> str:
+    """生成采购订单号 (PO-YYYYMMDD-00001)"""
     date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
+    if session is not None:
+        value = _allocate_order_seq(session, "PO")
+        return f"PO-{date_str}-{value:05d}"
     return f"PO-{date_str}-{_random_digits(4)}"
 
-def make_quotation_no() -> str:
-    """生成报价单号 (QT-YYYYMMDD-XXXX)"""
+def make_quotation_no(session: Session | None = None) -> str:
+    """生成报价单号 (QT-YYYYMMDD-00001)"""
     date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
+    if session is not None:
+        value = _allocate_order_seq(session, "QT")
+        return f"QT-{date_str}-{value:05d}"
     return f"QT-{date_str}-{_random_digits(4)}"
 
-def make_transaction_no() -> str:
-    """生成交易流水号 (TX-YYYYMMDD-XXXX)"""
+def make_transaction_no(session: Session | None = None) -> str:
+    """生成交易流水号 (TX-YYYYMMDD-00001)"""
     date_str = datetime.datetime.now(_VENEZUELA_TZ).strftime("%Y%m%d")
+    if session is not None:
+        value = _allocate_order_seq(session, "TX")
+        return f"TX-{date_str}-{value:05d}"
     return f"TX-{date_str}-{_random_digits(4)}"
 
 def make_request_id() -> str:
