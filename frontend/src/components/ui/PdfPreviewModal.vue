@@ -22,6 +22,8 @@ const props = defineProps({
   printHandler: { type: Function, default: null },
   // 可选：由调用方接管下载（Mayor 预览下载实际打印 PDF，而不是预览图）。
   downloadHandler: { type: Function, default: null },
+  // 预览常从历史/报价单弹窗里打开；默认抬高整层，避免被异步挂载的历史弹窗压住。
+  zIndex: { type: Number, default: 260 },
 });
 const emit = defineEmits(["update:visible"]);
 
@@ -91,6 +93,7 @@ onBeforeUnmount(() => {
     :visible="visible"
     :title="title || localize('Vista previa del documento')"
     size="xl"
+    :z-index="zIndex"
     body-class="p-3 bg-surface-raised"
     @update:visible="emit('update:visible', $event)"
   >

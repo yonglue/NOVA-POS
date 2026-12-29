@@ -440,8 +440,12 @@ def test_control_interno_preview_endpoint_returns_preprint_images(client: TestCl
     pix = fitz.Pixmap(raw)
     assert pix.n > 0
     assert len({pix.pixel(20, 20), pix.pixel(pix.width // 2, pix.height // 2)}) >= 1
-    # 左上角抬头区域存在深色像素（复刻预印底图可见）
-    corner_dark = any(sum(pix.pixel(x, 40)) < 600 for x in range(10, 120, 4))
+    # 左上角抬头区域存在深色像素（动态公司抬头可见；实际预印纸抬头在 y≈33-118）
+    corner_dark = any(
+        sum(pix.pixel(x, y)) < 600
+        for y in range(20, min(180, pix.height), 4)
+        for x in range(10, min(300, pix.width), 4)
+    )
     assert corner_dark
 
 
@@ -532,7 +536,7 @@ def test_control_interno_preview_endpoint_rejects_non_mayor(client: TestClient, 
     assert res.status_code == 400
 
 def test_control_interno_bottom_content_clears_preprinted_footer(tmp_path):
-    """套打层最低墨迹必须停在预印底栏（约 design y=998）上方。"""
+    """套打层最低墨迹必须停在预印红字/底栏（约 design y=968/988）上方。"""
     out = tmp_path / "ci-margin.pdf"
     build_control_interno_pdf(
         pdf_path=str(out),
@@ -545,7 +549,7 @@ def test_control_interno_bottom_content_clears_preprinted_footer(tmp_path):
     doc = fitz.open(str(out))
     try:
         page = doc[0]
-        limit = 990.0 * page.rect.height / 1123.0
+        limit = 950.0 * page.rect.height / 1123.0
         max_text_bottom = max(
             span["bbox"][3]
             for block in page.get_text("dict")["blocks"]
@@ -571,3 +575,78 @@ def test_control_interno_bottom_content_clears_preprinted_footer(tmp_path):
         printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
     )
     assert "Sin derecho a Crédito Fiscal" in _texts(str(preview))[0]
+
+def test_control_interno_header_meta_clears_preprinted_serial_and_client_block(tmp_path):
+    """客户预印纸红色流水号在 design y≈60-79；单号/日期/售货员要排在下方且不压客户区。"""
+    out = tmp_path / "ci-header-meta.pdf"
+    build_control_interno_pdf(
+        pdf_path=str(out),
+        order=_order(order_no="M-CI-077"),
+        items=_items(1),
+        client_obj=_client(),
+        printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
+        include_client_pii=True,
+    )
+    doc = fitz.open(str(out))
+    try:
+        page = doc[0]
+        scale = 1123.0 / page.rect.height
+        boxes = {}
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", []):
+                text = "".join(span["text"] for span in line["spans"])
+                for needle in ("M-CI-077", "21/12/2026 22:40", "Luis Pérez", "CLIENTE:"):
+                    if needle in text:
+                        boxes[needle] = [v * scale for v in line["bbox"]]
+        for needle in ("M-CI-077", "21/12/2026 22:40", "Luis Pérez", "CLIENTE:"):
+            assert needle in boxes, needle
+        # 红色流水号底边约 y=79，单号顶部必须在其下方
+        assert boxes["M-CI-077"][1] >= 80.0, boxes["M-CI-077"]
+        # 日期/售货员行跟随单号向下排，且不压到左侧客户信息行（y≈129）
+        assert boxes["21/12/2026 22:40"][1] >= boxes["M-CI-077"][3] - 0.5
+        assert boxes["Luis Pérez"][3] <= 128.0, boxes["Luis Pérez"]
+        assert boxes["CLIENTE:"][1] >= boxes["Luis Pérez"][3] - 0.5
+    finally:
+        doc.close()
+
+def test_control_interno_prints_bare_subtotal_above_observaciones_on_last_page(tmp_path):
+    """客户要求：OBSERVACIONES 上方只打印税前 Subtotal 数字（不带 USD 标签），仅末页。"""
+    out = tmp_path / "ci-notes-subtotal.pdf"
+    build_control_interno_pdf(
+        pdf_path=str(out),
+        order=_order(),
+        items=_items(19),
+        client_obj=_client(),
+        printed_at=datetime(2026, 12, 21, 22, 40, tzinfo=VE_TZ),
+        include_client_pii=True,
+    )
+    doc = fitz.open(str(out))
+    try:
+        assert doc.page_count == 2
+        scale = 1123.0 / doc[0].rect.height
+
+        def spans(page):
+            result = []
+            for block in page.get_text("dict")["blocks"]:
+                for line in block.get("lines", []):
+                    for span in line["spans"]:
+                        result.append(((span.get("text") or "").strip(), span["bbox"]))
+            return result
+
+        page0_spans = spans(doc[0])
+        page1_spans = spans(doc[1])
+        assert not any(t == "15,001.73" for t, _ in page0_spans)
+
+        bare = [bbox for t, bbox in page1_spans if t == "15,001.73"]
+        assert len(bare) == 1
+        obs = [bbox for t, bbox in page1_spans if t == "OBSERVACIONES:"]
+        assert len(obs) == 1
+        bare_bottom = bare[0][3] * scale
+        obs_top = obs[0][1] * scale
+        assert bare_bottom < obs_top, (bare_bottom, obs_top)
+        # 在左侧 OBSERVACIONES 区域，且不带头部 USD 文本
+        assert bare[0][0] * scale < 80.0
+        assert any(t == "USD 15,001.73" for t, _ in page1_spans)
+    finally:
+        doc.close()
+
