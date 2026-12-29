@@ -290,6 +290,7 @@
 
 <script setup>
 import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
+import { keepPreviousData, useQuery } from "@tanstack/vue-query";
 import { ChevronRight, HandCoins, Loader2, Plus, Receipt, Upload } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached } from "./offline";
@@ -552,15 +553,9 @@ async function saveExpense() {
 }
 
 // ==================== 客户回款（先选客户） ====================
-const clients = ref([]);
-const clientsLoading = ref(false);
-const clientsRefreshing = ref(false);
-const hasLoadedClients = ref(false);
-const clientsError = ref(false);
 const clientQuery = ref("");
-let clientsLoadedQuery = "";
+const debouncedClientQuery = ref("");
 let clientSearchTimer = null;
-let clientRequestId = 0;
 
 function cancelClientSearchTimer() {
   if (clientSearchTimer) {
@@ -569,18 +564,46 @@ function cancelClientSearchTimer() {
   }
 }
 
+const clientsQuery = useQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "quick-action-debt-clients",
+    debouncedClientQuery.value.trim(),
+  ]),
+  enabled: computed(() => sheetMode.value === "payment"),
+  placeholderData: keepPreviousData,
+  queryFn: async () => {
+    const q = encodeURIComponent(debouncedClientQuery.value.trim());
+    const res = await fetchMobileCached(
+      `/api/clients/paginated?page=1&page_size=50&q=${q}&status=DEBT`,
+    );
+    if (!res.ok) throw new Error("clients_load_failed");
+    const data = res.data || {};
+    const items = Array.isArray(data.items) ? data.items : [];
+    return items.filter((client) => Number(client.debt) > 0);
+  },
+});
+
+const clients = computed(() => clientsQuery.data.value || []);
+const hasLoadedClients = computed(() => clientsQuery.data.value !== undefined);
+const clientsLoading = computed(() => clientsQuery.isPending.value && !hasLoadedClients.value);
+const clientsRefreshing = computed(() => clientsQuery.isFetching.value && hasLoadedClients.value);
+const clientsError = computed(() => clientsQuery.isError.value && !hasLoadedClients.value);
+
+watch(
+  () => clientsQuery.isError.value,
+  (isError) => {
+    if (isError && hasLoadedClients.value) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  },
+);
+
 function openClientPicker() {
-  // 上次按关键词筛过的列表与清空后的搜索框不一致：丢弃旧筛选结果并重新拉全量列表；
-  // 若上次就是全量列表则继续保留并后台刷新，避免每次重开都闪骨架屏。
-  if (hasLoadedClients.value && clientsLoadedQuery) {
-    clients.value = [];
-    hasLoadedClients.value = false;
-  }
   cancelClientSearchTimer();
   clientQuery.value = "";
-  clientsError.value = false;
+  debouncedClientQuery.value = "";
   sheetMode.value = "payment";
-  loadClients();
 }
 
 function closeClientPicker() {
@@ -592,52 +615,17 @@ function onClientSearchInput() {
   cancelClientSearchTimer();
   clientSearchTimer = setTimeout(() => {
     clientSearchTimer = null;
-    loadClients();
+    debouncedClientQuery.value = clientQuery.value;
   }, 350);
 }
 
 function clearClientSearch() {
   cancelClientSearchTimer();
-  loadClients();
+  debouncedClientQuery.value = "";
 }
 
-async function loadClients() {
-  const requestId = ++clientRequestId;
-  const initialLoad = !hasLoadedClients.value;
-  clientsError.value = false;
-  if (initialLoad) {
-    clientsLoading.value = true;
-    clientsRefreshing.value = false;
-  } else {
-    clientsRefreshing.value = true;
-  }
-  try {
-    const query = clientQuery.value.trim();
-    const q = encodeURIComponent(query);
-    const res = await fetchMobileCached(
-      `/api/clients/paginated?page=1&page_size=50&q=${q}&status=DEBT`,
-    );
-    if (!res.ok) throw new Error("clients_load_failed");
-    const data = res.data || {};
-    if (requestId !== clientRequestId) return;
-    const items = Array.isArray(data.items) ? data.items : [];
-    clients.value = items.filter((client) => Number(client.debt) > 0);
-    clientsLoadedQuery = query;
-    hasLoadedClients.value = true;
-  } catch (error) {
-    if (requestId !== clientRequestId) return;
-    if (!hasLoadedClients.value) {
-      clients.value = [];
-      clientsError.value = true;
-    } else {
-      showToast(localize("No se pudieron cargar los datos."), "error");
-    }
-  } finally {
-    if (requestId === clientRequestId) {
-      clientsLoading.value = false;
-      clientsRefreshing.value = false;
-    }
-  }
+function loadClients() {
+  return clientsQuery.refetch();
 }
 
 function chooseClient(client) {

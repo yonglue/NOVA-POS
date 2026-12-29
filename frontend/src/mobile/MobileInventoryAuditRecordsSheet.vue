@@ -129,6 +129,7 @@
 
 <script setup>
 import { computed, nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
+import { useInfiniteQuery } from "@tanstack/vue-query";
 import { CalendarDays, Loader2, RotateCcw, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
@@ -174,16 +175,8 @@ const periodLabel = computed(() => {
   if (periodPreset.value === "all") return "";
   return formatCompactPeriodRange(startDate.value, endDate.value, currentLang.value);
 });
-const items = ref([]);
-const total = ref(0);
-const loading = ref(false);
-const fromCache = ref(false);
-const errorMessage = ref("");
 const sentinelEl = ref(null);
-let requestSeq = 0;
 let observer = null;
-
-const hasMore = computed(() => items.value.length < total.value);
 
 function auditChangedLabel(count) {
   return localizeTemplate("{n} ajustados", { n: count ?? 0 });
@@ -198,40 +191,76 @@ function buildUrl(offset) {
   return `/api/inventory/audits?${params.toString()}`;
 }
 
-async function load(reset = false) {
-  if (!props.open) return;
-  const offset = reset ? 0 : items.value.length;
-  if (!reset && (loading.value || !hasMore.value)) return;
-  const seq = ++requestSeq;
-  loading.value = true;
-  errorMessage.value = "";
-  try {
-    const res = await fetchMobileCached(buildUrl(offset));
-    if (seq !== requestSeq) return;
+const auditsQuery = useInfiniteQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "inventory-audits",
+    startDate.value,
+    endDate.value,
+  ]),
+  enabled: computed(() => props.open),
+  initialPageParam: 0,
+  queryFn: async ({ pageParam }) => {
+    const res = await fetchMobileCached(buildUrl(pageParam));
     if (!res?.ok) {
-      errorMessage.value = readApiError(res?.response) || localizeTemplate("No se pudieron cargar los conteos.");
-      return;
+      throw new Error(
+        readApiError(res?.response) || localizeTemplate("No se pudieron cargar los conteos."),
+      );
     }
     const data = res.data || {};
-    const pageItems = Array.isArray(data.items) ? data.items : [];
-    items.value = reset ? pageItems : [...items.value, ...pageItems];
-    total.value = Number(data.total) || 0;
-    fromCache.value = Boolean(res.fromCache);
-  } catch {
-    if (seq === requestSeq) errorMessage.value = localizeTemplate("No se pudieron cargar los conteos.");
-  } finally {
-    if (seq === requestSeq) {
-      loading.value = false;
-      nextTick(setupObserver);
-    }
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      total: Number(data.total) || 0,
+      fromCache: Boolean(res.fromCache),
+    };
+  },
+  getNextPageParam: (lastPage, allPages) => {
+    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+    return loaded < lastPage.total ? loaded : undefined;
+  },
+});
+
+const items = computed(() =>
+  (auditsQuery.data.value?.pages || []).flatMap((page) => page.items),
+);
+const total = computed(() => {
+  const pages = auditsQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1].total : 0;
+});
+const fromCache = computed(() => {
+  const pages = auditsQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1].fromCache : false;
+});
+const loading = computed(
+  () => auditsQuery.isPending.value || auditsQuery.isFetchingNextPage.value,
+);
+const errorMessage = computed(() => {
+  if (!auditsQuery.isError.value) return "";
+  return auditsQuery.error.value?.message || localizeTemplate("No se pudieron cargar los conteos.");
+});
+const hasMore = computed(() => Boolean(auditsQuery.hasNextPage.value));
+
+async function load(reset = false) {
+  if (!props.open) return;
+  if (reset) {
+    await auditsQuery.refetch();
+  } else if (!loading.value && hasMore.value) {
+    await auditsQuery.fetchNextPage();
   }
+  nextTick(setupObserver);
 }
+
+watch(
+  [() => props.open, items, hasMore],
+  () => {
+    nextTick(setupObserver);
+  },
+);
 
 function onPeriodChange({ preset, start, end }) {
   periodPreset.value = preset;
   startDate.value = start || "";
   endDate.value = end || "";
-  load(true);
 }
 
 function teardownObserver() {
@@ -257,10 +286,9 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
-      load(true);
+      nextTick(setupObserver);
     } else {
       teardownObserver();
-      errorMessage.value = "";
     }
   },
 );

@@ -175,6 +175,7 @@
 
 <script setup>
 import { computed, nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
+import { useInfiniteQuery } from "@tanstack/vue-query";
 import { CalendarDays, Download, Loader2, RotateCcw, Trash2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
@@ -246,17 +247,11 @@ const periodLabel = computed(() => {
   return formatCompactPeriodRange(startDate.value, endDate.value, currentLang.value);
 });
 const query = ref("");
-const items = ref([]);
-const total = ref(0);
-const loading = ref(false);
-const fromCache = ref(false);
-const errorMessage = ref("");
-const canViewCost = ref(true);
+const debouncedQuery = ref("");
 const exportOpen = ref(false);
 const voidTarget = ref(null);
 const voidingId = ref(null);
 const sentinelEl = ref(null);
-let requestSeq = 0;
 let searchTimer = null;
 let observer = null;
 
@@ -267,8 +262,6 @@ const kindOptions = computed(() => [
   { key: "adjust", label: localizeTemplate("Ajustes") },
 ]);
 
-const hasMore = computed(() => items.value.length < total.value);
-
 function buildUrl(offset) {
   const params = new URLSearchParams();
   params.set("limit", String(PAGE_SIZE));
@@ -276,63 +269,106 @@ function buildUrl(offset) {
   params.set("kind", kind.value);
   if (startDate.value) params.set("start_date", startDate.value);
   if (endDate.value) params.set("end_date", endDate.value);
-  const q = query.value.trim();
+  const q = debouncedQuery.value.trim();
   if (q) params.set("q", q);
   return `/api/inventory/transactions?${params.toString()}`;
 }
 
-async function load(reset = false) {
-  if (!props.open) return;
-  const offset = reset ? 0 : items.value.length;
-  if (!reset && (loading.value || !hasMore.value)) return;
-  const seq = ++requestSeq;
-  loading.value = true;
-  errorMessage.value = "";
-  try {
-    const res = await fetchMobileCached(buildUrl(offset));
-    if (seq !== requestSeq) return;
+const historyQuery = useInfiniteQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "inventory-history",
+    kind.value,
+    startDate.value,
+    endDate.value,
+    debouncedQuery.value.trim(),
+  ]),
+  enabled: computed(() => props.open),
+  initialPageParam: 0,
+  queryFn: async ({ pageParam }) => {
+    const res = await fetchMobileCached(buildUrl(pageParam));
     if (!res?.ok) {
-      errorMessage.value = readApiError(res?.response) || localizeTemplate("No se pudieron cargar los movimientos.");
-      return;
+      throw new Error(
+        readApiError(res?.response) || localizeTemplate("No se pudieron cargar los movimientos."),
+      );
     }
     const data = res.data || {};
-    const pageItems = Array.isArray(data.items) ? data.items : [];
-    items.value = reset ? pageItems : [...items.value, ...pageItems];
-    total.value = Number(data.total) || 0;
-    canViewCost.value = data.can_view_cost !== false;
-    fromCache.value = Boolean(res.fromCache);
-  } catch {
-    if (seq === requestSeq) errorMessage.value = localizeTemplate("No se pudieron cargar los movimientos.");
-  } finally {
-    if (seq === requestSeq) {
-      loading.value = false;
-      nextTick(setupObserver);
-    }
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      total: Number(data.total) || 0,
+      canViewCost: data.can_view_cost !== false,
+      fromCache: Boolean(res.fromCache),
+    };
+  },
+  getNextPageParam: (lastPage, allPages) => {
+    const loaded = allPages.reduce((sum, page) => sum + page.items.length, 0);
+    return loaded < lastPage.total ? loaded : undefined;
+  },
+});
+
+const items = computed(() =>
+  (historyQuery.data.value?.pages || []).flatMap((page) => page.items),
+);
+const total = computed(() => {
+  const pages = historyQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1].total : 0;
+});
+const canViewCost = computed(() => {
+  const pages = historyQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1].canViewCost : true;
+});
+const fromCache = computed(() => {
+  const pages = historyQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1].fromCache : false;
+});
+const loading = computed(
+  () => historyQuery.isPending.value || historyQuery.isFetchingNextPage.value,
+);
+const errorMessage = computed(() => {
+  if (!historyQuery.isError.value) return "";
+  return historyQuery.error.value?.message || localizeTemplate("No se pudieron cargar los movimientos.");
+});
+const hasMore = computed(() => Boolean(historyQuery.hasNextPage.value));
+
+async function load(reset = false) {
+  if (!props.open) return;
+  if (reset) {
+    await historyQuery.refetch();
+  } else if (!loading.value && hasMore.value) {
+    await historyQuery.fetchNextPage();
   }
+  nextTick(setupObserver);
 }
+
+watch(
+  [() => props.open, items, hasMore],
+  () => {
+    nextTick(setupObserver);
+  },
+);
 
 function onPeriodChange({ preset, start, end }) {
   periodPreset.value = preset;
   startDate.value = start || "";
   endDate.value = end || "";
-  load(true);
 }
 
 function setKind(value) {
   if (kind.value === value) return;
   kind.value = value;
-  load(true);
 }
 
 function onSearchInput() {
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => load(true), 300);
+  searchTimer = setTimeout(() => {
+    debouncedQuery.value = query.value;
+  }, 300);
 }
 
 function clearSearch() {
   query.value = "";
   clearTimeout(searchTimer);
-  load(true);
+  debouncedQuery.value = "";
 }
 
 function teardownObserver() {
@@ -446,10 +482,9 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
-      load(true);
+      nextTick(setupObserver);
     } else {
       teardownObserver();
-      errorMessage.value = "";
       exportOpen.value = false;
       voidTarget.value = null;
     }
