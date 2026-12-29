@@ -32,19 +32,6 @@
       class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
     ></div>
 
-    <!-- 仅库存/调拨/低库存等门店强相关页显示轻量上下文（只显示，不提供切换入口） -->
-    <div
-      v-if="!allStoresMode && activeTab === 'products' && currentStore"
-      class="flex shrink-0 items-center justify-center border-b border-line/50 bg-surface-raised px-4 py-1"
-      data-testid="mobile-store-context"
-    >
-      <span class="flex min-w-0 items-center gap-1.5 text-[10px] font-bold text-muted">
-        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
-        <span class="shrink-0 font-mono text-accent">{{ currentStore.code }}</span>
-        <span class="truncate">{{ currentStore.name }}</span>
-      </span>
-    </div>
-
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
@@ -368,7 +355,7 @@ const targetOrderId = ref(null);
 const targetOrder = ref(null);
 const targetStockFilter = ref(null);
 const storeEpoch = ref(0);
-const { allStoresMode, currentStore } = useStoreContext();
+const { allStoresMode } = useStoreContext();
 const handleStoreChanged = () => {
   syncStoreSelection();
   if (allStoresMode.value && activeTab.value !== "home") activeTab.value = "home";
