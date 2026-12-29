@@ -199,7 +199,7 @@ class OrderNumberCounter(SQLModel, table=True):
 
     __tablename__ = "order_number_counter"
 
-    prefix: str = Field(primary_key=True, max_length=4)
+    prefix: str = Field(primary_key=True, max_length=40)
     next_value: int = Field(default=1, ge=0)
 
 

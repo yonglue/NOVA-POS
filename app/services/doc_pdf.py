@@ -2421,11 +2421,14 @@ def build_a4_document(
 
 # ───────────────────────── 单据构建器 ─────────────────────────
 
-def company_from_settings(settings) -> dict:
-    name = (getattr(settings, "company_name", "") or "").strip()
-    rif = (getattr(settings, "rif", "") or "").strip()
-    address = (getattr(settings, "address", "") or "").strip()
-    phone = (getattr(settings, "phone", "") or "").strip()
+def company_from_settings(settings, store=None) -> dict:
+    from app.services.store_header import store_company_overrides
+
+    overrides = store_company_overrides(settings=settings, store=store) if store is not None else {}
+    name = overrides.get("name") or (getattr(settings, "company_name", "") or "").strip()
+    rif = overrides.get("rif") or (getattr(settings, "rif", "") or "").strip()
+    address = overrides.get("address") or (getattr(settings, "address", "") or "").strip()
+    phone = overrides.get("phone") or (getattr(settings, "phone", "") or "").strip()
     issuer_phone = (getattr(settings, "issuer_phone", "") or "").strip()
     email = (getattr(settings, "email", "") or "").strip()
     meta = " · ".join(x for x in (f"RIF: {rif}" if rif else "", address, phone, email) if x)
@@ -2436,7 +2439,7 @@ def company_from_settings(settings) -> dict:
         "phone": phone,
         "issuer_phone": issuer_phone,
         "email": email,
-        "logo_url": (getattr(settings, "logo_url", "") or "").strip(),
+        "logo_url": overrides.get("logo_url") or (getattr(settings, "logo_url", "") or "").strip(),
         "meta": meta,
     }
 
@@ -2543,6 +2546,7 @@ def build_order_pdf(
     include_client_pii: bool = True,
     layout: Optional[dict] = None,
     paper: str = "a4",
+    store=None,
 ) -> None:
     """销售订单 / 收据的 A4 正式单据（支持 es / zh / en）。"""
     import json
@@ -2562,7 +2566,7 @@ def build_order_pdf(
             return default
         return blocks.get(block, {}).get(key, default)
 
-    company_dict = company_from_settings(settings)
+    company_dict = company_from_settings(settings, store=store)
     rate = float(getattr(order, "bcv_rate", 0) or 0)
     total_usd = float(getattr(order, "total_usd", 0) or 0)
     total_bs = float(getattr(order, "total_bs", 0) or 0)

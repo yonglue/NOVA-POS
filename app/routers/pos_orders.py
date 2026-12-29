@@ -339,6 +339,7 @@ def create_pos_order(
             sale_mode,
             payload.sales_channel,
             payload.document_kind == DOCUMENT_KIND_FISCAL,
+            store_code=store.code,
         )
         # 账期已在上面按“单据级优先，否则客户档案”解析
         due_date = None

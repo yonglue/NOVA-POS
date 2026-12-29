@@ -335,15 +335,18 @@ def _preprint_address_lines(
     return lines
 
 
-def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
+def _draw_preprint_company_header(c: _canvas.Canvas, settings=None, store=None) -> None:
     """在复刻预印底图上重绘来自系统设置的公司抬头区域。
 
     底图只保留固定版式（红色 Control Interno 编号、页脚、日期格、联次等）；
     公司名称、RIF、地址从 ``SystemSettings`` 读取，所以后台设置一改，预览跟着变。
     """
-    name = str(getattr(settings, "company_name", "") or "").strip() or DEFAULT_PREPRINT_COMPANY_NAME
-    rif = str(getattr(settings, "rif", "") or "").strip() or DEFAULT_PREPRINT_RIF
-    address = str(getattr(settings, "address", "") or "").strip() or DEFAULT_PREPRINT_ADDRESS
+    from app.services.store_header import store_company_overrides
+
+    overrides = store_company_overrides(settings=settings, store=store) if store is not None else {}
+    name = overrides.get("name") or str(getattr(settings, "company_name", "") or "").strip() or DEFAULT_PREPRINT_COMPANY_NAME
+    rif = overrides.get("rif") or str(getattr(settings, "rif", "") or "").strip() or DEFAULT_PREPRINT_RIF
+    address = overrides.get("address") or str(getattr(settings, "address", "") or "").strip() or DEFAULT_PREPRINT_ADDRESS
 
     # 预印底图已擦除固定公司抬头，这里直接按当前系统设置重画，不再铺白色补丁。
     # 公司名称：大号粗体居中，过长自动缩小/截断，避免压到右侧红色控制号。
@@ -876,6 +879,7 @@ def build_control_interno_pdf(
     preprint_settings=None,
     printed_at: Optional[datetime] = None,
     layout: Optional[dict] = None,
+    store=None,
 ) -> None:
     """生成 Mayor 订单的 Control Interno PDF。
 
@@ -1023,7 +1027,7 @@ def build_control_interno_pdf(
                 mask="auto",
             )
             if show_company:
-                _draw_preprint_company_header(c, settings=preprint_settings)
+                _draw_preprint_company_header(c, settings=preprint_settings, store=store)
             _draw_preprint_footer_note(c)
         start = page_index * rows_per_page
         page_items = item_list[start : start + rows_per_page]

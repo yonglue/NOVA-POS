@@ -36,25 +36,32 @@ def make_order_no(
     sale_mode: str | None = None,
     sales_channel: str | None = None,
     is_fiscal: bool = False,
+    store_code: str | None = None,
 ) -> str:
     """生成 POS 订单号（均使用数据库行锁自增序列，避免随机撞号）。
 
     - 税控正单：FAC-00001
     - Detal：D-00001（5 位起，按公司递增）
     - Mayor：M-00001（同上）
+    - 分店：非默认店 S01 在单号段加入门店码，如 D-S02-00001 / FAC-S02-00001，
+      默认店保持原格式，兼容存量数据和旧测试。
     """
     channel = (sales_channel or "").strip().lower()
+    code = (store_code or "").strip().upper()
+    suffix = f"-{code}" if code and code != "S01" else ""
     if is_fiscal or channel == "fiscal":
         if session is None:
             raise ValueError("make_order_no 需要数据库会话以分配流水号")
-        value = _allocate_order_seq(session, "FAC")
-        return f"FAC-{value:05d}"
+        counter_prefix = f"FAC{suffix}"
+        value = _allocate_order_seq(session, counter_prefix)
+        return f"{counter_prefix}-{value:05d}"
     is_mayor = (sale_mode or "").strip().lower() == "mayor" or channel == "mayor"
     prefix = "M" if is_mayor else "D"
     if session is None:
         raise ValueError("make_order_no 需要数据库会话以分配流水号")
-    value = _allocate_order_seq(session, prefix)
-    return f"{prefix}-{value:05d}"
+    counter_prefix = f"{prefix}{suffix}"
+    value = _allocate_order_seq(session, counter_prefix)
+    return f"{counter_prefix}-{value:05d}"
 
 def make_po_no(session: Session | None = None) -> str:
     """生成采购订单号 (PO-YYYYMMDD-00001)"""
