@@ -5515,5 +5515,12 @@ Object.assign(PHRASEBOOK, {
   "Traslado creado": { zh: "调拨单已创建", en: "Transfer created" },
   "Traslado actualizado": { zh: "调拨单已更新", en: "Transfer updated" },
   "Motivo del rechazo": { zh: "拒收原因", en: "Rejection reason" },
+  "Solo casa matriz": { zh: "仅总部账套", en: "Headquarters only" },
+  "Por tienda": { zh: "按门店", en: "By store" },
+  "Por libro contable": { zh: "按账套", en: "By ledger" },
+  "Por almacén": { zh: "按仓库", en: "By warehouse" },
+  "Resultado neto": { zh: "净结果", en: "Net result" },
+  "Valor de inventario": { zh: "库存金额", en: "Inventory value" },
+  "No se pudo cargar el reporte consolidado": { zh: "无法加载合并报表", en: "Could not load the consolidated report" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });

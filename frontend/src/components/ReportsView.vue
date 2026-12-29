@@ -14,7 +14,7 @@
         variant="primary"
         size="md"
         :icon="Layers"
-        :disabled="isLoading || !canExportAll"
+        :disabled="isLoading || !canExportAll || isConsolidated"
         :title="text.exportAllTitle"
         @click="openExportCenter"
       >
@@ -22,7 +22,7 @@
       </AppButton>
     </div>
 
-    <div v-if="sectionReports.length" class="flex flex-wrap items-center justify-between gap-3">
+    <div v-if="sectionReports.length && !isConsolidated" class="flex flex-wrap items-center justify-between gap-3">
       <AppSegmented
         :model-value="currentReport"
         :items="subreportItems"
@@ -43,7 +43,7 @@
     </div>
 
     <!-- 统一工具条 -->
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
+    <div v-if="!isConsolidated" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
         <div v-if="currentSection !== 'summary' && !isOverviewReport" class="w-full sm:w-[260px]">
           <BaseSearchInput
@@ -96,18 +96,20 @@
       </div>
     </div>
 
-    <div v-if="loadError" class="flex items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
+    <div v-if="loadError && !isConsolidated" class="flex items-center justify-between gap-4 rounded-xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm text-danger">
       <span>{{ loadError }}</span>
       <AppButton variant="secondary" size="sm" @click="loadReport(false)">{{ text.retry }}</AppButton>
     </div>
 
     <div
-      v-if="currentSection !== 'summary' && hasMissingMargin"
+      v-if="currentSection !== 'summary' && !isConsolidated && hasMissingMargin"
       class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/5 px-4 py-2.5 text-[11px] leading-relaxed text-warning"
     >
       <Info :size="13" class="mt-0.5 shrink-0" />
       <span>{{ text.marginMissing }}</span>
     </div>
+
+    <HqConsolidatedReport v-if="isConsolidated" />
 
     <!-- 汇总 -->
     <div v-if="currentSection === 'summary'" class="space-y-4">
@@ -147,7 +149,7 @@
     </div>
 
     <!-- Ventas / Caja 概览 -->
-    <div v-else-if="isOverviewReport" class="space-y-4">
+    <div v-else-if="isOverviewReport && !isConsolidated" class="space-y-4">
       <div v-if="scopeNote" class="flex items-start gap-2 rounded-xl border border-line/60 bg-surface-raised/50 px-4 py-2.5 text-[11px] leading-relaxed text-muted">
         <Info :size="13" class="mt-0.5 shrink-0" />
         <span>{{ scopeNote }}</span>
@@ -171,7 +173,7 @@
 
     <!-- 明细表 -->
     <div
-      v-if="currentSection !== 'summary' && !isOverviewReport"
+      v-if="currentSection !== 'summary' && !isOverviewReport && !isConsolidated"
       class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs"
     >
       <div v-if="scopeNote" class="flex items-start gap-2 border-b border-line/60 bg-surface-raised/50 px-4 py-2.5 text-[11px] leading-relaxed text-muted">
@@ -360,6 +362,7 @@ import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import ReportExportCenter from "./ReportExportCenter.vue";
+import HqConsolidatedReport from "./reports/HqConsolidatedReport.vue";
 import PurchaseOrderModal from "./reports/PurchaseOrderModal.vue";
 import RecordDetailModal from "./reports/RecordDetailModal.vue";
 import { printStatement as printStatementDoc } from "../utils/print/statement";
@@ -404,6 +407,7 @@ const reportTabItems = computed(() =>
 );
 
 const currentSection = ref("summary");
+const isConsolidated = computed(() => currentSection.value === "consolidated");
 const canViewSection = (section) => {
   const tabKey = SECTION_TAB_KEY[section];
   const tab = TABS.find((item) => item.key === tabKey);
@@ -792,7 +796,7 @@ const filtersQuery = useQuery({
     lang.value,
   ]),
   // 无该分节权限时不要发请求：后端 403 会触发全局“权限不足”提示
-  enabled: computed(() => Boolean(dataSection.value) && canViewSection(dataSection.value)),
+  enabled: computed(() => !isConsolidated.value && Boolean(dataSection.value) && canViewSection(dataSection.value)),
   queryFn: async () => {
     const section = dataSection.value;
     const params = new URLSearchParams({ lang: lang.value });
@@ -849,7 +853,7 @@ const reportQuery = useQuery({
     lang.value,
   ]),
   enabled: computed(
-    () => Boolean(currentSection.value) && Boolean(dataSection.value) && canViewSection(dataSection.value),
+    () => Boolean(currentSection.value) && !isConsolidated.value && Boolean(dataSection.value) && canViewSection(dataSection.value),
   ),
   placeholderData: keepPreviousData,
   queryFn: async () => {
