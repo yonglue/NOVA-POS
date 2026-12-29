@@ -302,12 +302,10 @@ def test_audit_view_does_not_bypass_superadmin_only_policy(client, session):
 
 def test_frontend_permission_matrix_and_role_templates_match_backend():
     root = Path(__file__).resolve().parents[1]
-    users_view = (root / "frontend/src/components/UsersView.vue").read_text()
+    permission_config = (root / "frontend/src/components/usersConfig.js").read_text()
     staff_permissions = (root / "frontend/src/utils/staffPermissions.js").read_text()
 
-    group_block = users_view.split("const permissionGroups = computed", 1)[1].split(
-        "const totalPermissionCount", 1
-    )[0]
+    group_block = permission_config.split("export function buildPermissionGroups", 1)[1]
     group_keys = set(re.findall(r'key:\s*"([^"]+)"', group_block))
     assert group_keys <= set(ALL_PERMISSIONS)
     assert "audit:view" not in group_keys
