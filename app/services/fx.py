@@ -12,7 +12,10 @@
 """
 from __future__ import annotations
 
+import logging
 import threading
+
+logger = logging.getLogger(__name__)
 import time
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time as dt_time, timedelta
@@ -159,7 +162,7 @@ def _read_settings(session: Session | None = None):
             return session.get(SystemSettings, 1)
         return get_system_settings()
     except Exception as e:
-        print(f"⚠️ 读取数据库汇率配置失败: {e}")
+        logger.warning(f"⚠️ 读取数据库汇率配置失败: {e}")
         return None
 
 
@@ -176,7 +179,7 @@ def _read_daily_row(session: Session | None, day: str):
                 )
             ).first()
     except Exception as e:
-        print(f"⚠️ 读取当日汇率锁定失败: {e}")
+        logger.warning(f"⚠️ 读取当日汇率锁定失败: {e}")
         return None
 
 
@@ -218,7 +221,7 @@ def _persist_daily_row(
                 # 同一生效日重复读取并写入相同值：幂等，不重复打印告警。
                 return
             else:
-                print(
+                logger.warning(
                     f"⚠️ 汇率日锁定已有值 {float(row.rate)}（{row.source}），"
                     f"放弃覆盖为本值 {float(rate)}"
                 )
@@ -234,14 +237,14 @@ def _persist_daily_row(
                     )
                 ).first()
                 if winner is not None and float(winner.rate or 0) != float(rate):
-                    print(
+                    logger.warning(
                         f"⚠️ 汇率日锁定已有并发赢家 {float(winner.rate or 0)}，"
                         f"放弃本次值 {float(rate)}"
                     )
         except Exception as e:
-            print(f"⚠️ 汇率日锁定并发回读失败: {e}")
+            logger.warning(f"⚠️ 汇率日锁定并发回读失败: {e}")
     except Exception as e:
-        print(f"⚠️ 汇率日锁定写入失败: {e}")
+        logger.warning(f"⚠️ 汇率日锁定写入失败: {e}")
 
 
 def _locked_snapshot(session: Session | None, day: str) -> RateSnapshot | None:
@@ -304,7 +307,7 @@ def _repair_legacy_weekend_lock(session: Session, day: str) -> RateSnapshot | No
             store.add(current)
             store.commit()
     except Exception as e:
-        print(f"⚠️ 周末汇率锁定纠正失败: {e}")
+        logger.warning(f"⚠️ 周末汇率锁定纠正失败: {e}")
         return None
 
     snap = RateSnapshot(
@@ -316,7 +319,7 @@ def _repair_legacy_weekend_lock(session: Session, day: str) -> RateSnapshot | No
         lock_date=day,
     )
     _remember_daily(snap)
-    print(
+    logger.warning(
         f"⚠️ 已纠正周末汇率锁定 {day}: {float(row.rate)} → {float(prev_rate)}"
         "（周五 16:00 发布的汇率周一才生效）"
     )
@@ -336,7 +339,7 @@ def _carry_previous_day_snapshot(session: Session | None, day: str) -> RateSnaps
                 .order_by(DailyExchangeRate.rate_date.desc())
             ).first()
     except Exception as e:
-        print(f"⚠️ 读取上一生效日汇率失败: {e}")
+        logger.warning(f"⚠️ 读取上一生效日汇率失败: {e}")
         return None
     if row is None or float(row.rate or 0) <= 0:
         return None

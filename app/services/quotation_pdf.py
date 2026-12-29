@@ -1,4 +1,7 @@
 """报价单 PDF 生成（ReportLab）。"""
+import logging
+
+logger = logging.getLogger(__name__)
 
 from zoneinfo import ZoneInfo
 
@@ -109,7 +112,7 @@ def build_quotation_pdf(
 
             settings = read_system_settings()
         except Exception as exc:  # 读库失败不能阻断 PDF 生成
-            print(f"Aviso: no se pudo leer la configuración de la empresa: {exc}")
+            logger.warning(f"Aviso: no se pudo leer la configuración de la empresa: {exc}")
 
     company = company_from_settings(settings)
     rate = (float(total_bs) / float(total_usd)) if float(total_usd or 0) > 0 else 0.0

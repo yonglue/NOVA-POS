@@ -15,7 +15,7 @@ def cleanup_old_backups(retention_days=30):
         from app.services.backup import cleanup_legacy_backup_files
         cleanup_legacy_backup_files()
     except Exception as e:
-        print(f"[HOUSEKEEPING] 旧格式备份清理失败: {e}")
+        logger.warning(f"[HOUSEKEEPING] 旧格式备份清理失败: {e}")
 
     """清理过期的数据库备份文件，保留最近 30 天以及每月 1 号的备份"""
     if not BACKUP_DIR.exists():
@@ -56,6 +56,6 @@ def cleanup_old_backups(retention_days=30):
             logger.warning(f"[Housekeeping] 跳过无法解析的文件: {file_path.name} ({e})")
             
     if deleted_count > 0:
-        print(f"🧹 [Housekeeping] 数据库备份清理完成，共删除了 {deleted_count} 个过期文件。")
+        logger.info(f"🧹 [Housekeeping] 数据库备份清理完成，共删除了 {deleted_count} 个过期文件。")
     else:
-        print(f"✨ [Housekeeping] 数据库备份检查完成，无需清理。")
+        logger.info("✨ [Housekeeping] 数据库备份检查完成，无需清理。")

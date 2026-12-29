@@ -4,8 +4,12 @@
 这里单独建一个 engine，只创建 AdminUser / StaffUser / AuditLog 三张表；
 本地模式仍沿用原来的业务库，不受影响。
 """
-
 from __future__ import annotations
+
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 import os
 from pathlib import Path
@@ -101,5 +105,5 @@ def ensure_mirror_owner() -> str:
             )
         )
         session.commit()
-    print(f"🔐 镜像端已创建老板账号 {username!r}（只读查看用）")
+    logger.info(f"🔐 镜像端已创建老板账号 {username!r}（只读查看用）")
     return username

@@ -5,6 +5,9 @@
 * 默认只告警（不打断开发/Migration 场景）
 * 设置 `TK_STRICT_SECURITY=1` 后改为拒绝启动，适合公网部署
 """
+import logging
+
+logger = logging.getLogger(__name__)
 
 from app.config import (
     ADMIN_PASSWORD_IS_EXPLICIT,
@@ -72,27 +75,27 @@ def report(warnings: list[str], advisories: list[str] | None = None) -> None:
     """打印自检结果；严格模式只对**弱默认凭据**拒绝启动，部署提示不阻断。"""
     advisories = advisories or []
     if not warnings and not advisories:
-        print("🔒 安全自检通过：未检测到弱默认凭据。")
+        logger.info("🔒 安全自检通过：未检测到弱默认凭据。")
         return
 
     if warnings:
-        print()
-        print(_BANNER)
-        print("⚠️  安全自检发现 %d 项需要处理：" % len(warnings))
-        for i, w in enumerate(warnings, 1):
-            print(f"  {i}. {w}")
-        print()
-        print("  参考：cp .env.example .env 后填入强随机值；")
-        print("       改管理员密码：.venv/bin/python scripts/set_admin_password.py")
-        print(_BANNER)
-        print()
+        lines = [
+            _BANNER,
+            f"⚠️  安全自检发现 {len(warnings)} 项需要处理：",
+            *(f"  {i}. {w}" for i, w in enumerate(warnings, 1)),
+            "",
+            "  参考：cp .env.example .env 后填入强随机值；",
+            "       改管理员密码：.venv/bin/python scripts/set_admin_password.py",
+            _BANNER,
+        ]
+        logger.warning("\n%s", "\n".join(lines))
 
     if advisories:
-        print()
-        print("ℹ️  部署提示（不影响单实例启动）：")
-        for i, a in enumerate(advisories, 1):
-            print(f"  {i}. {a}")
-        print()
+        lines = [
+            "ℹ️  部署提示（不影响单实例启动）：",
+            *(f"  {i}. {a}" for i, a in enumerate(advisories, 1)),
+        ]
+        logger.info("\n%s", "\n".join(lines))
 
     if STRICT_SECURITY and warnings:
         raise RuntimeError(

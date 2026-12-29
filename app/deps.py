@@ -102,7 +102,7 @@ def get_current_actor(
         admin = db.exec(select(AdminUser).where(AdminUser.username == username)).first()
     except Exception as e:
         # 捕获数据库正在恢复时的断连异常
-        print(f"⚠️ [Auth] 数据库正在维护/恢复中: {e}")
+        logger.warning(f"⚠️ [Auth] 数据库正在维护/恢复中: {e}")
         raise HTTPException(status_code=503, detail=t("MAINTENANCE_MODE"))
     staff = db.exec(select(StaffUser).where(StaffUser.username == username)).first()
 

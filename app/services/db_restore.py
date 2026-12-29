@@ -4,6 +4,9 @@
 - .zip：database.sql + uploads/，数据库恢复成功后替换 uploads
 恢复期间由 main.py 的维护中间件阻断业务请求；结束后释放连接池。
 """
+import logging
+
+logger = logging.getLogger(__name__)
 
 import os
 import re
@@ -43,7 +46,7 @@ _STATE = {
 
 def _log(msg):
     line = f"{datetime.now().isoformat(timespec='seconds')} {msg}"
-    print(f"[DB_RESTORE] {msg}", flush=True)
+    logger.info(f"[DB_RESTORE] {msg}")
     _LOG.append(line)
 
 

@@ -1,4 +1,7 @@
 """BCV / 官方汇率获取。"""
+import logging
+
+logger = logging.getLogger(__name__)
 import re
 from decimal import Decimal, ROUND_HALF_UP
 import requests
@@ -22,7 +25,7 @@ def fetch_official_rate() -> float | None:
             if parsed > 0:
                 return parsed
     except Exception as e:
-        print(f"BCV 官网抓取异常: {e}")
+        logger.warning(f"BCV 官网抓取异常: {e}")
 
     # 2) 官网抓不到才退回 dolarapi（它可能只有 2 位，仅作兜底）。
     try:
@@ -34,7 +37,7 @@ def fetch_official_rate() -> float | None:
                 if parsed > 0:
                     return parsed
     except Exception as e:
-        print(f"官方汇率接口异常: {e}")
+        logger.warning(f"官方汇率接口异常: {e}")
     return None
 
 
@@ -68,5 +71,5 @@ def scrape_bcv_rate() -> dict:
                     "source": "BCV Regex Match",
                 }
     except Exception as e:
-        print(f"BCV 自动抓取异常: {e}")
+        logger.warning(f"BCV 自动抓取异常: {e}")
     return {"rate": _rate4(DEFAULT_BCV_RATE), "source": "Fallback Cache"}

@@ -1,3 +1,6 @@
+import logging
+
+logger = logging.getLogger(__name__)
 import os
 import asyncio
 import subprocess
@@ -115,9 +118,9 @@ def cleanup_legacy_backup_files():
             shutil.move(src, dst)
             moved += 1
         except Exception as e:
-            print(f"[BACKUP] 旧备份移动失败 {name}: {e}")
+            logger.warning(f"[BACKUP] 旧备份移动失败 {name}: {e}")
     if moved:
-        print(f"[BACKUP] 已将 {moved} 个旧格式备份移入 backups/_legacy")
+        logger.info(f"[BACKUP] 已将 {moved} 个旧格式备份移入 backups/_legacy")
     return moved
 
 
@@ -153,7 +156,7 @@ def perform_backup():
     """执行备份：PostgreSQL 导出 SQL，再与 uploads/ 一起打包为 zip。"""
     if not _BACKUP_LOCK.acquire(timeout=60):
         _set_state(last_success=False, last_error="已有备份任务在执行")
-        print("❌ 已有备份任务在执行，跳过")
+        logger.warning("❌ 已有备份任务在执行，跳过")
         return False
     try:
         return _perform_backup_locked()
@@ -168,7 +171,7 @@ def _perform_backup_locked():
     if not db_url.startswith("postgresql"):
         _set_state(last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=f"不支持的数据库类型: {db_url}")
-        print(f"❌ 不支持的数据库类型: {db_url}")
+        logger.error(f"❌ 不支持的数据库类型: {db_url}")
         return False
 
     # 先清掉历史/上一次异常留下的明文全库 dump，避免即使本次失败也继续留盘。
@@ -235,7 +238,7 @@ def _perform_backup_locked():
                 last_file=None,
                 last_error=msg[:400],
             )
-            print(f"❌ {msg}")
+            logger.error(f"❌ {msg}")
             return False
         try:
             os.chmod(local_file, 0o600)
@@ -248,7 +251,7 @@ def _perform_backup_locked():
             last_success=True, last_file=zip_name,
             last_error=None,
         )
-        print(f"✅ PostgreSQL 备份成功: {zip_name} (encrypted={encrypted})")
+        logger.info(f"✅ PostgreSQL 备份成功: {zip_name} (encrypted={encrypted})")
         return True
     except FileNotFoundError:
         _remove_quietly(zip_path)
@@ -257,7 +260,7 @@ def _perform_backup_locked():
         msg = "pg_dump no encontrado. Verifique PostgreSQL y PATH."
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=msg)
-        print(f"❌ Respaldo PG fallido: {msg}")
+        logger.error(f"❌ Respaldo PG fallido: {msg}")
         return False
     except subprocess.CalledProcessError as e:
         _remove_quietly(zip_path)
@@ -266,7 +269,7 @@ def _perform_backup_locked():
         err = (e.stderr or b"").decode("utf-8", errors="ignore")[:400] if e.stderr else str(e)
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=err)
-        print(f"❌ PG 备份失败: {err}")
+        logger.error(f"❌ PG 备份失败: {err}")
         return False
     except Exception as e:
         _remove_quietly(zip_path)
@@ -274,7 +277,7 @@ def _perform_backup_locked():
         _remove_quietly(sql_path)
         _set_state(running=False, last_run=datetime.now().isoformat(timespec="seconds"),
                    last_success=False, last_error=str(e)[:400])
-        print(f"❌ 备份失败: {e}")
+        logger.error(f"❌ 备份失败: {e}")
         return False
     finally:
         # 兜底：任何路径（含异常/返回）都不留下明文 SQL。
@@ -291,10 +294,10 @@ async def auto_backup_task():
         try:
             from app.services.db_restore import is_restore_running
             if is_restore_running():
-                print("[AUTO_BACKUP] 恢复进行中，跳过本次自动备份")
+                logger.info("[AUTO_BACKUP] 恢复进行中，跳过本次自动备份")
             else:
                 await asyncio.to_thread(perform_backup)
         except Exception as e:
             _set_state(last_success=False, last_error=str(e)[:400])
-            print(f"[AUTO_BACKUP] 失败: {e}")
+            logger.error(f"[AUTO_BACKUP] 失败: {e}")
         await asyncio.sleep(86400)

@@ -1,4 +1,7 @@
 """数据库接入层：全项目唯一的 engine / Session / 依赖注入。"""
+import logging
+
+logger = logging.getLogger(__name__)
 
 from sqlalchemy import event
 from sqlalchemy import Float
@@ -68,8 +71,8 @@ def init_db() -> None:
     from app import models  # noqa: F401
 
     if not AUTO_CREATE_TABLES:
-        print("⏭️  TK_AUTO_CREATE_TABLES=0，已跳过 create_all（表结构由 Alembic 管理）。")
+        logger.info("⏭️  TK_AUTO_CREATE_TABLES=0，已跳过 create_all（表结构由 Alembic 管理）。")
         return
 
     SQLModel.metadata.create_all(engine)
-    print("✅ 数据库表结构初始化完成 (由 SQLModel 接管)。")
+    logger.info("✅ 数据库表结构初始化完成 (由 SQLModel 接管)。")

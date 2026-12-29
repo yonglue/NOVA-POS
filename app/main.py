@@ -1,5 +1,10 @@
+import logging
 import sys
 if sys.stdout: sys.stdout.reconfigure(encoding="utf-8")
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger(__name__)
 """FastAPI 应用装配。"""
 
 from contextlib import asynccontextmanager
@@ -89,7 +94,7 @@ def bootstrap() -> None:
     plugins.install_models()
 
     try:
-        print("⏳ 正在检查并应用数据库迁移 (Alembic)...")
+        logger.info("⏳ 正在检查并应用数据库迁移 (Alembic)...")
         # 兼容 PyInstaller 打包后的路径
         if getattr(sys, 'frozen', False):
             base_dir = sys._MEIPASS
@@ -98,9 +103,9 @@ def bootstrap() -> None:
             
         alembic_cfg = make_alembic_config(base_dir)
         upgrade_to_head(alembic_cfg, database.engine)
-        print("数据库迁移检查完成。")
+        logger.info("数据库迁移检查完成。")
     except Exception as e:
-        print(f"数据库迁移执行失败: {e}")
+        logger.error(f"数据库迁移执行失败: {e}")
         if not AUTO_CREATE_TABLES or STRICT_MIGRATION:
             raise RuntimeError(
                 f"Alembic 迁移失败，且当前不允许静默兜底"
@@ -108,7 +113,7 @@ def bootstrap() -> None:
                 f"TK_STRICT_MIGRATION={STRICT_MIGRATION}）。"
                 f"请先修复迁移，再启动应用。原始错误: {e}"
             ) from e
-        print("⚠️  继续启动，依赖 create_all 兜底。生产环境请勿如此。")
+        logger.warning("⚠️  继续启动，依赖 create_all 兜底。生产环境请勿如此。")
 
     init_db()
 
@@ -118,11 +123,11 @@ def bootstrap() -> None:
         with Session(database.engine) as session:
             result = backfill_allocations(session)
         if result.get("created"):
-            print(f"✅ 已重建应收应付核销明细 {result['created']} 行")
+            logger.info(f"✅ 已重建应收应付核销明细 {result['created']} 行")
     except Exception as exc:
-        print(f"⚠️  应收应付核销明细重建失败，将在下次启动重试: {exc}")
+        logger.warning(f"⚠️  应收应付核销明细重建失败，将在下次启动重试: {exc}")
 
-    print(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
+    logger.info(f"🎯 数据库: {database.engine.url.render_as_string(hide_password=True)}")
 
     warnings = config_warnings()
     advisories = config_advisories()
@@ -144,7 +149,7 @@ def bootstrap() -> None:
                     )
                 )
                 session.commit()
-                print(
+                logger.info(
                     f"🔑 已创建救场账号 {SUPERADMIN_USERNAME!r}（随机密码见安装目录 superadmin.txt）；"
                     "客户端首次打开仍会进入 Setup，由客户设置自己的账号。"
                 )
@@ -156,7 +161,7 @@ def bootstrap() -> None:
         if admin_user is None:
             any_admin = session.exec(select(AdminUser)).first()
             if any_admin is None and SETUP_REQUIRED_MARKER.exists():
-                print(
+                logger.info(
                     "🔐 检测到出厂重建标记：跳过按 .env 自动建管理员，"
                     "请在浏览器完成首次 Setup。"
                 )
@@ -172,7 +177,7 @@ def bootstrap() -> None:
                 )
                 session.add(admin_user)
                 session.commit()
-                print(f"已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
+                logger.info(f"已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
 
         if admin_user is not None:
             if (
@@ -183,7 +188,7 @@ def bootstrap() -> None:
                 admin_user.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
                 session.add(admin_user)
                 session.commit()
-                print("管理员密码已从出厂默认值替换为 TK_ADMIN_PASSWORD 所设的值。")
+                logger.info("管理员密码已从出厂默认值替换为 TK_ADMIN_PASSWORD 所设的值。")
 
             if verify_password(weak_admin_pwd, admin_user.password_hash):
                 warnings.append(
@@ -211,9 +216,9 @@ async def lifespan(app: FastAPI):
             from app.mirror_auth_sync import sync_accounts_from_business_db
 
             stats = sync_accounts_from_business_db(owner_username=owner)
-            print(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}，账号同步={stats}")
+            logger.info(f"☁️ 云端镜像模式启动：readonly=true，老板账号={owner}，账号同步={stats}")
         except Exception as exc:
-            print(f"⚠️ 云端镜像账号同步失败（服务继续启动）：{exc}")
+            logger.warning(f"⚠️ 云端镜像账号同步失败（服务继续启动）：{exc}")
             traceback.print_exc()
         yield
         return
@@ -574,8 +579,7 @@ async def catch_exceptions_middleware(request: Request, call_next):
     try:
         return await call_next(request)
     except Exception as e:
-        print("=== 后端捕获到未处理异常 ===")
-        traceback.print_exc()
+        logger.exception("=== 后端捕获到未处理异常 ===")
         headers = {}
         origin = request.headers.get("origin")
         if origin and origin in CORS_ORIGINS:

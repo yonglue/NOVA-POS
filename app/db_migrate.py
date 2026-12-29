@@ -1,6 +1,10 @@
 """Alembic 升级入口：统一处理「全新库 / 历史库 / 已纳管库」三种启动情况。"""
 from __future__ import annotations
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 import os
 from sqlalchemy import inspect
 
@@ -29,11 +33,11 @@ def stamp_legacy_if_needed(cfg: Config, engine) -> bool:
     # 如果存在最新表，说明是用最新模型 create_all 出来的，直接 stamp 到 head
     if "units" in tables and "categories" in tables:
         command.stamp(cfg, "head")
-        print("检测到最新表结构，已直接 stamp 到 head，跳过冗余迁移。")
+        logger.info("检测到最新表结构，已直接 stamp 到 head，跳过冗余迁移。")
         return True
 
     command.stamp(cfg, BASELINE_REVISION)
-    print("历史库无版本记录，已 stamp 到 baseline，继续增量迁移。")
+    logger.info("历史库无版本记录，已 stamp 到 baseline，继续增量迁移。")
     return True
 
 def _known_revisions(cfg: Config) -> set:
