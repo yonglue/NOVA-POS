@@ -2,7 +2,7 @@
 
 最后核对：2026-12-28（版本基准 4.12.9；最新草稿 `v4.12.9-build.48`，待真机验收与正式发布）
 
-> 当前分支：`main`（本地领先 `origin/main` 未推送；远端基线为草稿构建目标 `ea5fef6f`；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
+> 当前分支：`main`（与 `origin/main` 同步，最新提交 `fe81f758`，CI/E2E 全绿；草稿构建目标 `ea5fef6f`；4.12.8 正式版 `v4.12.8-build.32` 发布于 `b5949c5f`）；`feat/unify-record-modals` 已合入。
 
 ## 目录怎么分
 

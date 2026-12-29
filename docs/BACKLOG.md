@@ -13,8 +13,8 @@
 ## 当前待办（2026-12-28）
 
 - **4.12.9 正式发布前验收**：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（见 `RELEASE_NOTES_4.12.9.md`、`WINDOWS_INSTALL_ACCEPTANCE.md`）。虚拟机已完成静默升级与 host/client 打印角色保留（build.46）。
-- **CI 红灯**（远端 `ea5fef6f`）：`docs_lint`、E2E 夹具（`global-setup.js` 商品 CSV 表头 + `E2E Product` 改名 + 3 处过期断言）与 bundle size（All JS 1135.0 KB，预算 940→1150 并写明 4.12.9 增长来源）均已在本地修复，待推送重跑。
-- **未推送提交**：`main` 本地领先 `origin/main` 未推送（vue-query 迁移、后端日志、CI 门禁、pdfPreview 拆分、E2E 夹具修复等）。
+- **CI/E2E**（`fe81f758`）：全绿（Backend：docs_lint、alembic check、SQLite 冒烟 2019 passed、PostgreSQL 全量 2029 passed、SQLite FK；Frontend：typecheck、lint、ui:check、unit 96 文件 / 415 用例、build、i18n、bundle 1135.0 / 1150 KB；Playwright E2E）。
+- **未推送提交**：无（`main` 与 `origin/main` 同步）。
 
 ## 待办（2026-12-03）
 
