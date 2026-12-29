@@ -103,7 +103,7 @@
 <script setup>
 // 调用方写在 BaseModal / DialogShell 上的 data-testid 等属性，要落到可见的弹窗面板上。
 defineOptions({ inheritAttrs: false });
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   DialogContent,
   DialogDescription,
@@ -116,6 +116,11 @@ import { X } from "lucide-vue-next";
 import AppButton from "./AppButton.vue";
 import { useMobileBack } from "../../mobile/ui/overlay";
 import { isMobileLayout } from "../../utils/layout";
+import {
+  acquireModalLayer,
+  getModalLayerZ,
+  releaseModalLayer,
+} from "./modalStack";
 
 const contentRef = ref(null);
 
@@ -144,18 +149,42 @@ const props = defineProps({
   hideHeader: { type: Boolean, default: false },
   autoFocus: { type: Boolean, default: true },
   escapeCloses: { type: Boolean, default: true },
-  zIndex: { type: Number, default: 200 }, // 嵌套弹窗抬高整层，避免盖在父弹窗后面
+  zIndex: { type: Number, default: 200 }, // 最低层级；嵌套弹窗打开时由 modalStack 自动继续抬高
 });
 
 const emit = defineEmits(["update:visible", "close"]);
 
+// 后打开的弹窗自动压在先打开的弹窗之上（含通过父弹窗按钮再打开的子弹窗）。
+const layerToken = ref(null);
+
+watch(
+  () => props.visible,
+  (open) => {
+    if (open) {
+      layerToken.value = acquireModalLayer(props.zIndex);
+      return;
+    }
+    releaseModalLayer(layerToken.value);
+    layerToken.value = null;
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  releaseModalLayer(layerToken.value);
+  layerToken.value = null;
+});
+
+const effectiveZ = computed(() =>
+  Math.max(props.zIndex, getModalLayerZ(layerToken.value)),
+);
 const isModal = computed(() => props.placement === "center" || props.overlay);
 const showOverlay = computed(() => isModal.value);
 const overlayZ = computed(() =>
-  props.placement === "center" ? props.zIndex : props.zIndex - 101,
+  props.placement === "center" ? effectiveZ.value : effectiveZ.value - 101,
 );
 const panelZ = computed(() =>
-  props.placement === "center" ? props.zIndex + 1 : props.zIndex - 100,
+  props.placement === "center" ? effectiveZ.value + 1 : effectiveZ.value - 100,
 );
 
 const sizeClass = computed(
