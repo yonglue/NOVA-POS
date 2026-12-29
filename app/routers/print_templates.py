@@ -17,7 +17,7 @@ from app.i18n import t
 from app.services import print_templates as svc
 from app.services.print_template_presets import template_presets
 from app.services.print_samples import build_sample_pdf
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 router = APIRouter(prefix="/api/print-templates", tags=["打印格式模板"])
 
@@ -98,8 +98,11 @@ def import_template_package(
         role=actor.role,
         action="PRINT_TEMPLATE_PACKAGE_IMPORT",
         details=(
-            "Importar paquete de formatos de impresión: "
-            f"{result['imported']} importadas, {result['skipped']} sin cambios"
+            audit_detail(
+                'Importar paquete de formatos de impresión: {imported} importadas, {skipped} sin cambios',
+                imported=result['imported'],
+                skipped=result['skipped'],
+            )
         ),
         after={
             "total": result["total"],
@@ -222,7 +225,14 @@ def save_template(
         username=actor.username,
         role=actor.role,
         action="PRINT_TEMPLATE_SAVE",
-        details=f"Plantilla de impresión {doc_type}/{paper}/{renderer} v{row.version} ({row.status})",
+        details=audit_detail(
+            'Plantilla de impresión {doc_type}/{paper}/{renderer} v{version} ({status})',
+            doc_type=doc_type,
+            paper=paper,
+            renderer=renderer,
+            version=row.version,
+            status=row.status,
+        ),
         after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "version": row.version, "status": row.status},
     )
     session.commit()
@@ -252,7 +262,13 @@ def activate_template(
         username=actor.username,
         role=actor.role,
         action="PRINT_TEMPLATE_ACTIVATE",
-        details=f"Activar plantilla de impresión {doc_type}/{paper}/{renderer} v{row.version}",
+        details=audit_detail(
+            'Activar plantilla de impresión {doc_type}/{paper}/{renderer} v{version}',
+            doc_type=doc_type,
+            paper=paper,
+            renderer=renderer,
+            version=row.version,
+        ),
         after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "version": row.version},
     )
     session.commit()
@@ -281,7 +297,12 @@ def reset_template(
         username=actor.username,
         role=actor.role,
         action="PRINT_TEMPLATE_RESET",
-        details=f"Restablecer plantilla de impresión {doc_type}/{paper}/{renderer} (default)",
+        details=audit_detail(
+            'Restablecer plantilla de impresión {doc_type}/{paper}/{renderer} (default)',
+            doc_type=doc_type,
+            paper=paper,
+            renderer=renderer,
+        ),
         after={"doc_type": doc_type, "paper": paper, "renderer": renderer, "source": "builtin"},
     )
     session.commit()
@@ -320,8 +341,13 @@ def delete_draft_template(
             role=actor.role,
             action="PRINT_TEMPLATE_DELETE_DRAFT",
             details=(
-                f"Eliminar borrador de plantilla de impresión {doc_type}/{paper}/{renderer} "
-                f"v{','.join(str(v) for v in deleted_versions)}"
+                audit_detail(
+                    'Eliminar borrador de plantilla de impresión {doc_type}/{paper}/{renderer} v{join}',
+                    doc_type=doc_type,
+                    paper=paper,
+                    renderer=renderer,
+                    join=','.join(str(v) for v in deleted_versions),
+                )
             ),
             after={
                 "doc_type": doc_type,

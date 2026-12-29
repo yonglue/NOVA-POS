@@ -104,11 +104,11 @@
             <button
               type="button"
               class="inline-flex max-w-[420px] items-center gap-1.5 text-left align-middle text-secondary transition-colors hover:text-accent"
-              :title="formatAuditDetails(log.details)"
+              :title="formatAuditDetail(log)"
               :data-testid="`audit-open-${log.id}`"
               @click="openLogDetail(log)"
             >
-              <span class="truncate">{{ formatAuditDetails(log.details) }}</span>
+              <span class="truncate">{{ formatAuditDetail(log) }}</span>
               <ChevronRight v-if="hasSnapshot(log)" :size="13" class="shrink-0 text-accent" />
             </button>
           </template>
@@ -196,7 +196,7 @@
         </div>
 
         <div class="rounded-lg border border-line/70 px-3 py-2 text-xs leading-relaxed text-secondary">
-          {{ formatAuditDetails(detailLog.details) }}
+          {{ formatAuditDetail(detailLog) }}
         </div>
 
         <div v-if="detailRows.length" class="overflow-hidden rounded-lg border border-line/80">
@@ -254,6 +254,7 @@ import { usePagedList } from "../composables/usePagedList";
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
 import { ACTION_LABELS } from "./auditLogActionLabels";
+import { formatAuditDetail } from "../utils/auditDetails";
 
 const { t, currentLang } = useI18n();
 
@@ -402,14 +403,6 @@ function openLogDetail(log) {
   detailLog.value = log;
   detailVisible.value = true;
 }
-
-const formatAuditDetails = (details) => {
-  if (!details) return "";
-  return String(details).replace(
-    "Exportó informe de ganancias",
-    localize("Exportó informe de ganancias")
-  );
-};
 
 // 动作标签配色
 const getActionColorClass = (code) => {

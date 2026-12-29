@@ -12,6 +12,8 @@ from typing import Any, Optional
 
 from fastapi import HTTPException
 
+from app.utils.formatting import format_money_ve
+
 from app.i18n import t
 from app.services.fx import to_usd
 
@@ -119,8 +121,8 @@ def validate_payment_amount(amount_usd: Decimal, debt_usd: Any) -> Decimal:
             status_code=400,
             detail=t(
                 "PO_PAYMENT_EXCEEDED",
-                amount=f"{amount_usd:.2f}",
-                debt=f"{current_debt:.2f}",
+                amount=format_money_ve(amount_usd),
+                debt=format_money_ve(current_debt),
             ),
         )
     return current_debt

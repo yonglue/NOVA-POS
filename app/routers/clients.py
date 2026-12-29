@@ -10,6 +10,7 @@ from fastapi import Query
 
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from app.utils.formatting import format_money_ve
 from app.i18n import t
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -42,7 +43,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.schemas import ClientPaymentPayload
-from app.services.audit import diff_fields, log_action
+from app.services.audit import audit_detail, diff_fields, log_action
 from app.services.client_tax import (
     ClientTaxIdentityError,
     SPECIAL_TAX_AGENT_TYPES,
@@ -178,7 +179,11 @@ def create_client(
         username=actor.username,
         role=actor.role,
         action="CREATE_CLIENT",
-        details=f"Nuevo cliente: {client.name} (RIF: {client.rif_or_cedula})",
+        details=audit_detail(
+            'Nuevo cliente: {name} (RIF: {rif_or_cedula})',
+            name=client.name,
+            rif_or_cedula=client.rif_or_cedula,
+        ),
     )
     session.commit()
     return client_data
@@ -626,7 +631,7 @@ def update_client(
         username=actor.username, 
         role=actor.role, 
         action="UPDATE_CLIENT",
-        details=f"Cliente actualizado: {db_client.name} (ID: {db_client.id})",
+        details=audit_detail('Cliente actualizado: {name} (ID: {id})', name=db_client.name, id=db_client.id),
         before=changed_before,
         after=changed_after,
     )
@@ -1010,8 +1015,13 @@ def void_client_payment(
         role=actor.role,
         action="VOID_CLIENT_PAYMENT",
         details=(
-            f"Cobro anulado (ID:{payment.id}) cliente {payment.client_name}: "
-            f"${float(payment.amount_usd or 0):.2f}; motivo: {reason}"
+            audit_detail(
+                'Cobro anulado (ID:{id}) cliente {client_name}: ${v}; motivo: {reason}',
+                id=payment.id,
+                client_name=payment.client_name,
+                v=format_money_ve(float(payment.amount_usd or 0)),
+                reason=reason,
+            )
         ),
         before={
             "voided": False,
@@ -1189,7 +1199,10 @@ def delete_client(
     
     client_name = client.name
     if client.debt > 0:
-        raise HTTPException(status_code=400, detail=t("CLIENT_HAS_DEBT", amount=f"{client.debt:.2f}"))
+        raise HTTPException(
+            status_code=400,
+            detail=t("CLIENT_HAS_DEBT", amount=format_money_ve(client.debt)),
+        )
     client_orders = session.exec(select(Order).where(Order.client_id == client_id)).all()
     if any(o.status != "OPENING" for o in client_orders):
         raise HTTPException(status_code=400, detail=t("CLIENT_HAS_ORDERS"))
@@ -1212,7 +1225,11 @@ def delete_client(
         username=actor.username,
         role=actor.role,
         action="DELETE_CLIENT",
-        details=f"Perfil de cliente eliminado: {client_name} (ID: {client_id})",
+        details=audit_detail(
+            'Perfil de cliente eliminado: {client_name} (ID: {client_id})',
+            client_name=client_name,
+            client_id=client_id,
+        ),
     )
     session.commit()
     return {"status": "success", "message": f"客户 {client_name} 已成功删除"}

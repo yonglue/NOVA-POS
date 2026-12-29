@@ -13,12 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Employee, PayrollSettlement, PayrollSettlementPayment
 from app.routers.payroll_master_data import _resolve_employee
 from app.services import shifts
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.payroll_benefits import (
     SETTLEMENT_REASONS,
@@ -158,7 +159,12 @@ def create_settlement(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="CREATE_PAYROLL_SETTLEMENT",
-        details=f"Liquidación #{row.id} · {employee.employee_code} · Bs {row.total_ves:.2f}",
+        details=audit_detail(
+            'Liquidación #{id} · {employee_code} · Bs {total_ves}',
+            id=row.id,
+            employee_code=employee.employee_code,
+            total_ves=format_money_ve(row.total_ves),
+        ),
     )
     session.commit()
     session.refresh(row)
@@ -190,7 +196,12 @@ def confirm_settlement(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="CONFIRM_PAYROLL_SETTLEMENT",
-        details=f"Liquidación #{row.id} · {row.employee_code} · Bs {float(row.total_ves or 0):.2f} confirmada",
+        details=audit_detail(
+            'Liquidación #{id} · {employee_code} · Bs {v} confirmada',
+            id=row.id,
+            employee_code=row.employee_code,
+            v=format_money_ve(float(row.total_ves or 0)),
+        ),
     )
     session.commit()
     session.refresh(row)
@@ -293,7 +304,7 @@ def register_settlement_payment(
     if amount_ves > remaining + 0.05:
         raise HTTPException(
             status_code=400,
-            detail=f"El monto supera el saldo pendiente (Bs {remaining:.2f})",
+            detail=f"El monto supera el saldo pendiente (Bs {format_money_ve(remaining)})",
         )
 
     payment_method = _normalize_payment_method(
@@ -371,8 +382,15 @@ def register_settlement_payment(
         role=getattr(actor, "role", "user"),
         action="PAY_PAYROLL_SETTLEMENT",
         details=(
-            f"Liquidación #{row.id} · {row.employee_code} · {currency} {amount:.2f} · "
-            f"{payment_method} · estado={row.status}"
+            audit_detail(
+                'Liquidación #{id} · {employee_code} · {currency} {amount} · {payment_method} · estado={status}',
+                id=row.id,
+                employee_code=row.employee_code,
+                currency=currency,
+                amount=format_money_ve(amount),
+                payment_method=payment_method,
+                status=row.status,
+            )
         ),
     )
     result, replayed = commit_idempotent(
@@ -471,7 +489,14 @@ def reverse_settlement_payment(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="REVERSE_PAYROLL_SETTLEMENT_PAYMENT",
-        details=f"Liquidación #{row.id} · pago #{payment.id} · {payment.currency} {float(payment.amount or 0):.2f} · {reason}",
+        details=audit_detail(
+            'Liquidación #{id} · pago #{id2} · {currency} {v} · {reason}',
+            id=row.id,
+            id2=payment.id,
+            currency=payment.currency,
+            v=format_money_ve(float(payment.amount or 0)),
+            reason=reason,
+        ),
     )
     session.commit()
     session.refresh(row)
@@ -518,7 +543,12 @@ def void_settlement(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="VOID_PAYROLL_SETTLEMENT",
-        details=f"Liquidación #{row.id} · {row.employee_code} · {reason}",
+        details=audit_detail(
+            'Liquidación #{id} · {employee_code} · {reason}',
+            id=row.id,
+            employee_code=row.employee_code,
+            reason=reason,
+        ),
     )
     session.commit()
     session.refresh(row)

@@ -7,7 +7,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, has_permission
 from app.license import LicenseError
 from app.services import license_state
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 router = APIRouter(tags=["license"])
 
@@ -49,7 +49,7 @@ def activate_license(
         username=actor.username,
         role=actor.role,
         action="LICENSE_ACTIVATE",
-        details=f"Licencia activada: edición={edition}",
+        details=audit_detail('Licencia activada: edición={edition}', edition=edition),
     )
     session.commit()
     result["trial"] = edition == "trial"

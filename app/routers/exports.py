@@ -24,7 +24,7 @@ from app.services.client_movements import collect_client_movements
 from app.services.export_builder import build_export, summary_labels, normalize_lang
 from app.services.client_tax import effective_tax_agent_type
 from app.services.financial_export import build_financial_export
-from app.services.audit import apply_audit_log_filters, log_action, request_client_ip
+from app.services.audit import apply_audit_log_filters, audit_detail, log_action, request_client_ip
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.parts_import import (
     PART_CODE_HEADERS,
@@ -113,7 +113,13 @@ def export_financial_report(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_FINANCIAL",
-        details=f"Exportó informe de ganancias ({format.upper()}, lang={normalize_lang(lang)}, {start_date}~{end_date})",
+        details=audit_detail(
+            'Exportó informe de ganancias ({upper}, lang={lang_normalize_lang}, {start_date}~{end_date})',
+            upper=format.upper(),
+            lang_normalize_lang=normalize_lang(lang),
+            start_date=start_date,
+            end_date=end_date,
+        ),
     )
     session.commit()
     return response
@@ -210,7 +216,12 @@ def export_transactions_excel(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_TRANSACTIONS",
-        details=f"Exportó {len(rows)} movimientos ({fmt.upper()}, lang={lang_n})",
+        details=audit_detail(
+            'Exportó {rows_len} movimientos ({upper}, lang={lang_n})',
+            rows_len=len(rows),
+            upper=fmt.upper(),
+            lang_n=lang_n,
+        ),
     )
     session.commit()
     if tx_type == "IN" or kind == "in":
@@ -246,7 +257,12 @@ def export_quotations_excel(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_QUOTATIONS",
-        details=f"Exportó {len(rows)} cotizaciones ({fmt.upper()}, lang={lang_n})",
+        details=audit_detail(
+            'Exportó {rows_len} cotizaciones ({upper}, lang={lang_n})',
+            rows_len=len(rows),
+            upper=fmt.upper(),
+            lang_n=lang_n,
+        ),
     )
     session.commit()
     labels = summary_labels("quotations", lang_n)
@@ -306,7 +322,13 @@ def export_audit_logs(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_AUDIT_LOGS",
-        details=f"Exportó el registro de auditoría ({fmt.upper()}, lang={lang_n}, {len(rows)} filas){suffix}",
+        details=audit_detail(
+            'Exportó el registro de auditoría ({upper}, lang={lang_n}, {rows_len} filas){suffix}',
+            upper=fmt.upper(),
+            lang_n=lang_n,
+            rows_len=len(rows),
+            suffix=suffix,
+        ),
         ip_address=request_client_ip(request),
     )
     session.commit()
@@ -359,7 +381,13 @@ def export_parts_csv(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_PARTS",
-        details=f"Exportó {len(rows)} productos ({fmt.upper()}, lang={lang_n}, archived={include_archived})",
+        details=audit_detail(
+            'Exportó {rows_len} productos ({upper}, lang={lang_n}, archived={include_archived})',
+            rows_len=len(rows),
+            upper=fmt.upper(),
+            lang_n=lang_n,
+            include_archived=include_archived,
+        ),
     )
     session.commit()
     labels = summary_labels("parts", lang_n)
@@ -434,8 +462,13 @@ def export_low_stock(
         role=actor.role,
         action="EXPORT_LOW_STOCK",
         details=(
-            f"Exportó {len(rows)} productos bajo stock "
-            f"({fmt.upper()}, lang={lang_n}, cost={show_cost})"
+            audit_detail(
+                'Exportó {rows_len} productos bajo stock ({upper}, lang={lang_n}, cost={show_cost})',
+                rows_len=len(rows),
+                upper=fmt.upper(),
+                lang_n=lang_n,
+                show_cost=show_cost,
+            )
         ),
     )
     session.commit()
@@ -482,7 +515,12 @@ def export_clients_csv(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="EXPORT_CLIENTS",
-        details=f"Exportó {len(rows)} clientes ({fmt.upper()}, lang={lang_n})",
+        details=audit_detail(
+            'Exportó {rows_len} clientes ({upper}, lang={lang_n})',
+            rows_len=len(rows),
+            upper=fmt.upper(),
+            lang_n=lang_n,
+        ),
     )
     session.commit()
     labels = summary_labels("clients", lang_n)
@@ -611,7 +649,13 @@ def export_client_movements(
         username=actor.username,
         role=actor.role,
         action="EXPORT_CLIENT_MOVEMENTS",
-        details=f"Exportó {len(rows)} movimientos de cuentas por cobrar ({fmt.upper()}, lang={lang_n}){filter_note}",
+        details=audit_detail(
+            'Exportó {rows_len} movimientos de cuentas por cobrar ({upper}, lang={lang_n}){filter_note}',
+            rows_len=len(rows),
+            upper=fmt.upper(),
+            lang_n=lang_n,
+            filter_note=filter_note,
+        ),
     )
     session.commit()
 
@@ -970,8 +1014,13 @@ async def import_parts_csv(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="IMPORT_PARTS",
-        details=(f"Importó {created_count} nuevos, {updated_count} actualizados, "
-                 f"{stock_adjusted_count} ajustes de stock (update_stock={update_stock})"),
+        details=(audit_detail(
+            'Importó {created_count} nuevos, {updated_count} actualizados, {stock_adjusted_count} ajustes de stock (update_stock={update_stock})',
+            created_count=created_count,
+            updated_count=updated_count,
+            stock_adjusted_count=stock_adjusted_count,
+            update_stock=update_stock,
+        )),
     )
     try:
         session.commit()
@@ -1022,7 +1071,7 @@ def download_database_backup(
             username=actor.username,
             role=actor.role,
             action="DOWNLOAD_BACKUP",
-            details=f"Descargó respaldo de base de datos ({filename})",
+            details=audit_detail('Descargó respaldo de base de datos ({filename})', filename=filename),
             ip_address=request_client_ip(request) if request is not None else None,
         )
         session.commit()
@@ -1118,8 +1167,12 @@ def export_integrity_check(
         role=actor.role,
         action="EXPORT_INTEGRITY_CHECK",
         details=(
-            f"Exportó verificación de integridad (CSV, categoría={cat}, "
-            f"lang={lang_n}, {len(rows)} filas)"
+            audit_detail(
+                'Exportó verificación de integridad (CSV, categoría={cat}, lang={lang_n}, {rows_len} filas)',
+                cat=cat,
+                lang_n=lang_n,
+                rows_len=len(rows),
+            )
         ),
         ip_address=request_client_ip(request),
     )

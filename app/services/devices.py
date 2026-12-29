@@ -21,7 +21,7 @@ from app import terminal as terminal_ctx
 from app.database import get_session
 from app.i18n import t
 from app.models import PosDevice, _VENEZUELA_TZ
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 DEVICE_PENDING = "PENDING"
 DEVICE_BOUND = "BOUND"
@@ -135,7 +135,11 @@ def enroll_device(
             "system",
             "system",
             "DEVICE_ENROLLED",
-            f"Equipo {row.device_id} registrado ({row.hostname or 'sin nombre'})",
+            audit_detail(
+                'Equipo {device_id} registrado ({v})',
+                device_id=row.device_id,
+                v=row.hostname or 'sin nombre',
+            ),
         )
     else:
         # 注册是设备启动的常态，不覆盖管理员已经做过的绑定状态。
@@ -286,7 +290,7 @@ def bind_device(
         actor_name,
         actor_role,
         action,
-        f"Equipo {device.device_id} vinculado a {code}",
+        audit_detail('Equipo {device_id} vinculado a {code}', device_id=device.device_id, code=code),
         before=before,
         after={
             "status": device.status,
@@ -326,7 +330,11 @@ def rename_device(
         actor_name,
         actor_role,
         "DEVICE_RENAMED",
-        f"Equipo {device.device_id} renombrado a {clean_alias or '(sin nombre)'}",
+        audit_detail(
+            'Equipo {device_id} renombrado a {v}',
+            device_id=device.device_id,
+            v=clean_alias or '(sin nombre)',
+        ),
         before=before,
         after={"alias": clean_alias},
     )
@@ -413,7 +421,12 @@ def transfer_register(
         actor_name,
         actor_role,
         action,
-        f"Equipo {target.device_id} tomó {code} de {source.device_id}",
+        audit_detail(
+            'Equipo {device_id} tomó {code} de {device_id2}',
+            device_id=target.device_id,
+            code=code,
+            device_id2=source.device_id,
+        ),
         before={"source": source_before, "target": target_before},
         after={
             "source": {"status": source.status, "register_code": ""},
@@ -485,7 +498,12 @@ def request_recovery(
         actor_name,
         actor_role,
         "DEVICE_RECOVERY_REQUESTED",
-        f"Equipo {device.device_id} solicita recuperar {code} de {source.device_id}",
+        audit_detail(
+            'Equipo {device_id} solicita recuperar {code} de {device_id2}',
+            device_id=device.device_id,
+            code=code,
+            device_id2=source.device_id,
+        ),
         before={"recovery_code": ""},
         after={"recovery_code": code},
     )
@@ -543,7 +561,11 @@ def cancel_recovery(
         actor_name,
         actor_role,
         "DEVICE_RECOVERY_CANCELLED",
-        f"Equipo {device.device_id} canceló la recuperación de {old_code}",
+        audit_detail(
+            'Equipo {device_id} canceló la recuperación de {old_code}',
+            device_id=device.device_id,
+            old_code=old_code,
+        ),
         before={"recovery_code": old_code},
         after={"recovery_code": ""},
     )
@@ -574,7 +596,7 @@ def release_device(
         actor_name,
         actor_role,
         "DEVICE_UNBOUND",
-        f"Equipo {device.device_id} liberado de {old_code or '-'}",
+        audit_detail('Equipo {device_id} liberado de {v}', device_id=device.device_id, v=old_code or '-'),
         before={"status": old_status, "register_code": old_code},
         after={"status": DEVICE_PENDING, "register_code": ""},
     )
@@ -602,7 +624,11 @@ def disable_device(
         actor_name,
         actor_role,
         "DEVICE_DISABLED",
-        f"Equipo {device.device_id} deshabilitado (antes {old_code or '-'})",
+        audit_detail(
+            'Equipo {device_id} deshabilitado (antes {v})',
+            device_id=device.device_id,
+            v=old_code or '-',
+        ),
         before={"status": old_status, "register_code": old_code},
         after={"status": DEVICE_DISABLED, "register_code": ""},
     )

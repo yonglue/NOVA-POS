@@ -8,7 +8,7 @@ from sqlmodel import Session
 from app.database import get_session
 from app.deps import Actor, get_current_actor
 from app.i18n import t
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.report_export import build_multi_report_export, build_report_export
 from app.services.report_filters import build_filter_dict
 
@@ -114,7 +114,15 @@ def export_reportes(
         username=actor.username,
         role=actor.role,
         action="EXPORT_REPORTS",
-        details=f"Exportó reporte {reports or section}{('/' + report) if report and not reports else ''} ({fmt.upper()}, lang={lang}, {start_date}~{end_date})",
+        details=audit_detail(
+            'Exportó reporte {v}{v2} ({upper}, lang={lang}, {start_date}~{end_date})',
+            v=reports or section,
+            v2=('/' + report) if report and not reports else '',
+            upper=fmt.upper(),
+            lang=lang,
+            start_date=start_date,
+            end_date=end_date,
+        ),
     )
     session.commit()
     return response

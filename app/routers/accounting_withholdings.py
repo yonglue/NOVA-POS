@@ -16,7 +16,7 @@ from app.services.accounting_contract import (
     WithholdingPayload,
 )
 from app.services.accounting_format import money, withholding_payload
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.tax_withholding_service import (
     CHANNEL_INTEGRATION,
     CHANNEL_MANUAL,
@@ -144,8 +144,13 @@ def create_withholding(
         role=actor.role,
         action="RECORD_WITHHOLDING",
         details=(
-            f"{'Registró' if result.created else 'Confirmó'} retención "
-            f"{result.record.certificate_no} ({result.record.direction})"
+            audit_detail(
+                "Registró retención {certificate_no} ({direction})"
+                if result.created
+                else "Confirmó retención {certificate_no} ({direction})",
+                certificate_no=result.record.certificate_no,
+                direction=result.record.direction,
+            )
         ),
     )
     session.commit()
@@ -222,8 +227,12 @@ async def import_withholding_file(
             role=actor.role,
             action="IMPORT_WITHHOLDINGS",
             details=(
-                f"Importó {result.get('created', 0)} retenciones y omitió "
-                f"{result.get('skipped', 0)} ({_safe_filename(file.filename)})"
+                audit_detail(
+                    'Importó {get} retenciones y omitió {get2} ({filename__safe_filename})',
+                    get=result.get('created', 0),
+                    get2=result.get('skipped', 0),
+                    filename__safe_filename=_safe_filename(file.filename),
+                )
             ),
         )
         session.commit()
@@ -276,8 +285,13 @@ def receive_withholding_integration(
         role=actor.role,
         action="RECEIVE_WITHHOLDING_INTEGRATION",
         details=(
-            f"{'Recibió' if result.created else 'Confirmó'} retención externa "
-            f"{result.record.certificate_no} / {result.record.external_id}"
+            audit_detail(
+                "Recibió retención externa {certificate_no} / {external_id}"
+                if result.created
+                else "Confirmó retención externa {certificate_no} / {external_id}",
+                certificate_no=result.record.certificate_no,
+                external_id=result.record.external_id,
+            )
         ),
     )
     session.commit()

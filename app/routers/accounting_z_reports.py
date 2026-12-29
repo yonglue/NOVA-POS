@@ -11,7 +11,7 @@ from app.deps import Actor, get_current_actor, has_permission
 from app.fiscal.models import FiscalTerminal, FiscalZReport
 from app.services.accounting_contract import ZReportPayload
 from app.services.accounting_format import z_payload
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.fiscal_z_report_service import (
     MAX_Z_IMPORT_BYTES,
     ZReportError,
@@ -116,8 +116,13 @@ def create_z_report(
         role=actor.role,
         action="RECORD_Z_REPORT",
         details=(
-            f"{'Registró' if result.created else 'Confirmó'} Z {result.report.z_no} "
-            f"del terminal {result.report.terminal_id}"
+            audit_detail(
+                "Registró Z {z_no} del terminal {terminal_id}"
+                if result.created
+                else "Confirmó Z {z_no} del terminal {terminal_id}",
+                z_no=result.report.z_no,
+                terminal_id=result.report.terminal_id,
+            )
         ),
     )
     session.commit()
@@ -173,8 +178,12 @@ async def import_z_report_file(
             role=actor.role,
             action="IMPORT_Z_REPORTS",
             details=(
-                f"Importó {result.get('created', 0)} Z y omitió "
-                f"{result.get('skipped', 0)} ({file.filename})"
+                audit_detail(
+                    'Importó {get} Z y omitió {get2} ({filename})',
+                    get=result.get('created', 0),
+                    get2=result.get('skipped', 0),
+                    filename=file.filename,
+                )
             ),
         )
         session.commit()

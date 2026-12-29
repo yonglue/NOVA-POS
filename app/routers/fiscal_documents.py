@@ -28,7 +28,7 @@ from app.fiscal.service import (
     serialize_pending_order,
 )
 from app.models import Order
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.utils.timezone import VENEZUELA_TZ
 
 
@@ -290,7 +290,12 @@ def reprint_fiscal_document(
         actor.username,
         actor.role,
         "FISCAL_DOCUMENT_REPRINTED",
-        f"{terminal.code} / {payload.doc_type} / {reprinted_number or 'último'}",
+        audit_detail(
+            '{code} / {doc_type} / {v}',
+            code=terminal.code,
+            doc_type=payload.doc_type,
+            v=reprinted_number or 'último',
+        ),
     )
     session.commit()
     return {
@@ -380,7 +385,12 @@ def reprint_fiscal_document_by_id(
         actor.username,
         actor.role,
         "FISCAL_DOCUMENT_REPRINTED",
-        f"{terminal.code} / F / {doc.fiscal_invoice_no} / doc:{doc.id}",
+        audit_detail(
+            '{code} / F / {fiscal_invoice_no} / doc:{id}',
+            code=terminal.code,
+            fiscal_invoice_no=doc.fiscal_invoice_no,
+            id=doc.id,
+        ),
     )
     session.commit()
     return {
@@ -410,7 +420,7 @@ def request_order_invoice(
             actor.username,
             actor.role,
             "FISCAL_INVOICE_REQUESTED",
-            f"Solicitud de factura fiscal para {order.order_no}",
+            audit_detail('Solicitud de factura fiscal para {order_no}', order_no=order.order_no),
         )
         session.commit()
     except FiscalDomainError as exc:
@@ -469,8 +479,14 @@ def issue_order_invoice(
                 actor.username,
                 actor.role,
                 action,
-                f"{doc.status} para {order.order_no}"
-                + (f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""),
+                audit_detail(
+                    "{status} para {order_no} · {invoice_no}"
+                    if doc.fiscal_invoice_no
+                    else "{status} para {order_no}",
+                    status=doc.status,
+                    order_no=order.order_no,
+                    invoice_no=doc.fiscal_invoice_no or "",
+                ),
             )
         session.commit()
         session.refresh(doc)
@@ -543,8 +559,14 @@ def issue_fiscal_credit_note(
                 actor.username,
                 actor.role,
                 action,
-                f"{doc.status} NC de {parent.fiscal_invoice_no or parent.id}"
-                + (f" · {doc.fiscal_invoice_no}" if doc.fiscal_invoice_no else ""),
+                audit_detail(
+                    "{status} NC de {parent_no} · {invoice_no}"
+                    if doc.fiscal_invoice_no
+                    else "{status} NC de {parent_no}",
+                    status=doc.status,
+                    parent_no=parent.fiscal_invoice_no or parent.id,
+                    invoice_no=doc.fiscal_invoice_no or "",
+                ),
             )
         session.commit()
         session.refresh(doc)
@@ -629,7 +651,11 @@ def manually_resolve_fiscal_document(
             actor.username,
             actor.role,
             "FISCAL_MANUAL_ENTERED",
-            f"Factura manual {doc.fiscal_invoice_no} para {order.order_no if order else doc.order_id}",
+            audit_detail(
+                'Factura manual {fiscal_invoice_no} para {v}',
+                fiscal_invoice_no=doc.fiscal_invoice_no,
+                v=order.order_no if order else doc.order_id,
+            ),
         )
         session.commit()
         session.refresh(doc)

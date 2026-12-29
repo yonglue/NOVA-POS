@@ -12,7 +12,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Employee, PayrollItem, PayrollPayment, PayrollProfile, StaffUser
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.employees import EMPLOYEE_STATUSES, next_employee_code
 from app.utils.timezone import VENEZUELA_TZ
 
@@ -237,7 +237,12 @@ def create_employee(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="CREATE_EMPLOYEE",
-        details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
+        details=audit_detail(
+            '{employee_code} · {full_name} · {status}',
+            employee_code=employee.employee_code,
+            full_name=employee.full_name,
+            status=employee.status,
+        ),
     )
     session.commit()
     session.refresh(employee)
@@ -280,7 +285,12 @@ def update_employee(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="UPDATE_EMPLOYEE",
-        details=f"{employee.employee_code} · {employee.full_name} · {employee.status}",
+        details=audit_detail(
+            '{employee_code} · {full_name} · {status}',
+            employee_code=employee.employee_code,
+            full_name=employee.full_name,
+            status=employee.status,
+        ),
     )
     session.commit()
     session.refresh(employee)
@@ -318,7 +328,7 @@ def delete_employee(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="DELETE_EMPLOYEE",
-        details=f"{code}",
+        details=audit_detail('{code}', code=code),
     )
     session.commit()
     return {"status": "success"}

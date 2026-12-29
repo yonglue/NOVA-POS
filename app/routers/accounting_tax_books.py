@@ -25,7 +25,7 @@ from app.services.accounting_format import (
     percent,
     z_payload,
 )
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.tax_book_export_service import (
     TaxBookExportError,
     entry_dates,
@@ -218,7 +218,7 @@ def update_tax_profile(
         username=actor.username,
         role=actor.role,
         action="UPDATE_TAX_PROFILE",
-        details=f"Actualizó perfil fiscal {profile.rif}",
+        details=audit_detail('Actualizó perfil fiscal {rif}', rif=profile.rif),
     )
     session.commit()
     session.refresh(profile)
@@ -400,8 +400,13 @@ def create_tax_book_run_endpoint(
         role=actor.role,
         action="GENERATE_TAX_BOOK",
         details=(
-            f"Generó {book} {payload.period_start}~{payload.period_end} "
-            f"v{run.version}"
+            audit_detail(
+                'Generó {book} {period_start}~{period_end} v{version}',
+                book=book,
+                period_start=payload.period_start,
+                period_end=payload.period_end,
+                version=run.version,
+            )
         ),
     )
     try:
@@ -451,8 +456,14 @@ def lock_tax_book_run_endpoint(
         role=actor.role,
         action="LOCK_TAX_BOOK",
         details=(
-            f"Bloqueó {run.book} {run.period_start}~{run.period_end} v{run.version}"
-            f"{' con excepción Z' if payload.allow_z_exception else ''}"
+            audit_detail(
+                "Bloqueó {book} {period_start}~{period_end} v{version}"
+                + (" con excepción Z" if payload.allow_z_exception else ""),
+                book=run.book,
+                period_start=run.period_start,
+                period_end=run.period_end,
+                version=run.version,
+            )
         ),
     )
     try:
@@ -509,8 +520,15 @@ def reissue_tax_book_run_endpoint(
         role=actor.role,
         action="REISSUE_TAX_BOOK",
         details=(
-            f"Reemitió {run.book} {run.period_start}~{run.period_end} "
-            f"v{run.version} → v{new_run.version}: {reason}"
+            audit_detail(
+                'Reemitió {book} {period_start}~{period_end} v{version} → v{version2}: {reason}',
+                book=run.book,
+                period_start=run.period_start,
+                period_end=run.period_end,
+                version=run.version,
+                version2=new_run.version,
+                reason=reason,
+            )
         ),
     )
     try:
@@ -615,8 +633,15 @@ def export_tax_book_endpoint(
         role=actor.role,
         action="EXPORT_TAX_BOOK",
         details=(
-            f"Exportó {result.filename} ({run.book} {run.period_start}~{run.period_end} "
-            f"v{run.version}, plantilla {result.template_version})"
+            audit_detail(
+                'Exportó {filename} ({book} {period_start}~{period_end} v{version}, plantilla {template_version})',
+                filename=result.filename,
+                book=run.book,
+                period_start=run.period_start,
+                period_end=run.period_end,
+                version=run.version,
+                template_version=result.template_version,
+            )
         ),
     )
     session.commit()

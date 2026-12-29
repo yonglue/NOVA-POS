@@ -31,7 +31,7 @@ from app.fiscal.service import (
     unbind_workstation,
     upsert_terminal,
 )
-from app.services.audit import log_action, request_client_ip
+from app.services.audit import audit_detail, log_action, request_client_ip
 from app.services.ratelimit import SlidingWindowLimiter
 from app.utils.timezone import VENEZUELA_TZ
 import json
@@ -196,7 +196,7 @@ def save_fiscal_binding(
             username=actor.username,
             role=actor.role,
             action="BIND_FISCAL_TERMINAL",
-            details=f"Caja {row.terminal_id} → {terminal.code}",
+            details=audit_detail('Caja {terminal_id} → {code}', terminal_id=row.terminal_id, code=terminal.code),
         )
         session.commit()
     except FiscalDomainError as exc:
@@ -233,7 +233,7 @@ def delete_fiscal_binding(
         username=actor.username,
         role=actor.role,
         action="UNBIND_FISCAL_TERMINAL",
-        details=f"Caja {terminal_id} desvinculada",
+        details=audit_detail('Caja {terminal_id} desvinculada', terminal_id=terminal_id),
     )
     session.commit()
     return {"status": "ok"}
@@ -517,7 +517,7 @@ def issue_agent_key(
         username=actor.username,
         role=actor.role,
         action="ROTATE_AGENT_KEY",
-        details=f"Terminal {terminal.code} agent_key rotada",
+        details=audit_detail('Terminal {code} agent_key rotada', code=terminal.code),
     )
     session.commit()
     return {"status": "ok", "fiscal_terminal_id": terminal.id, "agent_key": key}
@@ -726,7 +726,7 @@ def delete_fiscal_agent(
         username=actor.username,
         role=actor.role,
         action="DELETE_FISCAL_AGENT",
-        details=f"Agente de {terminal_id} eliminado",
+        details=audit_detail('Agente de {terminal_id} eliminado', terminal_id=terminal_id),
     )
     session.commit()
     return {"status": "ok"}
@@ -840,7 +840,7 @@ def make_fiscal_terminal_default(
             actor.username,
             actor.role,
             "FISCAL_TERMINAL_DEFAULT_SET",
-            f"{terminal.code} / {terminal.driver_key}",
+            audit_detail('{code} / {driver_key}', code=terminal.code, driver_key=terminal.driver_key),
         )
         session.commit()
         session.refresh(terminal)
@@ -891,7 +891,12 @@ def configure_fiscal_terminal(
             actor.username,
             actor.role,
             "FISCAL_TERMINAL_CONFIGURED",
-            f"{terminal.code} / {terminal.driver_key} / default={terminal.is_default}",
+            audit_detail(
+                '{code} / {driver_key} / default={is_default}',
+                code=terminal.code,
+                driver_key=terminal.driver_key,
+                is_default=terminal.is_default,
+            ),
         )
         session.commit()
         session.refresh(terminal)
@@ -957,7 +962,12 @@ def probe_fiscal_terminal(
         actor.username,
         actor.role,
         "FISCAL_TERMINAL_PROBED",
-        f"{terminal.code} / ready={status.ready} / mode={status.mode}",
+        audit_detail(
+            '{code} / ready={ready} / mode={mode}',
+            code=terminal.code,
+            ready=status.ready,
+            mode=status.mode,
+        ),
     )
     session.commit()
     return {

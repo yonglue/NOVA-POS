@@ -727,6 +727,9 @@ class CashRegisterSession(SQLModel, table=True):
     actual_cash_bs: float = Field(default=0.0)      # Bs
     actual_biopago: float = Field(default=0.0)      # Bs
     total_revenue_usd: float = Field(default=0.0)
+    # 关班时冻结的展示快照（JSON）：summary / scope_summary / receivable_usd / difference_usd。
+    # 已关班次的详情、日结、打印全部回读这份快照，关班后单据变动不再让“签过的数字”漂移。
+    close_snapshot_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     notes: Optional[str] = Field(default="")
 
 
@@ -1684,6 +1687,10 @@ class AuditLog(SQLModel, table=True):
     role: str = Field(default="staff")
     action: str = Field(index=True)
     details: str
+    # 结构化审计详情：detail_template 为西语源模板（{name} 占位），detail_params_json
+    # 为 JSON 参数；前端按界面语言用词库渲染，details 保留西语渲染文本（搜索/导出兜底）。
+    detail_template: Optional[str] = Field(default=None, sa_column=Column(Text))
+    detail_params_json: Optional[str] = Field(default=None, sa_column=Column(Text))
     # 编辑类操作的结构化快照（JSON 文本）。只存被改动的字段，不存整行：
     # 审计要回答「改了什么」，不是「原来整行长什么样」，也避免把密码哈希、
     # 成本价这类敏感字段顺带写进审计表。

@@ -22,7 +22,7 @@ from sqlmodel import Session, select
 
 from app.i18n import t
 from app.models import InventoryTransaction, Product
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.inventory_kind import classify_inventory_kind
 from app.services.quantity import (
     assert_qty_for_unit,
@@ -285,19 +285,29 @@ def apply_stock_lines(
         )
         session.add(tx)
 
-        detail = (
-            f"{line.audit_label}: {part.name} (Código:{part.code}) "
-            f"stock anterior:{format_qty(old_stock)} -> stock nuevo:{format_qty(new_stock)} "
-            f"(tipo: {tx_type}, cantidad: {format_qty(quantity)})"
+        detail_template = (
+            "{label_i18n}: {name} (Código:{code}) "
+            "stock anterior:{old} -> stock nuevo:{new} "
+            "(tipo: {tx_type}, cantidad: {qty})"
         )
         if reason:
-            detail += f", motivo:{reason}"
+            detail_template += ", motivo:{reason}"
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action=line.audit_action,
-            details=detail,
+            details=audit_detail(
+                detail_template,
+                label_i18n=line.audit_label,
+                name=part.name,
+                code=part.code,
+                old=format_qty(old_stock),
+                new=format_qty(new_stock),
+                tx_type=tx_type,
+                qty=format_qty(quantity),
+                reason=reason or "",
+            ),
         )
 
         result.transactions.append(tx)

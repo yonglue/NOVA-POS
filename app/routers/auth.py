@@ -5,7 +5,7 @@ import ipaddress
 import json
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from app.i18n import t
@@ -37,7 +37,7 @@ from app.security import (
     needs_rehash,
     verify_password,
 )
-from app.services.audit import diff_fields, log_action
+from app.services.audit import AuditDetail, audit_detail, diff_fields, log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.ratelimit import login_limiter, reset_pin_limiter
 
@@ -153,7 +153,7 @@ def _write_auth_audit(
     username: str,
     role: str,
     action: str,
-    details: str,
+    details: Union[str, AuditDetail],
     ip_address: str,
     best_effort: bool = False,
 ) -> None:
@@ -194,7 +194,10 @@ def login_user(
             username=attempted_username or "unknown",
             role="unknown",
             action="LOGIN_LOCKED",
-            details=f"Intento de inicio de sesión bloqueado temporalmente (espera {wait}s)",
+            details=audit_detail(
+                "Intento de inicio de sesión bloqueado temporalmente (espera {wait}s)",
+                wait=wait,
+            ),
             ip_address=client_ip,
             best_effort=True,
         )
@@ -229,7 +232,7 @@ def login_user(
                 username=user.username,
                 role=user.role,
                 action="LOGIN_SUPERADMIN_DENIED",
-                details="Inicio de sesión de superadmin rechazado: solo permitido desde el equipo local",
+                details=audit_detail("Inicio de sesión de superadmin rechazado: solo permitido desde el equipo local"),
                 ip_address=client_ip,
                 best_effort=True,
             )
@@ -244,7 +247,10 @@ def login_user(
             username=user.username,
             role=user.role,
             action="LOGIN_SUCCESS",
-            details=f"Inicio de sesión exitoso para el usuario: {user.username}",
+            details=audit_detail(
+                "Inicio de sesión exitoso para el usuario: {username}",
+                username=user.username,
+            ),
             ip_address=client_ip,
             best_effort=True,
         )
@@ -272,9 +278,16 @@ def login_user(
         }
 
     remaining = login_limiter.record_failure(rate_key)
-    failure_details = f"Inicio de sesión fallido para el usuario: {attempted_username or 'unknown'}"
     if remaining <= 0:
-        failure_details += " (bloqueo temporal activado)"
+        failure_details = audit_detail(
+            "Inicio de sesión fallido para el usuario: {username} (bloqueo temporal activado)",
+            username=attempted_username or "unknown",
+        )
+    else:
+        failure_details = audit_detail(
+            "Inicio de sesión fallido para el usuario: {username}",
+            username=attempted_username or "unknown",
+        )
     _write_auth_audit(
         session,
         username=attempted_username or "unknown",
@@ -308,7 +321,10 @@ def logout_user(
         username=actor.username,
         role=actor.role,
         action="LOGOUT",
-        details=f"Cierre de sesión del usuario: {actor.username}",
+        details=audit_detail(
+            "Cierre de sesión del usuario: {username}",
+            username=actor.username,
+        ),
         ip_address=_client_ip(request),
         best_effort=True,
     )
@@ -334,7 +350,7 @@ def reset_admin_password(
             username="master_pin",
             role="unknown",
             action="RESET_ADMIN_PIN_FAILED",
-            details="Intento de restablecimiento de administrador con PIN maestro incorrecto",
+            details=audit_detail("Intento de restablecimiento de administrador con PIN maestro incorrecto"),
             ip_address=_client_ip(request),
             best_effort=True,
         )
@@ -366,7 +382,10 @@ def reset_admin_password(
         username="master_pin",
         role="system",
         action="RESET_ADMIN_PASSWORD",
-        details=f"Contraseña restablecida para el usuario: {target_username} (PIN maestro)",
+        details=audit_detail(
+            'Contraseña restablecida para el usuario: {target_username} (PIN maestro)',
+            target_username=target_username,
+        ),
         before={"password": "(sin cambios)"},
         after={"password": "(actualizada)"},
         ip_address=_client_ip(request),
@@ -462,7 +481,11 @@ def create_staff(
     log_action(
         session=session, username=actor.username, role=getattr(actor, "role", "user"),
         action="CREATE_STAFF",
-        details=f"Nuevo empleado creado: {payload.username}, rol: {payload.role}",
+        details=audit_detail(
+            'Nuevo empleado creado: {username}, rol: {role}',
+            username=payload.username,
+            role=payload.role,
+        ),
         after={"role": payload.role, "permissions": permissions_list},
     )
     session.commit()
@@ -498,7 +521,11 @@ def delete_staff(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="DELETE_STAFF",
-        details=f"Empleado eliminado: {username} (ID: {staff_id})",
+        details=audit_detail(
+            'Empleado eliminado: {username} (ID: {staff_id})',
+            username=username,
+            staff_id=staff_id,
+        ),
     )
     session.commit()
     return {"status": "success", "message": "Empleado eliminado correctamente"}
@@ -601,7 +628,11 @@ def update_staff(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="UPDATE_STAFF",
-        details=f"Empleado modificado: {staff.username} (ID: {staff_id})",
+        details=audit_detail(
+            'Empleado modificado: {username} (ID: {staff_id})',
+            username=staff.username,
+            staff_id=staff_id,
+        ),
         before=changed_before,
         after=changed_after,
     )
@@ -642,7 +673,7 @@ def change_password(
         username=actor.username,
         role=actor.role,
         action="CHANGE_PASSWORD",
-        details="Contraseña de usuario actualizada",
+        details=audit_detail('Contraseña de usuario actualizada'),
         before={"password": "(sin cambios)"},
         after={"password": "(actualizada)"},
         ip_address=_client_ip(request),
@@ -722,7 +753,7 @@ def setup_admin(payload: SetupPayload, request: Request, session: Session = Depe
         username=username,
         role="super_admin",
         action="SETUP_ADMIN",
-        details=f"Administrador inicial creado: {username}",
+        details=audit_detail('Administrador inicial creado: {username}', username=username),
         ip_address=_client_ip(request),
     )
     session.commit()

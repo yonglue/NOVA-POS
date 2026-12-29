@@ -1291,6 +1291,8 @@ def collect_section(
                 "role": log.role,
                 "action": log.action,
                 "details": log.details,
+                "detail_template": log.detail_template,
+                "detail_params_json": log.detail_params_json,
             }
             if _search_match([row["username"], row["role"], row["action"], row["details"]], q):
                 rows.append(row)

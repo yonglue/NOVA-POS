@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app.deps import Actor
 from app.i18n import t
 from app.models import InitialStockCorrection, InventoryTransaction, Product
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.quantity import assert_qty_for_unit, format_qty, qty
 from app.services.stock import StockLine, apply_stock_lines
 
@@ -134,10 +134,16 @@ def correct_initial_stock(
         role=actor.role,
         action="INITIAL_STOCK_CORRECTED",
         details=(
-            f"Carga inicial corregida: {part.name} ({part.code}) "
-            f"{format_qty(original_quantity)} -> {format_qty(new_quantity)}, "
-            f"delta: {format_qty(delta)}, "
-            f"stock resultante: {format_qty(new_stock)}, motivo: {reason_text}"
+            audit_detail(
+                'Carga inicial corregida: {name} ({code}) {original_quantity_format_qty} -> {new_quantity_format_qty}, delta: {delta_format_qty}, stock resultante: {new_stock_format_qty}, motivo: {reason_text}',
+                name=part.name,
+                code=part.code,
+                original_quantity_format_qty=format_qty(original_quantity),
+                new_quantity_format_qty=format_qty(new_quantity),
+                delta_format_qty=format_qty(delta),
+                new_stock_format_qty=format_qty(new_stock),
+                reason_text=reason_text,
+            )
         ),
     )
 

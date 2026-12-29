@@ -235,6 +235,9 @@
           <span v-else-if="col.kind === 'bool'" class="text-xs">
             {{ boolLabel(col, row[col.key]) }}
           </span>
+          <span v-else-if="col.key === 'details'" :class="cellClass(col)">
+            {{ formatAuditDetail(row) }}
+          </span>
           <span v-else :class="cellClass(col)">
             {{ formatText(col, row[col.key]) }}
           </span>
@@ -329,6 +332,7 @@ import {
   Layers,
 } from "lucide-vue-next";
 import { apiFetch } from "../utils/api";
+import { formatAuditDetail } from "../utils/auditDetails";
 import { formatPercent } from "../utils/money";
 import { formatQty } from "../utils/quantity";
 import {

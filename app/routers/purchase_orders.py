@@ -12,6 +12,7 @@ from typing import List, Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from app.utils.formatting import format_money_ve
 from app.config import UPLOAD_DIR
 from app.i18n import t
 from pydantic import BaseModel, Field
@@ -51,7 +52,7 @@ from app.schemas import CreatePurchaseOrderRequest, SupplierPaymentPayload, Rece
 from app.services.quantity import qty
 from app.services.numbering import make_po_no
 from app.services.config_service import read_system_settings
-from app.services.audit import diff_fields, log_action
+from app.services.audit import audit_detail, diff_fields, log_action
 from app.services.data_visibility import serialize_purchase_order, serialize_purchase_orders
 from app.services.code_normalize import normalize_brand, normalize_product_code
 import app.services.purchase_receive as purchase_receive
@@ -159,7 +160,7 @@ def create_supplier(
         actor.username,
         actor.role,
         "CREATE_SUPPLIER",
-        f"Proveedor creado: {sup.name} (ID: {sup.id})",
+        audit_detail('Proveedor creado: {name} (ID: {id})', name=sup.name, id=sup.id),
         after={
             "name": sup.name,
             "contact_person": sup.contact_person,
@@ -231,7 +232,7 @@ def update_supplier(
         actor.username,
         actor.role,
         "UPDATE_SUPPLIER",
-        f"Proveedor actualizado: {sup.name} (ID: {sup.id})",
+        audit_detail('Proveedor actualizado: {name} (ID: {id})', name=sup.name, id=sup.id),
         before=changed_before,
         after=changed_after,
     )
@@ -252,7 +253,10 @@ def delete_supplier(
         raise HTTPException(status_code=404, detail=t("SUPPLIER_NOT_FOUND"))
         
     if sup.debt_usd > 0:
-        raise HTTPException(status_code=400, detail=t("SUPPLIER_HAS_DEBT", amount=f"{sup.debt_usd:.2f}"))
+        raise HTTPException(
+            status_code=400,
+            detail=t("SUPPLIER_HAS_DEBT", amount=format_money_ve(sup.debt_usd)),
+        )
         
     supplier_pos = session.exec(select(PurchaseOrder).where(PurchaseOrder.supplier_id == supplier_id)).all()
     if any(po.status != "OPENING" for po in supplier_pos):
@@ -285,7 +289,11 @@ def delete_supplier(
         actor.username,
         actor.role,
         "DELETE_SUPPLIER",
-        f"Proveedor eliminado: {deleted_name} (ID: {supplier_id})",
+        audit_detail(
+            'Proveedor eliminado: {deleted_name} (ID: {supplier_id})',
+            deleted_name=deleted_name,
+            supplier_id=supplier_id,
+        ),
         before=deleted_snapshot,
     )
     session.commit()
@@ -696,9 +704,16 @@ def pay_supplier(
     )
     log_action(
         session, actor.username, actor.role, "SUPPLIER_PAYMENT",
-        f"Pago a proveedor {sup.name}: ${amount_usd:.2f} USD "
-        f"(moneda original {payload.amount_paid} {currency}{rate_desc}, "
-        f"modo {mode}, comprobante {attachment_url})",
+        audit_detail(
+            'Pago a proveedor {name}: ${amount_usd} USD (moneda original {amount_paid} {currency}{rate_desc}, modo {mode}, comprobante {attachment_url})',
+            name=sup.name,
+            amount_usd=format_money_ve(amount_usd),
+            amount_paid=payload.amount_paid,
+            currency=currency,
+            rate_desc=rate_desc,
+            mode=mode,
+            attachment_url=attachment_url,
+        ),
     )
     result = {
         "status": "success",
@@ -854,8 +869,13 @@ def void_supplier_payment(
         role=actor.role,
         action="VOID_SUPPLIER_PAYMENT",
         details=(
-            f"Pago a proveedor anulado (ID:{payment.id}) {supplier.name}: "
-            f"${float(payment.amount_usd or 0):.2f}; motivo: {reason}"
+            audit_detail(
+                'Pago a proveedor anulado (ID:{id}) {name}: ${v}; motivo: {reason}',
+                id=payment.id,
+                name=supplier.name,
+                v=format_money_ve(float(payment.amount_usd or 0)),
+                reason=reason,
+            )
         ),
         before={
             "voided": False,
@@ -978,7 +998,16 @@ def create_purchase_order(
         username=actor.username,
         role=actor.role,
         action="CREATE_PURCHASE_ORDER",
-        details=f"Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, IGTF: ${igtf_amount_usd:.2f}, total: ${total_amount_usd:.2f}, llegada estimada: {payload.expected_date or 'N/A'}",
+        details=audit_detail(
+            'Crear orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd}, IVA: ${iva_amount_usd}, IGTF: ${igtf_amount_usd}, total: ${total_amount_usd}, llegada estimada: {v}',
+            po_no=po_no,
+            supplier_name=supplier_name,
+            base_amount_usd=format_money_ve(base_amount_usd),
+            iva_amount_usd=format_money_ve(iva_amount_usd),
+            igtf_amount_usd=format_money_ve(igtf_amount_usd),
+            total_amount_usd=format_money_ve(total_amount_usd),
+            v=payload.expected_date or 'N/A',
+        ),
     )
     session.commit()
     session.refresh(po)
@@ -1085,7 +1114,15 @@ def update_purchase_order(
         username=actor.username,
         role=actor.role,
         action="UPDATE_PURCHASE_ORDER",
-        details=f"Actualizar orden de compra: {po.po_no}, proveedor: {supplier_name}, base: ${base_amount_usd:.2f}, IVA: ${iva_amount_usd:.2f}, IGTF: ${igtf_amount_usd:.2f}, total: ${total_amount_usd:.2f}",
+        details=audit_detail(
+            'Actualizar orden de compra: {po_no}, proveedor: {supplier_name}, base: ${base_amount_usd}, IVA: ${iva_amount_usd}, IGTF: ${igtf_amount_usd}, total: ${total_amount_usd}',
+            po_no=po.po_no,
+            supplier_name=supplier_name,
+            base_amount_usd=format_money_ve(base_amount_usd),
+            iva_amount_usd=format_money_ve(iva_amount_usd),
+            igtf_amount_usd=format_money_ve(igtf_amount_usd),
+            total_amount_usd=format_money_ve(total_amount_usd),
+        ),
     )
     session.commit()
     session.refresh(po)
@@ -1117,7 +1154,10 @@ def cancel_purchase_order(
         session.rollback()
         raise HTTPException(status_code=400, detail=t("PO_MUST_BE_PENDING"))
 
-    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", f"Anular orden de compra: {po.po_no}")
+    log_action(session, actor.username, actor.role, "CANCEL_PURCHASE_ORDER", audit_detail(
+        'Anular orden de compra: {po_no}',
+        po_no=po.po_no,
+    ))
     session.commit()
 
     return {"status": "success", "message": "Orden de compra anulada"}
@@ -1433,7 +1473,11 @@ def receive_purchase_order(
                 username=actor.username,
                 role=actor.role,
                 action="PURCHASE_PRICE_ANOMALY_APPROVED",
-                details=f"Recepción con precio anormal autorizada, N°: {po.po_no}, autorizado por: {price_approver}",
+                details=audit_detail(
+                    'Recepción con precio anormal autorizada, N°: {po_no}, autorizado por: {price_approver}',
+                    po_no=po.po_no,
+                    price_approver=price_approver,
+                ),
             )
 
         log_action(
@@ -1442,10 +1486,15 @@ def receive_purchase_order(
             role=actor.role,
             action="RECEIVE_PURCHASE_ORDER",
             details=(
-                f"Recepción {status_label} de compra: {po.po_no}, "
-                f"proveedor: {supplier.name if supplier else 'Desconocido'}, "
-                f"recibido ahora: ${float(received_amount):.2f}, "
-                f"acumulado: ${po.received_amount_usd:.2f}, estado: {po.status}"
+                audit_detail(
+                    "Recepción {status_label_i18n} de compra: {po_no}, proveedor: {supplier_name_i18n}, recibido ahora: ${received_amount}, acumulado: ${received_amount_usd}, estado: {status}",
+                    status_label_i18n=status_label,
+                    po_no=po.po_no,
+                    supplier_name_i18n=supplier.name if supplier else "Desconocido",
+                    received_amount=format_money_ve(float(received_amount)),
+                    received_amount_usd=format_money_ve(po.received_amount_usd),
+                    status=po.status,
+                )
             ),
         )
         result, replayed = commit_idempotent(
@@ -1701,9 +1750,15 @@ def return_purchase_order(
             role=actor.role,
             action="RETURN_PURCHASE_ORDER",
             details=(
-                f"Devolución de compra: {po.po_no}, proveedor: {supplier_name}, "
-                f"devuelto: ${float(total_return_amount):.2f}, acumulado: ${po.received_amount_usd:.2f}, "
-                f"estado: {po.status}, motivo: {reason_text}"
+                audit_detail(
+                    'Devolución de compra: {po_no}, proveedor: {supplier_name}, devuelto: ${total_return_amount}, acumulado: ${received_amount_usd}, estado: {status}, motivo: {reason_text}',
+                    po_no=po.po_no,
+                    supplier_name=supplier_name,
+                    total_return_amount=format_money_ve(float(total_return_amount)),
+                    received_amount_usd=format_money_ve(po.received_amount_usd),
+                    status=po.status,
+                    reason_text=reason_text,
+                )
             ),
         )
         result, _replayed = commit_idempotent(session, idem_key, "purchase_return", idem_payload, result)

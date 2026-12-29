@@ -12,6 +12,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from app.utils.formatting import format_money_ve
 from app.i18n import normalize_lang as normalize_api_lang, t
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
@@ -24,7 +25,7 @@ from app.models import (
     Product, Client, InventoryTransaction, QuotationRecord, SystemSettings, Order,
 )
 from app.schemas import CreateQuotationRequest, MarkQuotationConvertedPayload
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.config_service import read_system_settings
 import app.services.fx as fx
 from app.services.numbering import make_quotation_no
@@ -288,7 +289,12 @@ def delete_quotation(
             status_code=409,
             detail="No se puede eliminar una cotización ya convertida en pedido.",
         )
-    details = f"Quotation deleted (ID:{quotation_id}): {record.quotation_no} - {record.client_name}"
+    details = audit_detail(
+        "Quotation deleted (ID:{quotation_id}): {quotation_no} - {client_name}",
+        quotation_id=quotation_id,
+        quotation_no=record.quotation_no,
+        client_name=record.client_name,
+    )
     session.delete(record)
     log_action(
         session=session,
@@ -409,7 +415,12 @@ def generate_and_save_quotation(
         username=actor.username,
         role=actor.role,
         action="CREATE_QUOTATION",
-        details=f"Quotation created: {quotation_no} - {client_name} - USD {total_usd:.2f}",
+        details=audit_detail(
+            'Quotation created: {quotation_no} - {client_name} - USD {total_usd}',
+            quotation_no=quotation_no,
+            client_name=client_name,
+            total_usd=format_money_ve(total_usd),
+        ),
     )
     session.commit()
 
@@ -977,7 +988,11 @@ def mark_quotation_converted(
         username=actor.username,
         role=actor.role,
         action="UPDATE_QUOTATION",
-        details=f"Quotation converted to order (ID:{quotation_id}, order ID:{order.id})",
+        details=audit_detail(
+            'Quotation converted to order (ID:{quotation_id}, order ID:{id})',
+            quotation_id=quotation_id,
+            id=order.id,
+        ),
     )
     session.commit()
     return {"status": "success", "quotation_id": quotation_id, "order_id": order.id}

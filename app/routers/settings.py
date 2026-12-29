@@ -12,7 +12,7 @@ from sqlmodel import Session, text, select
 from app.database import get_session, engine
 from app.auth_database import get_auth_session
 from app.deps import Actor, get_current_actor, RequirePermission, has_permission
-from app.services.audit import diff_fields, log_action, request_client_ip
+from app.services.audit import audit_detail, diff_fields, log_action, request_client_ip
 from app.services.config_service import (
     get_system_settings,
     normalize_cash_control_mode,
@@ -139,7 +139,7 @@ def update_settings(
                 detail="Se requiere permiso fiscal:manage para cambiar el modo fiscal.",
             )
         settings.fiscal_mode_enabled = bool(payload.fiscal_mode_enabled)
-    cash_mode_change = ""
+    cash_mode_change = None
     if payload.cash_control_mode is not None:
         mode = (payload.cash_control_mode or "").strip().lower()
         if mode not in ("simple", "strict"):
@@ -151,30 +151,37 @@ def update_settings(
             getattr(settings, "cash_control_mode", "strict")
         )
         if mode != previous_mode:
-            cash_mode_change = (
-                f"; modo de control de caja: {previous_mode} -> {mode}"
-            )
+            cash_mode_change = (previous_mode, mode)
         settings.cash_control_mode = mode
-    credit_control_change = ""
+    credit_control_change = None
     if payload.client_credit_control_enabled is not None:
         new_enabled = bool(payload.client_credit_control_enabled)
         prev_val = getattr(settings, "client_credit_control_enabled", True)
         previous_enabled = True if prev_val is None else bool(prev_val)
         if new_enabled != previous_enabled:
-            credit_control_change = (
-                f"; control de crédito de clientes: {previous_enabled} -> {new_enabled}"
-            )
+            credit_control_change = (previous_enabled, new_enabled)
         settings.client_credit_control_enabled = new_enabled
     session.add(settings)
 
     after_settings = _settings_snapshot()
     changed_before, changed_after = diff_fields(before_settings, after_settings)
+    detail_template = "Actualizar configuración de empresa: {company_name}"
+    detail_params = {"company_name": settings.company_name}
+    if cash_mode_change:
+        detail_template += "; modo de control de caja: {previous_mode} -> {mode}"
+        detail_params.update(previous_mode=cash_mode_change[0], mode=cash_mode_change[1])
+    if credit_control_change:
+        detail_template += "; control de crédito de clientes: {previous_enabled} -> {new_enabled}"
+        detail_params.update(
+            previous_enabled=credit_control_change[0],
+            new_enabled=credit_control_change[1],
+        )
     log_action(
         session=session,
         username=actor.username,
         role=actor.role,
         action="UPDATE_SETTINGS",
-        details=f"Actualizar configuración de empresa: {settings.company_name}{cash_mode_change}{credit_control_change}",
+        details=audit_detail(detail_template, **detail_params),
         before=changed_before,
         after=changed_after,
         ip_address=request_client_ip(request),
@@ -257,7 +264,7 @@ def upload_logo(
         username=actor.username,
         role=actor.role,
         action="UPDATE_SETTINGS",
-        details="Actualizar logo de la tienda",
+        details=audit_detail('Actualizar logo de la tienda'),
     )
     session.add(settings)
     session.commit()
@@ -278,7 +285,7 @@ def delete_logo(
         username=actor.username,
         role=actor.role,
         action="UPDATE_SETTINGS",
-        details="Eliminar logo de la tienda",
+        details=audit_detail('Eliminar logo de la tienda'),
     )
     session.add(settings)
     session.commit()
@@ -406,7 +413,7 @@ def update_bcv_rate(
     # 手工改价是显式管理员动作：覆盖今天的锁定值，并留下是谁填的。
     _upsert_daily_bcv(session, settings.bcv_rate, "manual", actor.username)
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
-               details=f"Actualización manual de tasa: {settings.bcv_rate}")
+               details=audit_detail('Actualización manual de tasa: {bcv_rate}', bcv_rate=settings.bcv_rate))
     session.commit()
     # 汇率立即生效，不能等 fx 的 5 分钟 TTL
     fx.invalidate_rate_cache()
@@ -445,7 +452,7 @@ def use_auto_bcv_rate(
             day=fx.official_effective_day(),
         )
     log_action(session=session, username=actor.username, role=actor.role, action="UPDATE_BCV",
-               details="Modo de tasa cambiado a automático (BCV oficial)")
+               details=audit_detail('Modo de tasa cambiado a automático (BCV oficial)'))
     session.commit()
     fx.invalidate_rate_cache()
 
@@ -462,7 +469,7 @@ def cleanup_database(
         with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
             conn.execute(text("VACUUM;"))
         log_action(session=session, username=actor.username, role=actor.role, action="DB_CLEANUP",
-                   details="Ejecutando VACUUM (compactación, sin borrar datos de negocio)")
+                   details=audit_detail('Ejecutando VACUUM (compactación, sin borrar datos de negocio)'))
         session.commit()
         return {
             "status": "success",

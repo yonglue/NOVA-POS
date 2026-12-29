@@ -7,10 +7,17 @@
 - 前端 `frontend/package.json`（`4.12.9`）、`sw.js`（`CACHE_VERSION = 'v4.12.9-r9'`）与 Windows 安装器版本均为 `4.12.9`；`manifest.json` 无 `version` 字段（图标 `?v=4.12.9`），PWA 缓存版本以 `sw.js` 的 `CACHE_VERSION` 为准
 - `4.12.5` 已 Windows 10 实机验证（无 GitHub Release）；`4.12.6` 无构建记录；`4.12.7` 仅在 `668f7f55` 作为源码版本号存在一个提交，无构建无发布；`4.12.8` 正式版 `v4.12.8-build.32`（Latest，2026-12-23T02:27:53Z 发布 / 目标提交 `b5949c5f` / `NovaPOS_Setup_4.12.8.exe` 429,582,799 bytes / SHA256 `08096d7ab15d91fe1ed6d6f740fee800031ae5cedbbeae7e4be0ffa18daeb4e2`），Windows 虚拟机实测安装、使用与 License 激活通过；`v4.12.8-build.27`–`31` 为历史 Draft
 - `4.12.9` 尚未正式发布：最新草稿构建 `v4.12.9-build.48`（2026-12-28，目标提交 `ea5fef6f` / `NovaPOS_Setup_4.12.9.exe` 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收，交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待真机
-- Alembic HEAD `c8e4f0a2d3b5`，共 117 个迁移
+- Alembic HEAD `e9a4b2d6f3c5`，共 119 个迁移
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-29 · 发版前拍板三项：已关班次签账快照 / 金额委内瑞拉格式 / 审计详情结构化
+- **已关班次口径（方案 B：签字冻结）**（迁移 `d8f3a1c5e2b4`）：`CashRegisterSession.close_snapshot_json` 在关班时冻结 `{version, summary, scope_summary, receivable_usd, difference_usd}`；已关班次详情、日结、打印回读快照（`system_*` / `actual_*` 与展示汇总不再随关班后补单漂移），无快照旧数据才重算兜底；审计页仍保留“签账 vs 重算 vs 实盘”三栏。新增 `tests/test_daily_cash_close.py::test_closed_shift_reads_frozen_snapshot_after_late_order`（关班后补 50 美元订单，已关班次/日结/审计签账仍按 100）。
+- **后端金额文案按委内瑞拉习惯**（`app/utils/formatting.py::format_money_ve`，`1234.5 → "1.234,50"`）：统一替换 HTTP `detail` 与审计详情里的人读金额文本；CSV/XLSX 导出、PDF/税控、报表中心、日志与打印模板保持原格式（机器可读/版式文件不改）。
+- **审计详情结构化多语言**（迁移 `e9a4b2d6f3c5`）：`AuditLog` 新增 `detail_template` / `detail_params_json`，`app/services/audit.py` 新增 `AuditDetail` + `audit_detail()`；全部 `log_action` 调用点改为结构化写法（`details` 仍存一份西语渲染文本，供搜索、CSV 导出与旧接口兜底；纯字符串仍兼容）。前端新增 `utils/auditDetails.js`，`AuditLogsView` 与报表中心审计详情列按当前语言渲染模板（`_i18n` 参数值先本地化），`report_center.py` 审计行补两字段；`frontend/src/locales/phrasebook.js` 新增 173 条审计模板与 `_i18n` 标签词条（中/英，另修正 2 条原中文模板的西语）。按“目前是开发阶段”口径不兼容旧审计数据：历史行无模板时回退 `details` 原文。
+- **验证**：后端 SQLite 全量 2024 passed / 12 skipped（原 2019 + 本轮 5 新增：冻结快照 1、金额格式与审计结构化 4），PostgreSQL 专项（班次与审计 9 个文件）51 passed；本地 PostgreSQL 开发库 `alembic upgrade head` + `alembic check` 无 drift（注意 `alembic` 读取 `TK_DATABASE_URL` 而非 `DATABASE_URL`，本地开发库已升级到 `e9a4b2d6f3c5`）；前端 lint / typecheck / ui:check / i18n / test:unit（97 文件 / 419 用例）/ build / bundle All JS 1134.9 / 1150 KB / docs_lint OK。
+- **状态**：本地提交，未推送（与上一轮发版前优化一起待 push 后跑 CI/E2E，再按最新 main 重打 4.12.9 Draft 包）。
 
 ### 2026-12-29 · 发版前优化：客户页布局 / 应收工具条响应式 / echarts 精简 / npm audit
 - **客户页**（`ClientsView.vue`）：`Cobros` 页签下页签行与内嵌 `ReceivablesView` 工具条的间距由 28px 收敛到 20px（`pb-2` 只在带全局操作按钮的 `Clientes` / `Saldos` 页签保留，与页内间距一致）；`Saldos` 账龄卡片加 `min-w-0`、标签与金额 `truncate` + `title`（悬浮可看完整金额），金额 `text-lg 2xl:text-xl tabular-nums`。1280 宽 5 张卡保持单行，注入 `$123.456.789,01` 验证截断且不撑破卡片。

@@ -31,7 +31,7 @@ from app.services.quantity import assert_qty_for_unit, format_qty
 from app.services.quantity import unit_allows_decimal_map
 from app.services.stock import StockLine, apply_stock_lines
 from app.i18n import t
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 router = APIRouter(tags=["库存"])
 logger = logging.getLogger(__name__)
@@ -413,19 +413,26 @@ def audit_inventory(
         "unchanged_count": unchanged_count,
         "message": f"Conteo completado: {changed_count} productos ajustados, {unchanged_count} sin diferencia",
     }
-    summary = (
-        f"Auditoría de inventario (lote:{batch_no}): "
-        f"{len(payload.items)} contados, {changed_count} ajustados, "
-        f"{unchanged_count} sin diferencia, motivo:{batch_reason}"
+    summary_template = (
+        "Auditoría de inventario (lote:{batch_no}): {counted} contados, "
+        "{changed} ajustados, {unchanged} sin diferencia, motivo:{reason}"
+    )
+    summary_params = dict(
+        batch_no=batch_no,
+        counted=len(payload.items),
+        changed=changed_count,
+        unchanged=unchanged_count,
+        reason=batch_reason,
     )
     if notes:
-        summary += f", nota:{notes}"
+        summary_template += ", nota:{notes}"
+        summary_params["notes"] = notes
     log_action(
         session=session,
         username=actor.username,
         role=actor.role,
         action="STOCK_AUDIT",
-        details=summary,
+        details=audit_detail(summary_template, **summary_params),
     )
     result, replayed = commit_idempotent(session, idem_key, "audit", payload, result)
     if replayed:
@@ -538,8 +545,15 @@ def mobile_stock_in(
             processed_count += 1
 
             audit_logs.append(
-                f"Ingreso rápido móvil (lote:{batch_no}): {part.name}(Código:{part.code}) "
-                f"stock anterior:{format_qty(old_stock)} -> +{format_qty(item.quantity)}"
+                audit_detail(
+                    "Ingreso rápido móvil (lote:{batch_no}): {name}(Código:{code}) "
+                    "stock anterior:{old} -> +{added}",
+                    batch_no=batch_no,
+                    name=part.name,
+                    code=part.code,
+                    old=format_qty(old_stock),
+                    added=format_qty(item.quantity),
+                )
             )
 
         result = {

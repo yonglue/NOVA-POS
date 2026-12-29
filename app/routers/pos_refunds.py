@@ -21,7 +21,8 @@ from app.deps import Actor, RequirePermission
 from app.i18n import t
 from app.models import Order
 from app.schemas import RefundPayload
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
+from app.utils.formatting import format_money_ve
 from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.receivables import business_today
 import app.services.fx as fx
@@ -173,8 +174,14 @@ def refund_pos_order(
             actor.username,
             actor.role,
             "POS_REFUND",
-            f"Ejecutar devolución POS, N°: {order_no}, monto: ${refund_record.refund_amount_usd:.2f}"
-            + (f", motivo: {payload.reason.strip()}" if payload and payload.reason and payload.reason.strip() else ""),
+            audit_detail(
+                "Ejecutar devolución POS, N°: {order_no}, monto: ${amount}, motivo: {reason}"
+                if payload and payload.reason and payload.reason.strip()
+                else "Ejecutar devolución POS, N°: {order_no}, monto: ${amount}",
+                order_no=order_no,
+                amount=format_money_ve(refund_record.refund_amount_usd),
+                reason=payload.reason.strip() if payload and payload.reason else "",
+            ),
         )
         if refund_approver:
             log_action(
@@ -182,7 +189,11 @@ def refund_pos_order(
                 actor.username,
                 actor.role,
                 "POS_REFUND_HIGH_VALUE_APPROVED",
-                f"Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}",
+                audit_detail(
+                    'Devolución de alto valor autorizada, N°: {order_no}, autorizado por: {refund_approver}',
+                    order_no=order_no,
+                    refund_approver=refund_approver,
+                ),
             )
         result, replayed = commit_idempotent(
             session, idem_key, "pos_refund", idem_payload, result

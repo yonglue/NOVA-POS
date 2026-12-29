@@ -27,7 +27,7 @@ from app.fiscal.service import (
 from app.models import AdminUser
 from app.security import verify_password
 from app.terminal import current_terminal_id
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.utils.timezone import VENEZUELA_TZ
 
 
@@ -108,7 +108,11 @@ def program_fiscal_payment_methods(
         actor.username,
         actor.role,
         "FISCAL_PAYMENT_METHODS_PROGRAMMED",
-        f"{terminal.code} / " + ", ".join(f"{code}={name}" for code, name in methods.items()),
+        audit_detail(
+            "{code} / {methods}",
+            code=terminal.code,
+            methods=", ".join(f"{code}={name}" for code, name in methods.items()),
+        ),
     )
     session.commit()
     return {
@@ -177,7 +181,7 @@ def print_fiscal_x_report(
         actor.username,
         actor.role,
         "FISCAL_X_REPORT_PRINTED",
-        f"{terminal.code}",
+        audit_detail('{code}', code=terminal.code),
     )
     session.commit()
     return {
@@ -244,7 +248,11 @@ def _record_pin_failure(actor: Actor, session: Session, report_type: str) -> Non
         actor.username,
         actor.role,
         "FISCAL_REPORT_PIN_FAILED",
-        f"Intento fallido de autorización para reporte {report_type} (terminal={key[1] or 'default'})",
+        audit_detail(
+            'Intento fallido de autorización para reporte {report_type} (terminal={v})',
+            report_type=report_type,
+            v=key[1] or 'default',
+        ),
     )
     session.commit()
 
@@ -428,7 +436,12 @@ def print_fiscal_report(
         actor.username,
         actor.role,
         REPORT_EVENT_TYPES[payload.report_type],
-        f"{terminal.code} / {payload.report_type} / aprobado por {approver}",
+        audit_detail(
+            '{code} / {report_type} / aprobado por {approver}',
+            code=terminal.code,
+            report_type=payload.report_type,
+            approver=approver,
+        ),
     )
     session.commit()
     return {

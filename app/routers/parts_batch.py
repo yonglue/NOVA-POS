@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import PriceAdjustmentLog, Product
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.search import search_clauses
 
 
@@ -129,8 +129,12 @@ def update_batch_price(
         role=actor.role,
         action="BATCH_PRICE_UPDATE",
         details=(
-            f"Ajuste masivo de precios: {len(details_arr)} productos actualizados "
-            f"(Tipo: {payload.type or 'custom'}, Valor: {float(payload.value or 0.0)})"
+            audit_detail(
+                'Ajuste masivo de precios: {details_arr_len} productos actualizados (Tipo: {v}, Valor: {v2})',
+                details_arr_len=len(details_arr),
+                v=payload.type or 'custom',
+                v2=float(payload.value or 0.0),
+            )
         ),
     )
     session.commit()

@@ -20,7 +20,7 @@ from sqlmodel import Session, select
 
 from app.fiscal.models import FiscalDocument
 from app.models import Client, Order, PurchaseOrder, Supplier
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 MARKER_ESTIMATED = "RIF_ESTIMADO"
 PURCHASE_SNAPSHOT_STATUSES = {"RECEIVED", "PARTIALLY_RECEIVED"}
@@ -224,10 +224,13 @@ def apply_backfill_plan(
             role=role,
             action="BACKFILL_TAX_DATA",
             details=(
-                f"回填历史税务数据：订单 RIF {applied_orders} 条，"
-                f"采购供应商快照 {applied_purchase_orders} 条，"
-                f"税票缺 RIF 复核 {plan.fiscal_document_missing_rif} 条；"
-                f"标记 {MARKER_ESTIMATED}"
+                audit_detail(
+                    '回填历史税务数据：订单 RIF {applied_orders} 条，采购供应商快照 {applied_purchase_orders} 条，税票缺 RIF 复核 {fiscal_document_missing_rif} 条；标记 {MARKER_ESTIMATED}',
+                    applied_orders=applied_orders,
+                    applied_purchase_orders=applied_purchase_orders,
+                    fiscal_document_missing_rif=plan.fiscal_document_missing_rif,
+                    MARKER_ESTIMATED=MARKER_ESTIMATED,
+                )
             ),
         )
 

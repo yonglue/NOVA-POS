@@ -28,7 +28,7 @@ from app.routers.payroll_master_data import (
     _resolve_employee,
     _serialize_concept,
 )
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.payroll_advances import apply_advances_to_item
 from app.services.payroll_bridge import apply_ve_calculation
 from app.services.payroll_format import (
@@ -332,8 +332,13 @@ def create_period(
         role=getattr(actor, "role", "user"),
         action="CREATE_PAYROLL_PERIOD",
         details=(
-            f"Nómina #{period.id}: {period.period_start} → {period.period_end} · "
-            f"{len(applicable)} perfil(es)"
+            audit_detail(
+                'Nómina #{id}: {period_start} → {period_end} · {applicable_len} perfil(es)',
+                id=period.id,
+                period_start=period.period_start,
+                period_end=period.period_end,
+                applicable_len=len(applicable),
+            )
         ),
     )
     session.commit()
@@ -428,7 +433,11 @@ def update_period_status(
         period.approved_at = _now()
         _post_period_cost(session, period, actor, items=items)
         action = "APPROVE_PAYROLL_PERIOD"
-        detail = f"Nómina #{period.id}: aprobada por {actor.username}"
+        detail = audit_detail(
+            "Nómina #{period_id}: aprobada por {username}",
+            period_id=period.id,
+            username=actor.username,
+        )
     elif period.status == "APPROVED" and target == "DRAFT":
         has_active_payment = (
             session.exec(
@@ -462,7 +471,12 @@ def update_period_status(
         period.approved_at = None
         _reverse_period_cost(session, period, actor, reason)
         action = "REOPEN_PAYROLL_PERIOD"
-        detail = f"Nómina #{period.id}: reabierta por {actor.username}. Motivo: {reason}"
+        detail = audit_detail(
+            "Nómina #{period_id}: reabierta por {username}. Motivo: {reason}",
+            period_id=period.id,
+            username=actor.username,
+            reason=reason,
+        )
     elif target == "PAID":
         raise HTTPException(
             status_code=400,
@@ -544,7 +558,11 @@ def update_period_items(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="UPDATE_PAYROLL_ITEMS",
-        details=f"Nómina #{period.id}: {len(payload.items)} empleado(s) actualizados",
+        details=audit_detail(
+            'Nómina #{id}: {items_len} empleado(s) actualizados',
+            id=period.id,
+            items_len=len(payload.items),
+        ),
     )
     session.commit()
 

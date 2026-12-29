@@ -14,7 +14,7 @@ from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, RequirePermission, RequirePermissionOrRole
 from app.models import Expense, _VENEZUELA_TZ
-from app.services.audit import diff_fields, log_action
+from app.services.audit import audit_detail, diff_fields, log_action
 import app.services.shifts as shifts
 
 router = APIRouter(tags=["日常开支"])
@@ -205,7 +205,13 @@ def create_expense(
         username=actor.username,
         role=actor.role,
         action="CREATE_EXPENSE",
-        details=f"Nuevo gasto: {payload.category} - {payload.amount} {payload.currency} ({payload.description})"
+        details=audit_detail(
+            'Nuevo gasto: {category} - {amount} {currency} ({description})',
+            category=payload.category,
+            amount=payload.amount,
+            currency=payload.currency,
+            description=payload.description,
+        )
     )
     session.commit()
     session.refresh(new_expense)
@@ -264,7 +270,12 @@ def update_expense(
         username=actor.username,
         role=actor.role,
         action="UPDATE_EXPENSE",
-        details=f"Gasto actualizado (ID:{expense_id}): {payload.category} - {payload.amount}",
+        details=audit_detail(
+            'Gasto actualizado (ID:{expense_id}): {category} - {amount}',
+            expense_id=expense_id,
+            category=payload.category,
+            amount=payload.amount,
+        ),
         before=changed_before,
         after=changed_after,
     )
@@ -305,8 +316,14 @@ def _void_expense(session: Session, actor: Actor, expense: Expense, reason: str)
         role=actor.role,
         action="VOID_EXPENSE",
         details=(
-            f"Gasto anulado (ID:{expense.id}): {expense.category} - "
-            f"{expense.amount} {expense.currency}; motivo: {reason}"
+            audit_detail(
+                'Gasto anulado (ID:{id}): {category} - {amount} {currency}; motivo: {reason}',
+                id=expense.id,
+                category=expense.category,
+                amount=expense.amount,
+                currency=expense.currency,
+                reason=reason,
+            )
         ),
         before={"voided": False},
         after={

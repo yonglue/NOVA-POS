@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 
 from app.fiscal.models import TaxBookRun, TaxProfile
 from app.models import AuditLog
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.tax_book_service import (
     BOOK_PURCHASES,
     BOOK_SALES,
@@ -284,8 +284,13 @@ def apply_history_backfill_plan(
         role="system",
         action=HISTORY_BACKFILL_ACTION,
         details=(
-            f"Carga histórica PR6: FIRST {first} 个，REISSUE {reissue} 个；"
-            f"期间 {plan.period_from}..{plan.period_to}；只生成 DRAFT，未锁版。"
+            audit_detail(
+                'Carga histórica PR6: FIRST {first} 个，REISSUE {reissue} 个；期间 {period_from}..{period_to}；只生成 DRAFT，未锁版。',
+                first=first,
+                reissue=reissue,
+                period_from=plan.period_from,
+                period_to=plan.period_to,
+            )
         ),
     )
     return {

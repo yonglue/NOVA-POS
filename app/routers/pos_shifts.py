@@ -21,6 +21,7 @@ from starlette.background import BackgroundTask
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import (
@@ -51,7 +52,7 @@ from app.schemas import (
 from app.security import verify_password
 import app.services.fx as fx
 from app.services import shifts
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.config_service import read_system_settings
 from app.services.doc_pdf import (
     build_cash_close_summary_pdf,
@@ -331,14 +332,18 @@ def _daily_cash_payload(
     created: bool = False,
     blind: bool = False,
 ) -> dict:
-    end_ve = shifts.parse_ve(shift.closed_at) if shift.status == "CLOSED" else None
-    summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
+    closed = shift.status == "CLOSED"
+    end_ve = shifts.parse_ve(shift.closed_at) if closed else None
+    # 方案 B：已关班次回读关班时冻结的快照，关班后单据变动不再改变签字数字。
+    snapshot = shifts.closed_snapshot(shift) if closed else None
+    summary = shifts.closed_snapshot_summary(shift) if snapshot else None
+    if summary is None:
+        summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
     channels = summary["expected_cash_drawer"]
     totals = summary["summary"]
     rate = float(summary["bcv_rate"]) or 1.0
     expected_usd = round(float(channels.get("cashUsd", 0) or 0), 2)
     expected_bs = round(float(channels.get("cashBs", 0) or 0), 2)
-    closed = shift.status == "CLOSED"
     actual_usd = round(float(shift.actual_cash_usd or 0), 2) if closed else None
     actual_bs = round(float(shift.actual_cash_bs or 0), 2) if closed else None
     channel_defs = (
@@ -378,9 +383,16 @@ def _daily_cash_payload(
         if closed
         else None
     )
-    receivable = session.exec(
-        select(func.coalesce(func.sum(Client.debt), 0))
-    ).one()
+    if snapshot and snapshot.get("receivable_usd") is not None:
+        receivable = snapshot.get("receivable_usd")
+    else:
+        receivable = session.exec(
+            select(func.coalesce(func.sum(Client.debt), 0))
+        ).one()
+    if snapshot and isinstance(snapshot.get("scope_summary"), list):
+        scope_summary = snapshot["scope_summary"]
+    else:
+        scope_summary = shifts.build_scope_summary(session, shift, end_ve=end_ve)
     return {
         "shift": shift,
         "summary": summary,
@@ -405,7 +417,7 @@ def _daily_cash_payload(
             "total_sales_usd": round(float(totals.get("total_sales_usd", 0) or 0), 2),
             "net_sales_usd": round(float(totals.get("total_net_sales_usd", 0) or 0), 2),
         },
-        "scope_summary": shifts.build_scope_summary(session, shift, end_ve=end_ve),
+        "scope_summary": scope_summary,
         "closed": closed,
         "stale": stale,
         "created": created,
@@ -484,8 +496,18 @@ def rebuild_terminal_day_settlement(
         actor.username,
         actor.role,
         "REBUILD_TERMINAL_DAY",
-        f"Reconstrucción de cierre diario terminal {terminal or '-'} fecha {day}: "
-        + (f"{row.shift_count} turnos" if row is not None else "sin turnos"),
+        audit_detail(
+            "Reconstrucción de cierre diario terminal {terminal} fecha {day}: {count} turnos",
+            terminal=terminal or "-",
+            day=day,
+            count=row.shift_count,
+        )
+        if row is not None
+        else audit_detail(
+            "Reconstrucción de cierre diario terminal {terminal} fecha {day}: sin turnos",
+            terminal=terminal or "-",
+            day=day,
+        ),
     )
     session.commit()
     if row is None:
@@ -691,13 +713,20 @@ def close_daily_cash(
         actor.username,
         actor.role,
         "SHIFT_CLOSE_CASH",
-        f"Cierre de caja #{shift.id}: esperado ${float(summary['cash_difference']['expected_usd']):.2f} "
-        f"+ Bs {float(summary['cash_difference']['expected_bs']):.2f}, "
-        f"real ${float(summary['cash_difference']['actual_usd']):.2f} "
-        f"+ Bs {float(summary['cash_difference']['actual_bs']):.2f}, "
-        f"diferencia ${float(summary['difference_usd']):.2f}, "
-        f"motivo: {payload.difference_reason or '-'}"
-        + (f", autorizado por {approver}" if approver else ""),
+        audit_detail(
+            "Cierre de caja #{id}: esperado ${expected_usd} + Bs {expected_bs}, "
+            "real ${actual_usd} + Bs {actual_bs}, diferencia ${difference}, "
+            "motivo: {reason}"
+            + (", autorizado por {approver}" if approver else ""),
+            id=shift.id,
+            expected_usd=format_money_ve(summary["cash_difference"]["expected_usd"]),
+            expected_bs=format_money_ve(summary["cash_difference"]["expected_bs"]),
+            actual_usd=format_money_ve(summary["cash_difference"]["actual_usd"]),
+            actual_bs=format_money_ve(summary["cash_difference"]["actual_bs"]),
+            difference=format_money_ve(summary["difference_usd"]),
+            reason=payload.difference_reason or "-",
+            approver=approver or "",
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -824,8 +853,13 @@ def open_shift(
             actor.username,
             actor.role,
             "SHIFT_OPEN",
-            f"Apertura de caja #{shift.id} (terminal {shift.terminal_id or '-'}), "
-            f"fondo contado ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+            audit_detail(
+                'Apertura de caja #{id} (terminal {v}), fondo contado ${opening_float_usd} / Bs {opening_float_bs}',
+                id=shift.id,
+                v=shift.terminal_id or '-',
+                opening_float_usd=format_money_ve(float(shift.opening_float_usd)),
+                opening_float_bs=format_money_ve(float(shift.opening_float_bs)),
+            ),
         )
     session.commit()
     session.refresh(shift)
@@ -900,8 +934,14 @@ def proxy_open_shift(
         actor.username,
         actor.role,
         "SHIFT_OPEN_PROXY",
-        f"Apertura de caja #{shift.id} para {target}, fondo ${float(shift.opening_float_usd):.2f} / "
-        f"Bs {float(shift.opening_float_bs):.2f}; ejecutado por {actor.username}",
+        audit_detail(
+            'Apertura de caja #{id} para {target}, fondo ${opening_float_usd} / Bs {opening_float_bs}; ejecutado por {username}',
+            id=shift.id,
+            target=target,
+            opening_float_usd=format_money_ve(float(shift.opening_float_usd)),
+            opening_float_bs=format_money_ve(float(shift.opening_float_bs)),
+            username=actor.username,
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -929,7 +969,12 @@ def set_shift_opening_float(
         actor.username,
         actor.role,
         "SHIFT_OPENING_FLOAT",
-        f"Caja #{shift.id}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}",
+        audit_detail(
+            'Caja #{id}: fondo ${opening_float_usd} / Bs {opening_float_bs}',
+            id=shift.id,
+            opening_float_usd=format_money_ve(float(shift.opening_float_usd)),
+            opening_float_bs=format_money_ve(float(shift.opening_float_bs)),
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -972,7 +1017,13 @@ def create_shift_movement(
         actor.username,
         actor.role,
         "SHIFT_CASH_MOVEMENT",
-        f"Caja #{shift.id}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}",
+        audit_detail(
+            'Caja #{id}: {movement_type} {amount} {currency}',
+            id=shift.id,
+            movement_type=movement.movement_type,
+            amount=format_money_ve(float(movement.amount)),
+            currency=movement.currency,
+        ),
     )
     session.commit()
     session.refresh(movement)
@@ -1008,8 +1059,13 @@ def close_current_shift(
         actor.username,
         actor.role,
         "SHIFT_CLOSE",
-        f"Cierre de caja #{shift.id}, sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
-        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}",
+        audit_detail(
+            'Cierre de caja #{id}, sistema ${expected_drawer_usd}, real ${v}, diferencia ${get}',
+            id=shift.id,
+            expected_drawer_usd=format_money_ve(float(summary['summary']['expected_drawer_usd'])),
+            v=format_money_ve(_actual_total_usd(actuals, summary['bcv_rate'])),
+            get=format_money_ve(float(summary.get('difference_usd', 0))),
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -1088,8 +1144,14 @@ def proxy_set_shift_opening_float(
         actor.username,
         actor.role,
         "SHIFT_OPENING_FLOAT_PROXY",
-        f"Caja #{shift.id} de {owner}: fondo ${float(shift.opening_float_usd):.2f} / Bs {float(shift.opening_float_bs):.2f}; "
-        f"ejecutado por {actor.username}",
+        audit_detail(
+            'Caja #{id} de {owner}: fondo ${opening_float_usd} / Bs {opening_float_bs}; ejecutado por {username}',
+            id=shift.id,
+            owner=owner,
+            opening_float_usd=format_money_ve(float(shift.opening_float_usd)),
+            opening_float_bs=format_money_ve(float(shift.opening_float_bs)),
+            username=actor.username,
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -1123,8 +1185,15 @@ def proxy_create_shift_movement(
         actor.username,
         actor.role,
         "SHIFT_CASH_MOVEMENT_PROXY",
-        f"Caja #{shift.id} de {owner}: {movement.movement_type} {float(movement.amount):.2f} {movement.currency}; "
-        f"ejecutado por {actor.username}",
+        audit_detail(
+            'Caja #{id} de {owner}: {movement_type} {amount} {currency}; ejecutado por {username}',
+            id=shift.id,
+            owner=owner,
+            movement_type=movement.movement_type,
+            amount=format_money_ve(float(movement.amount)),
+            currency=movement.currency,
+            username=actor.username,
+        ),
     )
     session.commit()
     session.refresh(movement)
@@ -1159,9 +1228,15 @@ def proxy_close_shift(
         actor.username,
         actor.role,
         "SHIFT_CLOSE_PROXY",
-        f"Cierre de caja #{shift.id} de {owner}; sistema ${float(summary['summary']['expected_drawer_usd']):.2f}, "
-        f"real ${_actual_total_usd(actuals, summary['bcv_rate']):.2f}, diferencia ${float(summary.get('difference_usd', 0)):.2f}; "
-        f"ejecutado por {actor.username}",
+        audit_detail(
+            'Cierre de caja #{id} de {owner}; sistema ${expected_drawer_usd}, real ${v}, diferencia ${get}; ejecutado por {username}',
+            id=shift.id,
+            owner=owner,
+            expected_drawer_usd=format_money_ve(float(summary['summary']['expected_drawer_usd'])),
+            v=format_money_ve(_actual_total_usd(actuals, summary['bcv_rate'])),
+            get=format_money_ve(float(summary.get('difference_usd', 0))),
+            username=actor.username,
+        ),
     )
     session.commit()
     session.refresh(shift)
@@ -1223,10 +1298,16 @@ def create_day_close(
         actor.username,
         actor.role,
         "DAILY_CLOSE",
-        f"Cierre diario {normalized}: {payload['closed_shift_count']} turnos, "
-        f"ventas ${payload['total_revenue_usd']:.2f}, sistema ${payload['system_total_usd']:.2f}, "
-        f"real ${payload['actual_total_usd']:.2f}, diferencia ${payload['difference_usd']:.2f}; "
-        f"archivo {os.path.basename(pdf_path)}",
+        audit_detail(
+            'Cierre diario {normalized}: {closed_shift_count} turnos, ventas ${total_revenue_usd}, sistema ${system_total_usd}, real ${actual_total_usd}, diferencia ${difference_usd}; archivo {basename}',
+            normalized=normalized,
+            closed_shift_count=payload['closed_shift_count'],
+            total_revenue_usd=format_money_ve(payload['total_revenue_usd']),
+            system_total_usd=format_money_ve(payload['system_total_usd']),
+            actual_total_usd=format_money_ve(payload['actual_total_usd']),
+            difference_usd=format_money_ve(payload['difference_usd']),
+            basename=os.path.basename(pdf_path),
+        ),
     )
     session.commit()
     return {**payload, "pdf_ready": True}
@@ -1299,8 +1380,11 @@ def create_shift_handover(
         actor.username,
         actor.role,
         "SHIFT_HANDOVER",
-        f"Cierre de caja archivado, efectivo real: ${float(payload.actual_cash_usd):.2f}, "
-        f"ventas totales: ${float(payload.system_total_usd):.2f}",
+        audit_detail(
+            'Cierre de caja archivado, efectivo real: ${actual_cash_usd}, ventas totales: ${system_total_usd}',
+            actual_cash_usd=format_money_ve(float(payload.actual_cash_usd)),
+            system_total_usd=format_money_ve(float(payload.system_total_usd)),
+        ),
     )
     session.commit()
     session.refresh(session_record)

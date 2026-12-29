@@ -16,7 +16,7 @@ from app.database import get_session
 from app.deps import Actor, RequirePermission, can_view_cost # 🌟 引入细粒度权限
 from app.models import Product, InventoryTransaction, OperationRequest
 from app.schemas import PositiveQuantity
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.inventory_kind import classify_inventory_kind
 from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
 from app.services.stock import StockLine, apply_stock_lines
@@ -441,9 +441,14 @@ def delete_transaction(
             role=actor.role,
             action="UPDATE_STOCK",
             details=(
-                f"Inventario revertido al anular transacción: {part.name} (Código: {tx.part_code}), "
-                f"stock anterior: {old_stock} -> stock nuevo: {new_stock} "
-                f"(transacción #{tx.id} anulada con contrapartida)"
+                audit_detail(
+                    'Inventario revertido al anular transacción: {name} (Código: {part_code}), stock anterior: {old_stock} -> stock nuevo: {new_stock} (transacción #{id} anulada con contrapartida)',
+                    name=part.name,
+                    part_code=tx.part_code,
+                    old_stock=old_stock,
+                    new_stock=new_stock,
+                    id=tx.id,
+                )
             ),
         )
     result = {

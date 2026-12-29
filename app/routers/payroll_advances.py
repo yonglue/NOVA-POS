@@ -13,12 +13,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import PayrollAdvance
 from app.routers.payroll_master_data import _resolve_employee
 from app.services import shifts
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.payroll_advances import serialize_advance
 from app.services.payroll_format import (
@@ -184,8 +185,15 @@ def create_advance(
         role=getattr(actor, "role", "user"),
         action="CREATE_PAYROLL_ADVANCE",
         details=(
-            f"Anticipo #{advance.id} · {employee.employee_code} · "
-            f"{currency} {amount:.2f} · {payment_method} · caja={advance.shift_id or '-'}"
+            audit_detail(
+                'Anticipo #{id} · {employee_code} · {currency} {amount} · {payment_method} · caja={v}',
+                id=advance.id,
+                employee_code=employee.employee_code,
+                currency=currency,
+                amount=format_money_ve(amount),
+                payment_method=payment_method,
+                v=advance.shift_id or '-',
+            )
         ),
     )
     result, replayed = commit_idempotent(
@@ -262,7 +270,14 @@ def void_advance(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="VOID_PAYROLL_ADVANCE",
-        details=f"Anticipo #{advance.id} · {advance.employee_code} · {advance.currency} {float(advance.amount or 0):.2f} · {reason}",
+        details=audit_detail(
+            'Anticipo #{id} · {employee_code} · {currency} {v} · {reason}',
+            id=advance.id,
+            employee_code=advance.employee_code,
+            currency=advance.currency,
+            v=format_money_ve(float(advance.amount or 0)),
+            reason=reason,
+        ),
     )
     session.commit()
     session.refresh(advance)

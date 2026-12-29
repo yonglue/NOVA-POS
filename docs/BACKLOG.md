@@ -2,7 +2,7 @@
 
 最后更新：2026-12-29
 
-代码当前为 `4.12.9`（Alembic 117 / `c8e4f0a2d3b5`）；最新草稿构建 `v4.12.9-build.48`（目标 `ea5fef6f`），待真机验收与正式发布；最新正式 Release 仍为 4.12.8（`v4.12.8-build.32` / `b5949c5f`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
+代码当前为 `4.12.9`（Alembic 119 / `e9a4b2d6f3c5`）；最新草稿构建 `v4.12.9-build.48`（目标 `ea5fef6f`），待真机验收与正式发布；最新正式 Release 仍为 4.12.8（`v4.12.8-build.32` / `b5949c5f`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
 本清单来自 2026-11-24 在 Windows 11（UTM / ARM64 guest + x64 模拟）上的真实构建、安装、License 激活与局域网访问验收。源码基线 `main @ dcd074b`，当时安装包 `TOSERP_Setup_4.11.1.exe`（SHA256 `91EAA92B6467A5EDE83029D86CAC8745FA9BB1BC7018EC03E1EE732040A5ABD1`）。
 
@@ -14,8 +14,11 @@
 
 - **4.12.9 正式发布前验收**：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（见 `RELEASE_NOTES_4.12.9.md`、`WINDOWS_INSTALL_ACCEPTANCE.md`）。虚拟机已完成静默升级与 host/client 打印角色保留（build.46）。
 - **CI/E2E**（`fe81f758`）：全绿（Backend：docs_lint、alembic check、SQLite 冒烟 2019 passed、PostgreSQL 全量 2029 passed、SQLite FK；Frontend：typecheck、lint、ui:check、unit 96 文件 / 415 用例、build、i18n、bundle 1135.0 / 1150 KB；Playwright E2E）。
-- **发版前优化（2026-12-29，本地已校验未推送）**：客户页三页签布局打磨、应收工具条窄屏换行（1024 宽不再横向溢出）、`FinancialView` / `TrendChart` 去掉未使用 `TitleComponent`、`npm audit --omit=dev`（官方 registry）0 漏洞；本地 lint / typecheck / ui:check / i18n / unit 415 / build / bundle 1134.4 KB 全过。待 push 触发 CI/E2E 后按最新 main 重打 4.12.9 Draft 包。
-- **未推送提交**：1 个本地提交（发版前优化），待推送。
+- **发版前优化与拍板三项（2026-12-29，本地 2 个提交未推送）**：
+  - 发版前优化：客户页三页签布局打磨、应收工具条窄屏换行（1024 宽不再横向溢出）、`FinancialView` / `TrendChart` 去掉未使用 `TitleComponent`、`npm audit --omit=dev`（官方 registry）0 漏洞。
+  - 拍板三项：已关班次改方案 B 签字冻结（`d8f3a1c5e2b4`）、后端金额文案按委内瑞拉格式 `1.234,56`（`format_money_ve`，导出/PDF/打印不改）、审计详情结构化多语言（`e9a4b2d6f3c5`，开发阶段不兼容旧数据）。
+  - 校验：后端 SQLite 全量 2024 passed / 12 skipped、PostgreSQL 专项 51 passed、`alembic check` 无 drift；前端 lint / typecheck / ui:check / i18n / unit 97 文件 419 用例 / build / bundle 1134.9 KB / docs_lint 全过。待 push 触发 CI/E2E 后按最新 main 重打 4.12.9 Draft 包。
+- **未推送提交**：2 个本地提交（发版前优化 + 拍板三项），待推送。
 
 ## 待办（2026-12-03）
 
@@ -24,9 +27,6 @@
 
 - **共用收银账号可互相改绑钱箱（P1 运维约束，2026-12-07 追加）**：`POST /api/pos/shifts/current/reclaim` 只要求 `pos:checkout`，认领范围限同一 operator，没有店长二次授权。门店必须一收银员一账号；若共用账号，同账号的人可把 OPEN 抽屉改绑到自己的终端。
 
-- **已关班次展示口径待定（P2）**：目前已关班次仍按库内数据重算。若业务要求“签过的数字永不漂移”，应改为已关班次直接回读 `system_*`，重算只留给显式的重新核对。
-- **审计详情本地化**：后端 `auditlog.details` 在写入时固化为西语（含 `$0.00 / Bs 0.00`），中文界面仍显示西语原文。要改需前端按 code + 参数渲染，牵动后端写入与既有测试断言，待拍板。
-- **后端金额文案**：约 40 处 `f"{x:.2f}"` 仍是英文小数格式，若要在 `detail` 里显示 `1.234,56` 需统一改并同步测试。
 
 ## 已确认的产品/交付口径（2026-11-24）
 
@@ -38,6 +38,9 @@
 
 ## 已完成（本轮已修/已验证，勿重复开单）
 
+- **已关班次口径（方案 B：签字冻结，2026-12-29）**：关班时冻结 `close_snapshot_json`（summary / scope_summary / receivable / difference），已关班次详情、日结、打印回读快照不随关班后补单漂移，审计页保留“签账 vs 重算 vs 实盘”三栏；迁移 `d8f3a1c5e2b4`。
+- **审计详情结构化多语言（2026-12-29）**：按“目前是开发阶段”口径不兼容旧数据；`AuditLog.detail_template` / `detail_params_json` 存西语源模板 + 参数，前端 `utils/auditDetails.js` 按当前语言渲染（`_i18n` 参数值先本地化），`phrasebook.js` 新增 173 条词条；旧行无模板回退 `details`；迁移 `e9a4b2d6f3c5`。
+- **后端金额文案委内瑞拉格式（2026-12-29）**：`app/utils/formatting.py::format_money_ve`（`1.234,56`）用于 HTTP `detail` 与审计详情；CSV/XLSX 导出、PDF/税控、报表中心、日志与打印模板保持原格式。
 - **客户页布局打磨**（2026-12-29）：`Cobros` 页签与内嵌 `ReceivablesView` 工具条间距统一为 20px（`pb-2` 仅在有操作按钮的 `Clientes`/`Saldos` 保留）；`Saldos` 账龄卡片 `min-w-0` + 金额/标签 `truncate` 加 `title`，金额 `text-lg 2xl:text-xl tabular-nums`，1280 宽 5 张卡单行不被大金额撑破；`ReceivablesView` 工具条改 `flex-wrap` + 响应式宽度（1280 单行、1024 两行右对齐导出，无整页横向溢出）。见 `docs/LOG.md` 2026-12-29 条目。
 - **正式发版前安全扫描**（2026-12-29）：`npm audit --omit=dev --registry=https://registry.npmjs.org` → `found 0 vulnerabilities`；`echarts` 去掉未使用的 `TitleComponent`（`FinancialView.vue`、`TrendChart.vue`），bundle All JS 1134.4 / 1150 KB。
 - **Inventarios 一级 tab 复核**（2026-12-29）：`ProductInventoryView.vue` 已统一 `AppSegmented`（7 tab + 横向滚动），与 Compras / Movimientos 一致，无需改代码。

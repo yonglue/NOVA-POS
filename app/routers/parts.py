@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Product
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.data_visibility import serialize_products
 from app.services.quantity import unit_allows_decimal_map
 from app.services.search import search_products
@@ -110,7 +110,7 @@ def restore_part(
         actor.username,
         actor.role,
         "PART_RESTORED",
-        f"Producto restaurado: {part.name} (ID: {part_id})",
+        audit_detail('Producto restaurado: {name} (ID: {part_id})', name=part.name, part_id=part_id),
         before={"is_active": False},
         after={"is_active": True},
     )

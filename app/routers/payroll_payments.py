@@ -14,11 +14,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import PayrollItem, PayrollPayment, PayrollPeriod
 from app.services import shifts
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.fx import get_effective_rate
 from app.services.idempotency import commit_idempotent, operation_key, replay_or_conflict
 from app.services.payroll_format import (
@@ -129,7 +130,7 @@ def register_item_payment(
     if amount > remaining + 0.009:
         raise HTTPException(
             status_code=400,
-            detail=f"El monto supera el saldo pendiente ({payment_currency} {remaining:.2f})",
+            detail=f"El monto supera el saldo pendiente ({payment_currency} {format_money_ve(remaining)})",
         )
 
     payment_method = _normalize_payment_method(
@@ -238,9 +239,16 @@ def register_item_payment(
         role=getattr(actor, "role", "user"),
         action="PAY_PAYROLL_ITEM",
         details=(
-            f"Nómina #{period.id} · @{item.staff_username}: "
-            f"{payment_currency} {amount:.2f} · {payment_method} · "
-            f"saldo={max(net - (paid + amount), 0):.2f} · ref={payment.reference or '-'}"
+            audit_detail(
+                'Nómina #{id} · @{staff_username}: {payment_currency} {amount} · {payment_method} · saldo={v} · ref={v2}',
+                id=period.id,
+                staff_username=item.staff_username,
+                payment_currency=payment_currency,
+                amount=format_money_ve(amount),
+                payment_method=payment_method,
+                v=format_money_ve(max(net - (paid + amount), 0)),
+                v2=payment.reference or '-',
+            )
         ),
     )
     result, replayed = commit_idempotent(
@@ -362,8 +370,15 @@ def reverse_item_payment(
         role=getattr(actor, "role", "user"),
         action="REVERSE_PAYROLL_PAYMENT",
         details=(
-            f"Nómina #{period.id} · @{item.staff_username} · pago #{payment.id} · "
-            f"{payment.currency} {float(payment.amount or 0):.2f} · {reason}"
+            audit_detail(
+                'Nómina #{id} · @{staff_username} · pago #{id2} · {currency} {v} · {reason}',
+                id=period.id,
+                staff_username=item.staff_username,
+                id2=payment.id,
+                currency=payment.currency,
+                v=format_money_ve(float(payment.amount or 0)),
+                reason=reason,
+            )
         ),
     )
     session.commit()

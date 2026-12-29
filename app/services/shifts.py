@@ -6,6 +6,7 @@ POS 第一笔交易会兜底自动开本人的班，
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timedelta
 from typing import Optional
@@ -18,6 +19,7 @@ from sqlmodel import Session, select
 from app.models import (
     CashMovement,
     CashRegisterSession,
+    Client,
     ClientPaymentAllocation,
     ClientPaymentRecord,
     Order,
@@ -25,7 +27,7 @@ from app.models import (
     _VENEZUELA_TZ,
 )
 from app.services import fx
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.devices import assert_device_ready
 from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
@@ -158,8 +160,12 @@ def _create_shift(
             operator_name or actor_name,
             "system",
             "TERMINAL_OVERRIDE",
-            f"Equipo {current_device_id()} vinculado a {current_device_register_code() or '-'} "
-            f"abrió caja con terminal explícito {tid}",
+            audit_detail(
+                'Equipo {v} vinculado a {v2} abrió caja con terminal explícito {tid}',
+                v=current_device_id(),
+                v2=current_device_register_code() or '-',
+                tid=tid,
+            ),
         )
 
     # 审计批次4.12 #11：终端号来自客户端，无法强校验；退而求其次做检测——
@@ -181,7 +187,11 @@ def _create_shift(
                     operator_name or actor_name,
                     "system",
                     "SHIFT_MULTI_TERMINAL_WARNING",
-                    f"Caja abierta en 3+ terminales el {day}: terminal actual {tid}",
+                    audit_detail(
+                        'Caja abierta en 3+ terminales el {day}: terminal actual {tid}',
+                        day=day,
+                        tid=tid,
+                    ),
                 )
     except Exception:
         pass
@@ -219,8 +229,13 @@ def reclaim_shift_terminal(
         actor_name,
         actor_role,
         "SHIFT_TERMINAL_RECLAIM",
-        f"Caja #{shift.id} reclamada por el terminal {tid} "
-        f"(antes: {old_tid or '-'}); operador {shift.operator}",
+        audit_detail(
+            'Caja #{id} reclamada por el terminal {tid} (antes: {v}); operador {operator}',
+            id=shift.id,
+            tid=tid,
+            v=old_tid or '-',
+            operator=shift.operator,
+        ),
     )
     session.flush()
     return shift
@@ -732,6 +747,64 @@ def apply_summary_to_shift(shift: CashRegisterSession, summary: dict) -> None:
     shift.system_usdt = float(channels["usdt"])
 
 
+SNAPSHOT_VERSION = 1
+
+
+def closed_snapshot(shift: CashRegisterSession) -> Optional[dict]:
+    """已关班次冻结的展示快照；没有快照（旧数据）返回 None。"""
+    raw = getattr(shift, "close_snapshot_json", None)
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def closed_snapshot_summary(shift: CashRegisterSession) -> Optional[dict]:
+    """已关班次回读冻结的 summary；旧数据无快照时返回 None 交给调用方兜底。"""
+    snap = closed_snapshot(shift)
+    if not snap:
+        return None
+    summary = snap.get("summary")
+    if not isinstance(summary, dict):
+        return None
+    out = dict(summary)
+    if snap.get("difference_usd") is not None:
+        out.setdefault("difference_usd", snap["difference_usd"])
+    return out
+
+
+def freeze_closed_snapshot(
+    session: Session,
+    shift: CashRegisterSession,
+    summary: dict,
+    *,
+    difference_usd: Optional[float] = None,
+) -> None:
+    """关班时把展示所需数据冻结落库（方案 B：签过字就不再漂移）。
+
+    审计页仍按当前单据重算并对比这份快照，属于显式核对，不走这里。
+    """
+    closed_at = parse_ve(shift.closed_at)
+    try:
+        scope_summary = build_scope_summary(session, shift, end_ve=closed_at)
+    except Exception:
+        logger.exception("关班快照：scope_summary 生成失败 shift_id=%s", shift.id)
+        scope_summary = []
+    receivable = session.exec(select(func.coalesce(func.sum(Client.debt), 0))).one()
+    payload = {
+        "version": SNAPSHOT_VERSION,
+        "summary": summary,
+        "scope_summary": scope_summary,
+        "receivable_usd": round(float(receivable or 0), 2),
+    }
+    if difference_usd is not None:
+        payload["difference_usd"] = round(float(difference_usd), 2)
+    shift.close_snapshot_json = json.dumps(payload, ensure_ascii=False, default=str)
+
+
 CLOSING_STALE_SECONDS = 120
 
 
@@ -860,6 +933,7 @@ def close_shift(
         shift.opening_float_pending = False
         shift.notes = notes or ""
         shift.status = "CLOSED"
+        freeze_closed_snapshot(session, shift, summary, difference_usd=difference_usd)
         session.add(shift)
         session.flush()
     except Exception:
@@ -963,6 +1037,7 @@ def close_cash_shift(
         shift.opening_float_pending = False
         shift.notes = (notes or "").strip() or "Cierre diario de caja"
         shift.status = "CLOSED"
+        freeze_closed_snapshot(session, shift, summary, difference_usd=difference_usd)
         session.add(shift)
         session.flush()
     except Exception:

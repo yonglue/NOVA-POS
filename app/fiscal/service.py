@@ -40,7 +40,7 @@ from app.fiscal.drivers.base import (
 )
 from app.fiscal.drivers.factory import build_driver
 from app.fiscal.drivers.registry import get_driver_capabilities
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.client_tax import (
     SPECIAL_TAX_AGENT_TYPES,
     effective_tax_agent_type as _client_tax_agent_type,
@@ -991,7 +991,11 @@ def issue_order_invoice(
                 actor,
                 actor_role,
                 "FISCAL_FAILOVER",
-                f"{terminal.code} sin conexión; se reintenta en {standby.code}",
+                audit_detail(
+                    '{code} sin conexión; se reintenta en {code2}',
+                    code=terminal.code,
+                    code2=standby.code,
+                ),
             )
             session.add(
                 FiscalEvent(
@@ -1163,7 +1167,12 @@ def issue_real_invoice(
             actor,
             actor_role,
             action,
-            f"{doc.status} para {order.order_no}{suffix}",
+            audit_detail(
+                '{status} para {order_no}{suffix}',
+                status=doc.status,
+                order_no=order.order_no,
+                suffix=suffix,
+            ),
         )
 
     driver = None
@@ -1277,14 +1286,13 @@ def issue_real_invoice(
                             username="sistema",
                             role="system",
                             action="fiscal.igtf.flag_restore_failed",
-                            details=json.dumps(
-                                {
-                                    "terminal_id": terminal.id,
-                                    "order_id": order.id,
-                                    "expected": restore_flag,
-                                    "actual": current,
-                                },
-                                ensure_ascii=False,
+                            details=audit_detail(
+                                "Restauración del flag 50 fallida: terminal {terminal_id}, "
+                                "pedido {order_id}, esperado {expected}, actual {actual}",
+                                terminal_id=terminal.id,
+                                order_id=order.id,
+                                expected=restore_flag,
+                                actual=current,
                             ),
                         )
                         session.commit()
@@ -1614,7 +1622,12 @@ def _credit_note_audit(
         actor,
         actor_role,
         action,
-        f"{doc.status} NC de {parent.fiscal_invoice_no or parent.id}{suffix}",
+        audit_detail(
+            '{status} NC de {v}{suffix}',
+            status=doc.status,
+            v=parent.fiscal_invoice_no or parent.id,
+            suffix=suffix,
+        ),
     )
 
 

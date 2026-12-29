@@ -150,7 +150,7 @@ def update_install(
     """用已校验的安装包启动静默升级；服务会很快停止，安装完成后自动重启。"""
     from app import config as app_config
     from app.services import auto_update
-    from app.services.audit import log_action
+    from app.services.audit import audit_detail, log_action
 
     if not auto_update.is_supported():
         raise HTTPException(status_code=400, detail="auto_update_unsupported")
@@ -170,7 +170,10 @@ def update_install(
         username=actor.username,
         role=actor.role,
         action="UPDATE_INSTALL",
-        details=f"Inició la instalación de la actualización v{state.get('version') or ''}".strip(),
+        details=audit_detail(
+            "Inició la instalación de la actualización v{version}",
+            version=state.get("version") or "",
+        ),
     )
     session.commit()
     return state
@@ -227,7 +230,7 @@ def download_diagnostics(
 ):
     """一键诊断包：脱敏配置 + 最近日志 + 打印机清单，供远程排查。"""
     from app import config as app_config
-    from app.services.audit import log_action
+    from app.services.audit import audit_detail, log_action
     from app.services.diagnostics import build_diagnostics_zip
 
     data, filename = build_diagnostics_zip(
@@ -239,7 +242,7 @@ def download_diagnostics(
         username=actor.username,
         role=actor.role,
         action="DIAGNOSTICS_EXPORT",
-        details=f"Descargó paquete de diagnóstico ({filename})",
+        details=audit_detail('Descargó paquete de diagnóstico ({filename})', filename=filename),
     )
     session.commit()
     return Response(

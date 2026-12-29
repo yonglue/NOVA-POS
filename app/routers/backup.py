@@ -11,7 +11,7 @@ from app.services.db_restore import start_restore_async, get_restore_state
 from app.i18n import t
 from app.deps import Actor, get_current_actor, RequirePermission
 from app.database import get_session
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 
 router = APIRouter(tags=["备份"])
 
@@ -35,7 +35,7 @@ def trigger_manual_backup(
     if success:
         log_action(
             session=session, username=actor.username, role=actor.role,
-            action="BACKUP_CREATE", details="Ejecutó un respaldo manual completo (base + imágenes)",
+            action="BACKUP_CREATE", details=audit_detail('Ejecutó un respaldo manual completo (base + imágenes)'),
         )
         session.commit()
         return {"status": "success", "message": "Backup manual exitoso"}
@@ -133,7 +133,7 @@ async def upload_restore_backup(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="BACKUP_RESTORE_UPLOAD",
-        details=f"Inició restauración desde archivo: {safe_name}",
+        details=audit_detail('Inició restauración desde archivo: {safe_name}', safe_name=safe_name),
     )
     session.commit()
 
@@ -170,7 +170,7 @@ def restore_backup(
     log_action(
         session=session, username=actor.username, role=actor.role,
         action="BACKUP_RESTORE",
-        details=f"Inició restauración desde respaldo: {safe_name}",
+        details=audit_detail('Inició restauración desde respaldo: {safe_name}', safe_name=safe_name),
     )
     session.commit()
 

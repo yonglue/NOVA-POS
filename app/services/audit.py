@@ -1,12 +1,38 @@
 """操作审计日志。"""
 
 import json
-from typing import Any, Mapping, Optional
+from dataclasses import dataclass, field
+from typing import Any, Mapping, Optional, Union
 
 from sqlalchemy import or_
 from sqlmodel import Session
 
 from app.models import AuditLog
+
+
+@dataclass(frozen=True)
+class AuditDetail:
+    """结构化审计详情：template 是西语源模板（{name} 占位），params 是渲染参数。
+
+    写入时同时把 template/params 存库，并在 details 里渲染一份西语文本
+    （搜索、CSV 导出与旧接口兜底）；前端按当前语言用词库渲染 template。
+    """
+
+    template: str
+    params: dict = field(default_factory=dict)
+
+    def render_es(self) -> str:
+        if not self.params:
+            return self.template
+        try:
+            return self.template.format(**self.params)
+        except (KeyError, IndexError, ValueError):
+            return self.template
+
+
+def audit_detail(template: str, **params: Any) -> AuditDetail:
+    """构造结构化审计详情；金额等参数先用 format_money_ve() 转成委内瑞拉格式文本。"""
+    return AuditDetail(template=template, params=params)
 
 
 def request_client_ip(request: Any) -> Optional[str]:
@@ -79,7 +105,7 @@ def log_action(
     username: str,
     role: str,
     action: str,
-    details: str,
+    details: Union[str, AuditDetail],
     before: Optional[Mapping[str, Any]] = None,
     after: Optional[Mapping[str, Any]] = None,
     ip_address: Optional[str] = None,
@@ -92,11 +118,22 @@ def log_action(
     before/after 只传「被改动的字段」：编辑类接口用 diff_fields() 算好再传，
     列表类/动作类日志保持为空。
     """
+    if isinstance(details, AuditDetail):
+        details_text = details.render_es()
+        detail_template = details.template
+        detail_params_json = _dump(details.params)
+    else:
+        details_text = str(details or "")
+        detail_template = None
+        detail_params_json = None
+
     entry = AuditLog(
         username=username,
         role=role,
         action=action,
-        details=details,
+        details=details_text,
+        detail_template=detail_template,
+        detail_params_json=detail_params_json,
         before_json=_dump(before),
         after_json=_dump(after),
         ip_address=(str(ip_address).strip()[:64] or None) if ip_address else None,

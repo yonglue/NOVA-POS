@@ -18,6 +18,7 @@ from sqlalchemy import cast, func, Numeric, Float, or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.fiscal.constants import (
@@ -28,7 +29,7 @@ from app.fiscal.constants import (
 from app.i18n import t
 from app.models import CashRegisterSession, Client, HeldOrder, Order, OrderItem, _VENEZUELA_TZ
 from app.schemas import POSOrderCreatePayload
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.idempotency import payload_fingerprint
 from app.services.numbering import make_order_no
 from app.services.pos_order_calculation import compute_order_totals
@@ -443,27 +444,42 @@ def create_pos_order(
 
         log_action(
             session, actor.username, actor.role, "POS_ORDER",
-            f"POS venta completada, N°: {order_no}, Bruto: ${total_gross:.2f}, "
-            f"Descuento: {discount_percent}% / ${total_discount:.2f}, "
-            f"Base: ${total_base:.2f}, IVA: ${total_tax:.2f}, "
-            f"IGTF: ${igtf_amount:.2f}, Total: ${total_usd:.2f}"
+            audit_detail(
+                'POS venta completada, N°: {order_no}, Bruto: ${total_gross}, Descuento: {discount_percent}% / ${total_discount}, Base: ${total_base}, IVA: ${total_tax}, IGTF: ${igtf_amount}, Total: ${total_usd}',
+                order_no=order_no,
+                total_gross=format_money_ve(total_gross),
+                discount_percent=discount_percent,
+                total_discount=format_money_ve(total_discount),
+                total_base=format_money_ve(total_base),
+                total_tax=format_money_ve(total_tax),
+                igtf_amount=format_money_ve(igtf_amount),
+                total_usd=format_money_ve(total_usd),
+            )
         )
         if price_approver:
             log_action(
                 session, actor.username, actor.role, "POS_BELOW_COST_APPROVED",
-                f"Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}"
+                audit_detail(
+                    'Venta bajo costo autorizada, N°: {order_no}, autorizado por: {price_approver}',
+                    order_no=order_no,
+                    price_approver=price_approver,
+                )
             )
 
         if manual_price_approver:
             price_lines = "; ".join(
-                f"{row['code']}: {row['catalog_price']:.2f}->{row['submitted_price']:.2f}"
+                f"{row['code']}: {format_money_ve(row['catalog_price'])}->{format_money_ve(row['submitted_price'])}"
                 for row in manual_price_overrides
             )
             log_action(
                 session, actor.username, actor.role, "POS_MANUAL_PRICE_APPROVED",
-                f"Precio manual autorizado, N°: {order_no}, "
-                f"autorizado por: {manual_price_approver}, "
-                f"motivo: {manual_price_reason or '-'}, líneas: {price_lines}",
+                audit_detail(
+                    'Precio manual autorizado, N°: {order_no}, autorizado por: {manual_price_approver}, motivo: {v}, líneas: {price_lines}',
+                    order_no=order_no,
+                    manual_price_approver=manual_price_approver,
+                    v=manual_price_reason or '-',
+                    price_lines=price_lines,
+                ),
             )
 
         session.commit()

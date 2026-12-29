@@ -26,12 +26,13 @@ from app.deps import Actor, RequirePermission
 from app.i18n import t
 from app.models import InventoryTransaction, OrderItem, Product
 from app.schemas import BulkPartCreateRequest, PartCreate, PartUpdate
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.data_visibility import can_read_cost
 from app.services.internal_codes import allocate_internal_code
 from app.services.parts_import import PART_CODE_HEADERS, PART_NAME_HEADERS, norm_key, parse_parts_file
 from app.services.quantity import assert_qty_for_unit, qty
+from app.utils.formatting import format_money_ve
 
 
 logger = logging.getLogger(__name__)
@@ -66,12 +67,19 @@ def _log_low_margin(
         return
     margin_pct = (price - cost) / cost * 100
     if can_read_cost(actor):
-        details = (
-            f"Precio regular bajo costo: {name} ({code}) "
-            f"precio: ${price:.2f}, costo: ${cost:.2f}, margen: {margin_pct:.2f}%"
+        details = audit_detail(
+            "Precio regular bajo costo: {name} ({code}) "
+            "precio: ${price}, costo: ${cost}, margen: {margin}%",
+            name=name,
+            code=code,
+            price=format_money_ve(price),
+            cost=format_money_ve(cost),
+            margin=format_money_ve(margin_pct),
         )
     else:
-        details = f"Precio regular bajo costo: {name} ({code})"
+        details = audit_detail(
+            "Precio regular bajo costo: {name} ({code})", name=name, code=code
+        )
     log_action(
         session=session,
         username=actor.username,
@@ -318,13 +326,25 @@ def _create_part_impl(
                     reason="Carga inicial",
                 )
             )
-        cost_detail = f"${d_cost_price}" if can_read_cost(actor) else "oculto"
+        cost_detail = (
+            f"${format_money_ve(d_cost_price)}" if can_read_cost(actor) else "oculto"
+        )
         log_action(
             session=session,
             username=actor.username,
             role=actor.role,
             action="CREATE_PART",
-            details=f"Producto agregado: {name} (Código: {code}, Código interno: {new_part.internal_code}, IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: {cost_detail})",
+            details=audit_detail(
+                "Producto agregado: {name} (Código: {code}, Código interno: {internal_code}, "
+                "IVA: {tax_rate}, stock: {stock}, precio: ${price}, costo: {cost_detail_i18n})",
+                name=name,
+                code=code,
+                internal_code=new_part.internal_code,
+                tax_rate=tax_rate,
+                stock=stock,
+                price=format_money_ve(price),
+                cost_detail_i18n=cost_detail,
+            ),
         )
         _log_low_margin(
             session,
@@ -642,7 +662,11 @@ def create_parts_bulk(
             username=actor.username,
             role=actor.role,
             action="BULK_CREATE_PARTS",
-            details=f"Creó {len(pending)} productos en lote; omitió {len(skipped)} filas (stock inicial 0)",
+            details=audit_detail(
+                'Creó {pending_len} productos en lote; omitió {skipped_len} filas (stock inicial 0)',
+                pending_len=len(pending),
+                skipped_len=len(skipped),
+            ),
         )
     try:
         session.commit()
@@ -907,7 +931,25 @@ def _update_part_impl(
             username=actor.username,
             role=actor.role,
             action="UPDATE_PART",
-            details=f"Producto actualizado: {name} (Código: {code}, Código interno: {part.internal_code or '—'}, IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_price if can_read_cost(actor) else 'oculto'})",
+            details=audit_detail(
+                "Producto actualizado: {name} (Código: {code}, Código interno: {internal_code}, "
+                "IVA: {tax_rate}, stock: {updated_stock}, precio: ${price}, costo: {cost_detail_i18n})",
+                name=name,
+                code=code,
+                internal_code=part.internal_code or "—",
+                tax_rate=tax_rate,
+                updated_stock=updated_stock,
+                price=format_money_ve(price),
+                cost_detail_i18n=(
+                    f"${format_money_ve(cost_price)}"
+                    if can_read_cost(actor) and cost_price not in (None, "")
+                    else (
+                        f"${format_money_ve(part.cost_price or 0)}"
+                        if can_read_cost(actor)
+                        else "oculto"
+                    )
+                ),
+            ),
         )
         _log_low_margin(
             session,
@@ -1087,7 +1129,11 @@ def delete_part(
             username=actor.username,
             role=actor.role,
             action="ARCHIVE_PART",
-            details=f"Producto archivado por historial: {part_name} (ID: {part_id})",
+            details=audit_detail(
+                'Producto archivado por historial: {part_name} (ID: {part_id})',
+                part_name=part_name,
+                part_id=part_id,
+            ),
         )
         session.commit()
         return {
@@ -1102,7 +1148,11 @@ def delete_part(
             username=actor.username,
             role=actor.role,
             action="DELETE_PART",
-            details=f"Producto eliminado: {part_name} (ID: {part_id})",
+            details=audit_detail(
+                'Producto eliminado: {part_name} (ID: {part_id})',
+                part_name=part_name,
+                part_id=part_id,
+            ),
         )
         session.commit()
     except IntegrityError:
@@ -1118,7 +1168,11 @@ def delete_part(
             username=actor.username,
             role=actor.role,
             action="ARCHIVE_PART",
-            details=f"Producto archivado por FK: {part_name} (ID: {part_id})",
+            details=audit_detail(
+                'Producto archivado por FK: {part_name} (ID: {part_id})',
+                part_name=part_name,
+                part_id=part_id,
+            ),
         )
         session.commit()
         return {

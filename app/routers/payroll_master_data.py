@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import (
@@ -25,7 +26,7 @@ from app.models import (
     PayrollProfileVersion,
     StaffUser,
 )
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.employees import ensure_employee_for_user
 from app.services.payroll_format import (
     money as _money,
@@ -431,8 +432,16 @@ def upsert_profile(
         role=getattr(actor, "role", "user"),
         action="UPSERT_PAYROLL_PROFILE",
         details=(
-            f"Perfil salarial {employee.employee_code} ({employee.full_name}): "
-            f"{salary_type} {currency} {base_salary:.2f} · {pay_frequency} · activo={profile.is_active}"
+            audit_detail(
+                'Perfil salarial {employee_code} ({full_name}): {salary_type} {currency} {base_salary} · {pay_frequency} · activo={is_active}',
+                employee_code=employee.employee_code,
+                full_name=employee.full_name,
+                salary_type=salary_type,
+                currency=currency,
+                base_salary=format_money_ve(base_salary),
+                pay_frequency=pay_frequency,
+                is_active=profile.is_active,
+            )
         ),
     )
     session.commit()
@@ -583,7 +592,13 @@ def create_parameter(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="CREATE_PAYROLL_PARAMETER",
-        details=f"{parameter.code} {parameter.effective_from} v{parameter.version} = {parameter.value}",
+        details=audit_detail(
+            '{code} {effective_from} v{version} = {value}',
+            code=parameter.code,
+            effective_from=parameter.effective_from,
+            version=parameter.version,
+            value=parameter.value,
+        ),
     )
     session.commit()
     session.refresh(parameter)
@@ -624,7 +639,12 @@ def activate_parameter(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="ACTIVATE_PAYROLL_PARAMETER",
-        details=f"{parameter.code} {parameter.effective_from} v{parameter.version}",
+        details=audit_detail(
+            '{code} {effective_from} v{version}',
+            code=parameter.code,
+            effective_from=parameter.effective_from,
+            version=parameter.version,
+        ),
     )
     session.commit()
     session.refresh(parameter)
@@ -663,7 +683,13 @@ def create_concept(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="CREATE_PAYROLL_CONCEPT",
-        details=f"{concept.code} · {concept.kind} · {concept.calculation} {concept.value}",
+        details=audit_detail(
+            '{code} · {kind} · {calculation} {value}',
+            code=concept.code,
+            kind=concept.kind,
+            calculation=concept.calculation,
+            value=concept.value,
+        ),
     )
     session.commit()
     session.refresh(concept)
@@ -699,7 +725,7 @@ def update_concept(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="UPDATE_PAYROLL_CONCEPT",
-        details=f"{concept.code} · activo={concept.is_active}",
+        details=audit_detail('{code} · activo={is_active}', code=concept.code, is_active=concept.is_active),
     )
     session.commit()
     session.refresh(concept)
@@ -730,7 +756,7 @@ def delete_concept(
         username=actor.username,
         role=getattr(actor, "role", "user"),
         action="DELETE_PAYROLL_CONCEPT",
-        details=concept_code,
+        details=audit_detail("{code}", code=concept_code),
     )
     session.commit()
     return {"status": "success"}

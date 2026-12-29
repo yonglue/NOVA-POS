@@ -7,8 +7,10 @@ import json
 from typing import Optional, Sequence, Tuple
 from sqlalchemy import func, cast, Numeric, Float
 from sqlmodel import Session, select, update
+from app.utils.formatting import format_money_ve
 from app.models import Client, Order, ClientPaymentRecord, ClientPaymentAllocation, OrderRefundRecord
 from app.services.aging import utc_to_ve_date
+from app.services.audit import AuditDetail, audit_detail
 from app.schemas import ClientPaymentPayload
 from app.i18n import t
 from fastapi import HTTPException
@@ -89,7 +91,11 @@ def deduct_debt_atomic(session: Session, client: Client, amount_usd_eq: Decimal)
     if amount_usd_eq > current_debt_dec:
         raise HTTPException(
             status_code=400,
-            detail=t("CLIENT_REPAY_EXCEEDED", amount=f"{amount_usd_eq:.2f}", debt=f"{client.debt:.2f}")
+            detail=t(
+                "CLIENT_REPAY_EXCEEDED",
+                amount=format_money_ve(amount_usd_eq),
+                debt=format_money_ve(client.debt),
+            )
         )
 
     updated = session.exec(
@@ -295,14 +301,19 @@ def build_payment_record_and_log(
     bcv_rate: Decimal,
     shift_id: Optional[int] = None,
     operator: str = "",
-) -> Tuple[ClientPaymentRecord, str]:
+) -> Tuple[ClientPaymentRecord, AuditDetail]:
     """生成流水记录对象与审计日志字符串"""
     if payload.splits and len(payload.splits) > 0:
         detail_str = ", ".join([f"{s.method}: {s.amount}" for s in payload.splits])
         record_method = "Pago_Mixto"
         record_notes = f"[{detail_str} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = ""
-        log_details = f"Pago mixto del cliente {client.name}: {detail_str} (equivalente a ${amount_usd_eq:.2f} USD)"
+        log_details = audit_detail(
+            "Pago mixto del cliente {client}: {detail} (equivalente a ${amount} USD)",
+            client=client.name,
+            detail=detail_str,
+            amount=format_money_ve(amount_usd_eq),
+        )
         payment_splits = json.dumps(
             [
                 {
@@ -322,7 +333,13 @@ def build_payment_record_and_log(
         record_method = payload.payment_method or "Cash_USD"
         record_notes = f"[{curr} 原币: {payload.amount_paid} | 汇率: {bcv_rate}] {payload.notes or ''}"
         record_ref = payload.reference_no or ""
-        log_details = f"Pago recibido de {client.name}: {payload.amount_paid} {curr} (equivalente a ${amount_usd_eq:.2f} USD)"
+        log_details = audit_detail(
+            "Pago recibido de {client}: {paid} {currency} (equivalente a ${amount} USD)",
+            client=client.name,
+            paid=payload.amount_paid,
+            currency=curr,
+            amount=format_money_ve(amount_usd_eq),
+        )
         payment_splits = None
         original_currency = curr
         original_amount = float(payload.amount_paid or 0)

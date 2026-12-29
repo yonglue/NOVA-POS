@@ -29,7 +29,7 @@ from sqlmodel import Session, select
 from app.database import get_session
 from app.deps import Actor, RequirePermission
 from app.models import Client, Order, PurchaseOrder, Supplier, VENEZUELA_TZ
-from app.services.audit import log_action
+from app.services.audit import audit_detail, log_action
 from app.services.client_tax import ClientTaxIdentityError, normalize_client_tax_identity
 from app.services.fx import get_effective_rate
 from app.services.opening_balances import (
@@ -632,8 +632,14 @@ async def import_clients(
                     role=actor.role,
                     action="IMPORT_CLIENTS",
                     details=(
-                        f"Importación de clientes: creados={created}, actualizados={updated}, "
-                        f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                        audit_detail(
+                            'Importación de clientes: creados={created}, actualizados={updated}, omitidos={skipped}, documentos_iniciales={opening_count}, errores={errors_len}',
+                            created=created,
+                            updated=updated,
+                            skipped=skipped,
+                            opening_count=opening_count,
+                            errors_len=len(errors),
+                        )
                     ),
                 )
                 session.commit()
@@ -793,8 +799,14 @@ async def import_suppliers(
                     role=actor.role,
                     action="IMPORT_SUPPLIERS",
                     details=(
-                        f"Importación de proveedores: creados={created}, actualizados={updated}, "
-                        f"omitidos={skipped}, documentos_iniciales={opening_count}, errores={len(errors)}"
+                        audit_detail(
+                            'Importación de proveedores: creados={created}, actualizados={updated}, omitidos={skipped}, documentos_iniciales={opening_count}, errores={errors_len}',
+                            created=created,
+                            updated=updated,
+                            skipped=skipped,
+                            opening_count=opening_count,
+                            errors_len=len(errors),
+                        )
                     ),
                 )
                 session.commit()

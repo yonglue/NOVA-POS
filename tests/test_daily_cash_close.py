@@ -235,3 +235,69 @@ def test_daily_cash_without_shift_still_shows_day_movement(
     assert data["channels"]["cashUsd"]["expected"] is None
     assert data["channels"]["cashUsd"]["actual"] == 250.0
     assert data["day"]["total_sales_usd"] == 250.0
+
+
+@pytest.mark.no_drawer
+def test_closed_shift_reads_frozen_snapshot_after_late_order(
+    client: TestClient, session: Session
+):
+    """方案 B：已关班次详情/日结/打印回读快照，关班后补录单据不让签字数字漂移；审计页仍显式重算。"""
+    from tests.shift_helpers import open_cash_shift
+
+    shift_id = open_cash_shift(client)["shift"]["id"]
+    session.add(
+        _order(
+            order_no="TK-DAILY-0101",
+            shift_id=shift_id,
+            payment_splits=json.dumps({"cashUsd": 100}),
+            created_at=datetime.now(_VENEZUELA_TZ).replace(tzinfo=None) - timedelta(seconds=2),
+        )
+    )
+    session.commit()
+
+    closed = client.post(
+        "/api/pos/cash-close/close",
+        json={
+            "actual_cash_usd": 100,
+            "actual_cash_bs": 0,
+            "difference_reason": "",
+            "notes": "Snapshot",
+        },
+    )
+    assert closed.status_code == 200, closed.text
+    closed_at = datetime.strptime(closed.json()["shift"]["closed_at"], "%Y-%m-%d %H:%M:%S")
+    assert closed.json()["day"]["retail_sales_usd"] == 100
+    assert closed.json()["channels"]["cashUsd"]["expected"] == 100
+
+    # 关班后补录一张仍挂在本班、时间落在关账窗口内的单：按单据重算会变成 150。
+    session.add(
+        _order(
+            order_no="TK-DAILY-0102",
+            shift_id=shift_id,
+            base_amount_usd=50.0,
+            total_usd=50.0,
+            total_bs=45000.0,
+            paid_at_sale_usd=50.0,
+            paid_amount_usd=50.0,
+            payment_splits=json.dumps({"cashUsd": 50}),
+            created_at=closed_at - timedelta(seconds=1),
+        )
+    )
+    session.commit()
+
+    frozen = client.get(f"/api/pos/cash-close?shift_id={shift_id}").json()
+    assert frozen["day"]["retail_sales_usd"] == 100
+    assert frozen["day"]["total_sales_usd"] == 100
+    assert frozen["channels"]["cashUsd"]["expected"] == 100
+    assert frozen["cash"]["expected_usd"] == 100
+    assert frozen["cash"]["difference_usd"] == 0
+    assert frozen["scope_summary"][-1]["net_sales_usd"] == 100
+
+    summary = client.get(f"/api/pos/shifts/{shift_id}/summary").json()
+    assert summary["summary"]["summary"]["total_sales_usd"] == 100
+
+    # 审计页保留「签账 vs 重算 vs 实盘」：签账 100，重算 150，差异可见。
+    audit = client.get(f"/api/pos/shifts/{shift_id}/audit").json()
+    cash = next(row for row in audit["channels"] if row["key"] == "cashUsd")
+    assert cash["booked"] == 100, cash
+    assert cash["recomputed"] == 150, cash

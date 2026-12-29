@@ -53,8 +53,12 @@ def can_read_shift(actor: Actor, record: CashRegisterSession) -> bool:
 
 
 def shift_payload(session: Session, shift: CashRegisterSession, end_ve=None) -> dict:
+    # 已关班次回读关班时冻结的快照；只有旧数据没有快照时才按单据重算兜底。
+    summary = shifts.closed_snapshot_summary(shift) if shift.status == "CLOSED" else None
+    if summary is None:
+        summary = shifts.build_shift_summary(session, shift, end_ve=end_ve)
     return {
         "shift": shift,
-        "summary": shifts.build_shift_summary(session, shift, end_ve=end_ve),
+        "summary": summary,
         "movements": shifts.list_movements(session, shift),
     }

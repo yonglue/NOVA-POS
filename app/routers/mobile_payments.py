@@ -24,6 +24,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from app.utils.formatting import format_money_ve
 from app.config import IS_MIRROR
 from app.database import get_session
 from app.deps import Actor, get_current_actor
@@ -31,7 +32,7 @@ from app.models import Client, ClientPaymentRecord, Order
 from app.schemas import ClientPaymentPayload
 from app.services import client_repayment as repayment
 from app.services import fx
-from app.services.audit import log_action
+from app.services.audit import AuditDetail, log_action
 from app.services.mobile_payment_store import (
     create_payment,
     get_payment,
@@ -234,7 +235,7 @@ def _build_row(
     if amount_usd - debt > Decimal("0.01"):
         raise HTTPException(
             status_code=400,
-            detail=f"El monto (${amount_usd:.2f}) supera la deuda del cliente (${debt:.2f}).",
+            detail=f"El monto (${format_money_ve(amount_usd)}) supera la deuda del cliente (${format_money_ve(debt)}).",
         )
     _validate_target_order(session, client, payload.target_order_id, amount_usd)
 
@@ -286,7 +287,7 @@ def apply_payment_row(session: Session, row: dict, *, audit_role: str = "admin")
     if amount_usd - debt > Decimal("0.01"):
         raise HTTPException(
             status_code=400,
-            detail=f"El monto (${amount_usd:.2f}) supera la deuda actual (${debt:.2f}).",
+            detail=f"El monto (${format_money_ve(amount_usd)}) supera la deuda actual (${format_money_ve(debt)}).",
         )
 
     currency = str(row["currency"]).upper()
@@ -369,9 +370,16 @@ def apply_payment_row(session: Session, row: dict, *, audit_role: str = "admin")
         username=str(row["created_by"]),
         role=audit_role,
         action="MOBILE_PAYMENT",
-        details=(
-            f"{log_details} | Origen: móvil | request_id={request_id} | "
-            f"recibo=MOV-{payment_record.id:06d}"
+        details=AuditDetail(
+            template=(
+                log_details.template
+                + " | Origen: móvil | request_id={request_id} | recibo=MOV-{receipt}"
+            ),
+            params={
+                **log_details.params,
+                "request_id": request_id,
+                "receipt": f"{payment_record.id:06d}",
+            },
         ),
     )
     session.commit()
