@@ -11,7 +11,10 @@ export const PHRASEBOOK = {
   "Tiendas autorizadas": { zh: "授权门店", en: "Authorized stores" },
   "Vincule una cuenta de sistema para asignar tiendas autorizadas.": { zh: "请先关联系统账号，再分配授权门店。", en: "Link a system account to assign authorized stores." },
   "Sin tiendas marcadas, el usuario solo podrá operar la tienda principal S01.": { zh: "不勾选门店时，该用户只能操作主店 S01。", en: "With no stores selected, the user can only operate the main store S01." },
-  "En uso": { zh: "使用中", en: "In use" },
+
+  "Igual que la cuenta": { zh: "同账号默认", en: "Same as account" },
+  "Rol en esta tienda": { zh: "该门店角色", en: "Role at this store" },
+  "Permisos en esta tienda": { zh: "该门店权限", en: "Permissions at this store" },  "En uso": { zh: "使用中", en: "In use" },
   "Usar tienda": { zh: "切换到该店", en: "Use store" },
   "Sucursales y almacenes": { zh: "门店与仓库", en: "Branches & warehouses" },
   "Cada tienda tiene su propio almacén de venta y libro contable. Los almacenes centrales o regionales se usan para abastecer a las tiendas.": { zh: "每家门店有自己的销售仓和账套；总部仓或区域仓用于给门店供货。", en: "Each store has its own sales warehouse and ledger. Central or regional warehouses supply the stores." },

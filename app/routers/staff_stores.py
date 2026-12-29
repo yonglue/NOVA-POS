@@ -47,7 +47,7 @@ def put_employee_stores(
         session,
         employee_id,
         payload.store_ids,
-        grants=[g.model_dump() for g in payload.stores] if payload.stores is not None else None,
+        grants=[g.model_dump(exclude_unset=True) for g in payload.stores] if payload.stores is not None else None,
     )
     log_action(
         session,

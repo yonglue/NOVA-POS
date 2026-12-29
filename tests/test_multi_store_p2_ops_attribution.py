@@ -9,6 +9,7 @@ import json
 
 from app.models import (
     AdminUser,
+    Employee,
     Expense,
     InventoryTransaction,
     Product,
@@ -133,3 +134,34 @@ def test_staff_store_permissions_override_by_store(real_auth_client, session):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200
+
+
+def test_put_employee_stores_supports_per_store_role_permissions(client, session):
+    default_store, _wh, _ledger = ensure_default_context(session)
+    store2 = Store(code="S02", name="Sucursal Dos", is_active=True)
+    staff = StaffUser(username="emp_multi", password_hash="x", role="cashier", permissions_json='["pos:checkout"]')
+    session.add_all([store2, staff])
+    session.commit()
+    session.refresh(store2)
+    session.refresh(staff)
+    emp = Employee(employee_code="EMP-M1", full_name="Multi Store", user_id=staff.id)
+    session.add(emp)
+    session.commit()
+    session.refresh(emp)
+
+    resp = client.put(
+        f"/api/employees/{emp.id}/stores",
+        json={
+            "stores": [
+                {"store_id": default_store.id, "role": "manager", "permissions": ["financial:view"]},
+                {"store_id": store2.id, "role": "cashier", "permissions": ["pos:checkout"]},
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    by_id = {row["id"]: row for row in data["stores"]}
+    assert by_id[default_store.id]["role"] == "manager"
+    assert by_id[default_store.id]["permissions"] == ["financial:view"]
+    assert by_id[store2.id]["role"] == "cashier"
+    assert by_id[store2.id]["permissions"] == ["pos:checkout"]
