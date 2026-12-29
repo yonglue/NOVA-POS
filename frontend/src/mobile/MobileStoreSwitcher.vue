@@ -1,26 +1,24 @@
 <template>
-  <div v-if="visible" class="shrink-0 border-b border-line bg-surface px-4 py-1.5" data-testid="mobile-store-switcher">
+  <div v-if="visible" class="flex min-w-0 justify-center" data-testid="mobile-store-switcher">
     <button
       type="button"
-      class="flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface-raised px-3 text-left active:bg-surface-muted"
+      class="flex min-w-0 max-w-full items-center justify-center gap-1 rounded-full px-2 py-1 text-left active:bg-surface-muted/80"
       :aria-label="$tv('Cambiar tienda')"
       data-testid="mobile-store-switcher-btn"
       @click="sheetOpen = true"
     >
-      <span class="flex min-w-0 items-center gap-2">
-        <StoreIcon :size="15" class="shrink-0 text-accent" />
-        <span class="min-w-0 truncate text-xs font-bold text-primary">
-          <template v-if="allStoresMode">
-            <span>{{ $tv("Todas las tiendas") }}</span>
-          </template>
-          <template v-else>
-            <span class="font-mono text-accent">{{ currentStore?.code }}</span>
-            <span v-if="currentStore?.name"> · {{ currentStore.name }}</span>
-            <span v-else-if="!loading">{{ $tv("Seleccionar tienda") }}</span>
-          </template>
-        </span>
+      <span class="min-w-0 truncate text-base font-black leading-tight text-primary">
+        <template v-if="allStoresMode">
+          {{ $tv("Todas las tiendas") }}
+        </template>
+        <template v-else-if="currentStore">
+          {{ currentStore.name }}
+        </template>
+        <template v-else>
+          {{ fallbackName || $tv("Seleccionar tienda") }}
+        </template>
       </span>
-      <ChevronDown :size="15" class="shrink-0 text-muted" />
+      <ChevronDown :size="16" class="shrink-0 text-accent" />
     </button>
 
     <MobileBottomSheet
@@ -83,11 +81,12 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { Building2, Check, ChevronDown, Store as StoreIcon } from "lucide-vue-next";
+import { Building2, Check, ChevronDown } from "lucide-vue-next";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import { apiFetch, getActiveStoreId, setActiveStoreId } from "../utils/api";
 import { t } from "../composables/useI18n";
 
+const props = defineProps({ fallbackName: { type: String, default: "" } });
 const stores = ref([]);
 const allStoresAllowed = ref(false);
 const loading = ref(true);
@@ -99,7 +98,7 @@ const currentStore = computed(() =>
   stores.value.find((store) => String(store.id) === String(activeStoreId.value)) || null,
 );
 const allStoresMode = computed(() => String(activeStoreId.value) === "ALL");
-const visible = computed(() => loading.value || allStoresAllowed.value || stores.value.length > 1);
+const visible = computed(() => loading.value || allStoresAllowed.value || stores.value.length > 0 || Boolean(props.fallbackName));
 
 async function loadStores() {
   loading.value = true;

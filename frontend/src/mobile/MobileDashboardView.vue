@@ -1,18 +1,10 @@
 <template>
   <div class="min-h-full bg-surface-raised pb-24">
-    <MobileStoreSwitcher />
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
         <template #center>
-          <p
-            v-if="storeName"
-            class="truncate text-center text-base font-black leading-tight text-primary"
-            :title="storeName"
-            data-testid="mobile-header-company"
-          >
-            {{ storeName }}
-          </p>
+          <MobileStoreSwitcher :fallback-name="storeName" />
         </template>
         <template #right>
           <button
