@@ -32,6 +32,19 @@
       class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
     ></div>
 
+    <!-- 非首页轻量门店上下文（只显示，不提供切换入口，避免误以为可在此改店） -->
+    <div
+      v-if="!allStoresMode && activeTab !== 'home' && currentStore"
+      class="flex shrink-0 items-center justify-center border-b border-line/50 bg-surface-raised px-4 py-1"
+      data-testid="mobile-store-context"
+    >
+      <span class="flex min-w-0 items-center gap-1.5 text-[10px] font-bold text-muted">
+        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-accent"></span>
+        <span class="shrink-0 font-mono text-accent">{{ currentStore.code }}</span>
+        <span class="truncate">{{ currentStore.name }}</span>
+      </span>
+    </div>
+
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
@@ -132,7 +145,7 @@ import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
 import MobileButton from "./ui/MobileButton.vue";
-import { getActiveStoreId } from "../utils/api";
+import { syncStoreSelection, useStoreContext } from "../composables/useStoreContext";
 
 // 首屏默认进入 Inicio；其余 Tab 与离线详情弹层按需懒加载，减轻弱网首屏包体积
 const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsView.vue"));
@@ -355,9 +368,9 @@ const targetOrderId = ref(null);
 const targetOrder = ref(null);
 const targetStockFilter = ref(null);
 const storeEpoch = ref(0);
-const allStoresMode = ref(getActiveStoreId() === "ALL");
+const { allStoresMode, currentStore } = useStoreContext();
 const handleStoreChanged = () => {
-  allStoresMode.value = getActiveStoreId() === "ALL";
+  syncStoreSelection();
   if (allStoresMode.value && activeTab.value !== "home") activeTab.value = "home";
   storeEpoch.value += 1;
 };

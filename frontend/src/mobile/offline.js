@@ -6,7 +6,7 @@
  * - 不缓存 4xx 响应，也不把 API 响应交给 Service Worker 缓存，避免跨账号数据泄露。
  */
 import { computed, reactive } from "vue";
-import { apiFetch, readApiError } from "../utils/api";
+import { apiFetch, getActiveStoreSelection, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
 import { notifyClientsChanged } from "../composables/useClientsSync";
 import {
@@ -76,7 +76,7 @@ export function markMobileSyncedNow() {
 /** 移动端只读接口统一入口：网络成功写快照，网络失败/超时读快照。 */
 function activeStoreCacheScope() {
   try {
-    return localStorage.getItem("nova_active_store_id") || "default";
+    return getActiveStoreSelection() || "default";
   } catch {
     return "default";
   }

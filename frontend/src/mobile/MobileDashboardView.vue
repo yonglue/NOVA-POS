@@ -159,7 +159,7 @@ import { usePermissions } from "../composables/usePermissions";
 import MobileReportsView from "./MobileReportsView.vue";
 import MobileHqDashboard from "./MobileHqDashboard.vue";
 import MobileStoreSwitcher from "./MobileStoreSwitcher.vue";
-import { getActiveStoreId } from "../utils/api";
+import { useStoreContext } from "../composables/useStoreContext";
 import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -172,7 +172,7 @@ import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
 const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
-const allStoresMode = getActiveStoreId() === "ALL";
+const { allStoresMode } = useStoreContext();
 
 const { currentUserObj } = useAuth();
 const userInitial = computed(() =>

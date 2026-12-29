@@ -13,13 +13,13 @@
     </div>
 
     <MobileSummaryBanner tone="hero" :show-meta="true">
-      <div class="text-[10px] font-bold uppercase tracking-wider">{{ $tv("Ventas consolidadas") }}</div>
-      <div class="font-mono font-black tabular-nums" data-testid="hq-total-sales">
+      <div class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ $tv("Ventas consolidadas") }}</div>
+      <div class="font-mono font-black tabular-nums text-white" data-testid="hq-total-sales">
         {{ loading && !report ? "—" : formatMoney(totals.sales_usd) }}
       </div>
       <template #meta>
-        <div class="text-[10px] font-bold uppercase tracking-wider">{{ $tv("Resultado neto") }}</div>
-        <div class="font-mono text-lg font-black tabular-nums" :class="Number(totals.net_usd) < 0 ? 'text-danger' : 'text-success'">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-white/75">{{ $tv("Resultado neto") }}</div>
+        <div class="font-mono text-lg font-black tabular-nums" :class="Number(totals.net_usd) < 0 ? 'text-rose-200' : 'text-emerald-200'">
           {{ loading && !report ? "—" : formatMoney(totals.net_usd) }}
         </div>
       </template>
@@ -115,7 +115,7 @@
         >
           <div class="min-w-0">
             <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ row.code }}</span> · {{ row.name }}</p>
-            <p class="text-[10px] text-muted">{{ row.kind }} · {{ formatNumber(row.units, 0) }} {{ $tv("Unidades") }}</p>
+            <p class="text-[10px] text-muted">{{ kindLabel(row.kind) }} · {{ formatNumber(row.units, 0) }} {{ $tv("Unidades") }}</p>
           </div>
           <p class="shrink-0 font-mono text-xs font-black tabular-nums">{{ formatMoney(row.stock_value_usd) }}</p>
         </div>
@@ -131,7 +131,9 @@ import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import { formatMoney, formatNumber } from "../utils/money";
 import { localize } from "../composables/useI18n";
-import { apiFetch, readApiError, setActiveStoreId } from "../utils/api";
+import { readApiError } from "../utils/api";
+import { fetchMobileCached } from "./offline";
+import { applyStoreSelection } from "../composables/useStoreContext";
 
 function iso(d) {
   const y = d.getFullYear();
@@ -151,11 +153,15 @@ function rangeFor(key) {
   return { from: iso(new Date(now.getFullYear(), now.getMonth(), 1)), to };
 }
 
-const presets = [
+const presets = computed(() => [
   { key: "today", label: localize("Hoy") },
   { key: "7d", label: localize("7 días") },
   { key: "month", label: localize("Este mes") },
-];
+]);
+function kindLabel(kind) {
+  const map = { HQ: "Casa matriz", REGION: "Región", REGION_WAREHOUSE: "Región", STORE: "Tienda", TRANSIT: "En tránsito", MAIN: "Casa matriz" };
+  return localize(map[kind] || kind || "—");
+}
 const periodKey = ref("month");
 const report = ref(null);
 const loading = ref(false);
@@ -168,12 +174,12 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const res = await apiFetch(`/api/reports/consolidated?date_from=${from}&date_to=${to}`);
+    const res = await fetchMobileCached(`/api/reports/consolidated?date_from=${from}&date_to=${to}`);
     if (!res.ok) {
-      error.value = (await readApiError(res)) || localize("No se pudo cargar el reporte consolidado");
+      error.value = (res.response ? await readApiError(res.response) : "") || localize("No se pudo cargar el reporte consolidado");
       return;
     }
-    report.value = await res.json();
+    report.value = res.data || null;
   } catch (e) {
     error.value = e?.message || localize("No se pudo cargar el reporte consolidado");
   } finally {
@@ -189,8 +195,7 @@ function selectPreset(key) {
 
 function openStore(row) {
   if (!row?.store_id) return;
-  setActiveStoreId(row.store_id);
-  window.dispatchEvent(new CustomEvent("mobile-store-changed", { detail: { storeId: String(row.store_id) } }));
+  applyStoreSelection(row.store_id);
 }
 
 onMounted(load);

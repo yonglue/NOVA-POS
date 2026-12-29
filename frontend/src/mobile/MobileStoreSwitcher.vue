@@ -80,79 +80,36 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { Building2, Check, ChevronDown } from "lucide-vue-next";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
-import { apiFetch, getActiveStoreId, setActiveStoreId } from "../utils/api";
-import { t } from "../composables/useI18n";
+import { applyStoreSelection, useStoreContext } from "../composables/useStoreContext";
 
 const props = defineProps({ fallbackName: { type: String, default: "" } });
-const stores = ref([]);
-const allStoresAllowed = ref(false);
-const loading = ref(true);
-const error = ref("");
+const {
+  stores,
+  allStoresAllowed,
+  activeStoreId,
+  allStoresMode,
+  currentStore,
+  loading,
+  error,
+  refreshStoreContext,
+} = useStoreContext();
 const sheetOpen = ref(false);
-const activeStoreId = ref(getActiveStoreId());
-
-const currentStore = computed(() =>
-  stores.value.find((store) => String(store.id) === String(activeStoreId.value)) || null,
-);
-const allStoresMode = computed(() => String(activeStoreId.value) === "ALL");
 const visible = computed(() => loading.value || allStoresAllowed.value || stores.value.length > 0 || Boolean(props.fallbackName));
 
-async function loadStores() {
-  loading.value = true;
-  error.value = "";
-  try {
-    const res = await apiFetch("/api/stores/available", { silent: true });
-    if (!res.ok) return;
-    const data = await res.json();
-    stores.value = Array.isArray(data.items) ? data.items : [];
-    allStoresAllowed.value = Boolean(data.all_stores_allowed);
-    const exists = allStoresMode.value || stores.value.some((store) => String(store.id) === String(activeStoreId.value));
-    if (!exists && stores.value.length) {
-      const preferred =
-        stores.value.find((store) => (store.code || "").toUpperCase() === "S01") || stores.value[0];
-      setActiveStoreId(preferred.id);
-      activeStoreId.value = String(preferred.id);
-      window.dispatchEvent(new CustomEvent("mobile-store-changed", { detail: { storeId: String(preferred.id) } }));
-    }
-  } catch (err) {
-    error.value = err?.message || t("No se pudieron cargar las tiendas");
-  } finally {
-    loading.value = false;
-  }
-}
+onMounted(() => {
+  refreshStoreContext();
+});
 
 function chooseAll() {
-  const changed = !allStoresMode.value;
-  setActiveStoreId("ALL");
-  activeStoreId.value = "ALL";
+  applyStoreSelection("ALL");
   sheetOpen.value = false;
-  if (changed) {
-    window.dispatchEvent(new CustomEvent("mobile-store-changed", { detail: { storeId: "ALL" } }));
-  }
-}
-
-function openSheet() {
-  sheetOpen.value = true;
 }
 
 function choose(store) {
-  const changed = String(store.id) !== String(activeStoreId.value);
-  setActiveStoreId(store.id);
-  activeStoreId.value = String(store.id);
+  applyStoreSelection(store.id);
   sheetOpen.value = false;
-  if (changed) {
-    window.dispatchEvent(new CustomEvent("mobile-store-changed", { detail: { storeId: String(store.id) } }));
-  }
 }
-
-onMounted(() => {
-  window.addEventListener("mobile-store-open", openSheet);
-  loadStores();
-});
-onUnmounted(() => {
-  window.removeEventListener("mobile-store-open", openSheet);
-});
 </script>

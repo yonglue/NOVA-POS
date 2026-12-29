@@ -5559,4 +5559,6 @@ Object.assign(PHRASEBOOK, {
   "Selecciona una tienda en Inicio para operar esta sección": { zh: "请先在首页选择具体门店后再操作此模块", en: "Select a store on Home to use this section" },
   "Ir a Inicio": { zh: "回到首页", en: "Go to Home" },
   "Traslados": { zh: "调拨", en: "Transfers" },
+  "En existencia": { zh: "在库", en: "On hand" },
+  "Sin stock por almacén": { zh: "暂无分仓库存记录", en: "No stock by warehouse yet" },
 });

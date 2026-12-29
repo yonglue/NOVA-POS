@@ -137,6 +137,7 @@ def apply_stock_lines(
     actor,
     lines: list[StockLine],
     require_active: bool = False,
+    warehouse_id: int | None = None,
 ) -> StockApplyResult:
     """锁行、校验、改库存、写流水与审计；不提交事务。"""
     if not lines:
@@ -149,7 +150,7 @@ def apply_stock_lines(
     parts_by_id = _lock_parts(session, part_ids, require_active=require_active)
 
     unit_map = unit_allows_decimal_map(session)
-    warehouse_id = get_default_warehouse_id(session)
+    warehouse_id = int(warehouse_id) if warehouse_id is not None else get_default_warehouse_id(session)
     balances = {
         part_id: get_or_create_balance(session, part, warehouse_id)
         for part_id, part in parts_by_id.items()

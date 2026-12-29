@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime
 
 from typing import Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from app.i18n import t
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.exc import IntegrityError
@@ -39,6 +39,7 @@ from app.services.inventory_balance import (
     apply_balance_delta,
     create_initial_balance,
     get_default_warehouse_id,
+    get_or_create_balance,
 )
 from app.services.inventory_time import (
     parse_ve_date,
@@ -689,6 +690,7 @@ def import_parts_csv(
     dry_run: bool = Query(False, description="仅预览，不写库"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """商品导入。
 
@@ -703,6 +705,8 @@ def import_parts_csv(
 
     if not rows:
         raise HTTPException(status_code=400, detail=t("EXPORT_NO_ROWS"))
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     def safe_float(val):
         return float(str(val).replace(",", ".").replace(" ", ""))
@@ -919,7 +923,8 @@ def import_parts_csv(
                     if existing.is_active and not active_val:
                         deactivate_count += 1
                     existing.is_active = active_val
-            current_stock = qty(existing.stock or 0)
+            _bal = get_or_create_balance(session, existing, warehouse_id)
+            current_stock = qty(_bal.qty or 0)
             target_stock = qty(stock_val) if (update_stock and stock_provided) else current_stock
             delta = target_stock - current_stock
             if update_stock and stock_provided and delta > 0 and not existing.is_active:
@@ -930,7 +935,6 @@ def import_parts_csv(
                 target_stock = current_stock
                 delta = 0
             if update_stock and stock_provided and delta != 0:
-                warehouse_id = get_default_warehouse_id(session)
                 apply_balance_delta(
                     session,
                     existing,
@@ -976,7 +980,6 @@ def import_parts_csv(
                     raise HTTPException(
                         status_code=409, detail=t("EXPORT_DUPLICATE_PAIR")
                     )
-                warehouse_id = get_default_warehouse_id(session)
                 create_initial_balance(
                     session,
                     product,

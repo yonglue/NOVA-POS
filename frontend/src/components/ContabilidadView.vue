@@ -796,6 +796,7 @@
 </template>
 
 <script setup>
+import { getActiveStoreSelection } from "../utils/api";
 import { computed, onMounted, ref } from "vue";
 import {
   AlertTriangle,
@@ -1048,7 +1049,10 @@ async function loadStores() {
     const data = await requestJson("/api/stores");
     stores.value = data.items || data || [];
     if (!selectedStoreId.value && stores.value.length) {
-      const preferred = stores.value.find((item) => (item.code || "").toUpperCase() === "S01") || stores.value[0];
+      const globalId = getActiveStoreSelection();
+      const preferred = stores.value.find((item) => String(item.id) === String(globalId))
+        || stores.value.find((item) => (item.code || "").toUpperCase() === "S01")
+        || stores.value[0];
       selectedStoreId.value = String(preferred.id);
     }
   } catch (_) {

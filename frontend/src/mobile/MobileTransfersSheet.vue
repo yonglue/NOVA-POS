@@ -1,20 +1,21 @@
 <template>
   <MobileBottomSheet :open="open" :title="$tv('Traslados')" body-class="px-4 py-3" @close="$emit('close')">
     <div class="space-y-3" data-testid="mobile-transfers-sheet">
-      <div class="flex items-center justify-between gap-2">
+      <div class="space-y-2">
+        <MobileButton v-if="canDispatch" variant="primary" size="sm" block :icon="Plus" @click="formOpen = !formOpen">
+          {{ $tv("Nuevo traslado") }}
+        </MobileButton>
         <div class="flex gap-1.5 overflow-x-auto pb-1">
           <MobileChip
             v-for="opt in statusOptions"
             :key="opt.value"
             :active="statusFilter === opt.value"
+            class="shrink-0"
             @click="setStatus(opt.value)"
           >
             {{ opt.label }}
           </MobileChip>
         </div>
-        <MobileButton v-if="canDispatch" variant="primary" size="sm" :icon="Plus" @click="formOpen = !formOpen">
-          {{ $tv("Nuevo traslado") }}
-        </MobileButton>
       </div>
 
       <div v-if="formOpen" class="space-y-2 rounded-xl border border-line bg-surface p-3 shadow-sm">
@@ -52,7 +53,7 @@
           :placeholder="$tv('Observaciones')"
         />
         <MobileButton variant="primary" size="sm" block :loading="saving" :disabled="!formValid" @click="submitCreate">
-          {{ $tv("guardar") }}
+          {{ $tv("Guardar") }}
         </MobileButton>
       </div>
 
@@ -108,6 +109,15 @@
         </article>
       </div>
     </div>
+    <MobilePromptSheet
+      :open="rejectOpen"
+      :title="'Motivo del rechazo'"
+      :placeholder="'Motivo del rechazo'"
+      :confirm-text="'Rechazar'"
+      :require-value="false"
+      @confirm="confirmReject"
+      @close="rejectOpen = false"
+    />
   </MobileBottomSheet>
 </template>
 
@@ -118,6 +128,7 @@ import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileChip from "./ui/MobileChip.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import MobilePromptSheet from "./ui/MobilePromptSheet.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { usePermissions } from "../composables/usePermissions";
@@ -134,7 +145,7 @@ const canDispatch = computed(
   () => hasPermission("parts:stock_adjust") || ["admin", "super_admin"].includes(currentUserObj.value?.role),
 );
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { value: "ALL", label: localize("Todos") },
   { value: "REQUESTED", label: localize("Solicitado") },
   { value: "PENDING", label: localize("Pendiente") },
@@ -142,17 +153,17 @@ const statusOptions = [
   { value: "RECEIVED", label: localize("Recibido") },
   { value: "REJECTED", label: localize("Rechazado") },
   { value: "CANCELLED", label: localize("Cancelado") },
-];
+]);
 const statusLabels = {
-  REQUESTED: localize("Solicitado"),
-  PENDING: localize("Pendiente"),
-  IN_TRANSIT: localize("En tránsito"),
-  RECEIVED: localize("Recibido"),
-  REJECTED: localize("Rechazado"),
-  CANCELLED: localize("Cancelado"),
+  REQUESTED: "Solicitado",
+  PENDING: "Pendiente",
+  IN_TRANSIT: "En tránsito",
+  RECEIVED: "Recibido",
+  REJECTED: "Rechazado",
+  CANCELLED: "Cancelado",
 };
 const statusTones = { REQUESTED: "warning", PENDING: "accent", IN_TRANSIT: "info", RECEIVED: "success", REJECTED: "danger", CANCELLED: "neutral" };
-function statusLabel(s) { return statusLabels[s] || s || "—"; }
+function statusLabel(s) { return localize(statusLabels[s] || s || "—"); }
 function statusTone(s) { return statusTones[s] || "neutral"; }
 
 const rows = ref([]);
@@ -162,6 +173,8 @@ const loading = ref(false);
 const saving = ref(false);
 const busyId = ref(null);
 const error = ref("");
+const rejectOpen = ref(false);
+const rejectTarget = ref(null);
 const formOpen = ref(false);
 const form = reactive({ from_warehouse_id: "", to_warehouse_id: "", code: "", quantity: 1, notes: "" });
 const formValid = computed(
@@ -248,9 +261,15 @@ async function runAction(row, action) {
   }
 }
 
-async function reject(row) {
-  const reason = window.prompt(localize("Motivo del rechazo"), "");
-  if (reason === null || busyId.value) return;
+function reject(row) {
+  rejectTarget.value = row;
+  rejectOpen.value = true;
+}
+
+async function confirmReject(reason) {
+  const row = rejectTarget.value;
+  if (!row || busyId.value) return;
+  rejectOpen.value = false;
   busyId.value = row.id;
   error.value = "";
   try {

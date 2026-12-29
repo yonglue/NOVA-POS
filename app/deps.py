@@ -158,6 +158,22 @@ def get_current_actor(
                 ).first()
         if target_store is None:
             target_store = db.exec(select(Store).where(Store.code == "S01")).first()
+        # 已绑定收银终端优先：权限按终端绑定门店解析，避免伪造 X-Store-Id 借用别店权限。
+        try:
+            from app import terminal as terminal_ctx
+            from app.models import PosDevice
+
+            device_id = terminal_ctx.current_device_id() or ""
+            if device_id:
+                device = db.exec(
+                    select(PosDevice).where(PosDevice.device_id == device_id)
+                ).first()
+                if device is not None and device.status == "BOUND" and device.store_id:
+                    bound = db.get(Store, device.store_id)
+                    if bound is not None:
+                        target_store = bound
+        except Exception:
+            pass
         if target_store is not None:
             access = db.exec(
                 select(StaffStoreAccess).where(

@@ -13,6 +13,7 @@ from app.deps import Actor, RequirePermission, get_current_actor
 from app.services import branches
 from app.models import StaffStoreAccess, StaffUser, Store
 from app.services.audit import audit_detail, log_action
+from app.services.store_context import is_admin_actor
 
 router = APIRouter(tags=["branches"])
 
@@ -62,7 +63,7 @@ def get_available_stores(
     stores = session.exec(
         select(Store).where(Store.is_active == True).order_by(Store.code.asc())  # noqa: E712
     ).all()
-    is_admin = actor.role in ("admin", "super_admin")
+    is_admin = is_admin_actor(session, actor)
     allowed_ids = None
     if not is_admin:
         staff = session.exec(

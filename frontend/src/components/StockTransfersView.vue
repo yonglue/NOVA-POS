@@ -176,7 +176,7 @@ const form = reactive({
   notes: "",
 });
 
-const statusOptions = [
+const statusOptions = computed(() => [
   { value: "ALL", label: localize("Todos") },
   { value: "REQUESTED", label: localize("Solicitado") },
   { value: "PENDING", label: localize("Pendiente") },
@@ -184,7 +184,7 @@ const statusOptions = [
   { value: "RECEIVED", label: localize("Recibido") },
   { value: "REJECTED", label: localize("Rechazado") },
   { value: "CANCELLED", label: localize("Cancelado") },
-];
+]);
 
 const columns = computed(() => [
   { key: "transfer_no", label: localize("N° traslado"), headerClass: "px-3", cellClass: "px-3" },

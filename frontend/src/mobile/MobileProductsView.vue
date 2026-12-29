@@ -334,6 +334,24 @@
           >{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.price)) }}</p>
         </div>
       </div>
+      <div class="rounded-2xl border border-line bg-surface p-3 shadow-sm" data-testid="detail-stock-by-warehouse">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.byWarehouse }}</p>
+        <p v-if="warehouseStockLoading" class="mt-2 text-[11px] text-muted">...</p>
+        <p v-else-if="!warehouseStock.length" class="mt-2 text-[11px] text-muted">{{ labels.warehouseNone }}</p>
+        <div v-else class="mt-2 space-y-1.5">
+          <div v-for="row in warehouseStock" :key="row.warehouse_id" class="flex items-center justify-between gap-2 rounded-lg bg-surface-raised px-2.5 py-2">
+            <div class="min-w-0">
+              <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ row.warehouse_code }}</span> · {{ row.warehouse_name }}</p>
+              <p v-if="row.store_code" class="truncate text-[10px] text-muted">{{ row.store_code }} · {{ row.store_name }}</p>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="font-mono text-xs font-black tabular-nums text-primary">{{ formatQty(row.available) }}</p>
+              <p class="text-[9px] text-muted">{{ labels.warehouseAvailable }} · {{ labels.warehouseInStock }} {{ formatQty(row.qty) }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
         <div class="min-w-0">
           <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalValue }}</p>
@@ -577,6 +595,7 @@
 <script setup>
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
+import { formatQty } from "../utils/quantity";
 import { formatGrossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
@@ -623,7 +642,8 @@ const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcod
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
 import { notifyInventoryChanged, useInventoryChanged } from "../composables/useInventorySync";
-import { apiFetch, getActiveStoreId } from "../utils/api";
+import { apiFetch } from "../utils/api";
+import { useStoreContext } from "../composables/useStoreContext";
 import { whenMobileBackSettled } from "./ui/overlay";
 import { useMobileProductSelection } from "./useMobileProductSelection";
 import { useMobileProductDetail } from "./useMobileProductDetail";
@@ -651,6 +671,7 @@ const labels = localizeReactive({
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   totalValue: "Valor total", totalValueHint: "Stock × precio venta",
+  byWarehouse: "Por almacén", warehouseAvailable: "Disponible", warehouseInStock: "En existencia", warehouseNone: "Sin stock por almacén",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   exportAllProducts: "Todos los productos", exportLowStock: "Solo bajo stock",
   photoUpload: "Tomar Foto / Subir", code: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
@@ -834,6 +855,29 @@ const {
   onRefreshAfterDelete: () => fetchParts(true),
 });
 
+const warehouseStock = ref([]);
+const warehouseStockLoading = ref(false);
+watch(
+  () => selectedPart.value?.id,
+  async (partId) => {
+    if (!partId) { warehouseStock.value = []; return; }
+    warehouseStockLoading.value = true;
+    try {
+      const res = await apiFetch(`/api/parts/${partId}/stock-by-warehouse`, { silent: true });
+      if (res.ok) {
+        const data = await res.json();
+        warehouseStock.value = Array.isArray(data.items) ? data.items : [];
+      } else {
+        warehouseStock.value = [];
+      }
+    } catch {
+      warehouseStock.value = [];
+    } finally {
+      warehouseStockLoading.value = false;
+    }
+  },
+);
+
 const inventoryOpsOpen = ref(false);
 const inventoryHistoryOpen = ref(false);
 const inventoryAuditsOpen = ref(false);
@@ -846,7 +890,7 @@ const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
 const stockAlertsOpen = ref(false);
-const storeContextLabel = ref("");
+const { contextLabel: storeContextLabel, refreshStoreContext } = useStoreContext();
 const transfersOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
@@ -1215,32 +1259,8 @@ const handleProductCreated = (created) => {
 const partsSentinel = ref(null);
 let partsObserver = null;
 
-async function loadStoreContext() {
-  try {
-    const [sr, wr] = await Promise.all([
-      apiFetch("/api/stores/available", { silent: true }),
-      apiFetch("/api/warehouses", { silent: true }),
-    ]);
-    if (!sr.ok) return;
-    const sd = await sr.json();
-    const stores = sd.items || [];
-    const activeId = getActiveStoreId();
-    const store = stores.find((item) => String(item.id) === String(activeId)) || stores.find((item) => (item.code || "").toUpperCase() === "S01") || stores[0];
-    if (!store) return;
-    let wh = null;
-    if (wr.ok) {
-      const wd = await wr.json();
-      const warehouses = wd.items || wd || [];
-      wh = warehouses.find((item) => String(item.id) === String(store.default_warehouse_id)) || null;
-    }
-    storeContextLabel.value = [store.code, store.name, wh?.code, wh?.name].filter(Boolean).join(" · ");
-  } catch {
-    storeContextLabel.value = "";
-  }
-}
-
 onMounted(() => {
-  loadStoreContext();
+  refreshStoreContext();
   partsObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value && !partIsRefreshing.value) {
       fetchParts(false);

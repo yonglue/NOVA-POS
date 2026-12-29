@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -228,6 +228,7 @@ def _create_part_impl(
     session: Session,
     *,
     commit: bool = True,
+    warehouse_id: Optional[int] = None,
 ):
     """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
 
@@ -316,7 +317,7 @@ def _create_part_impl(
 
         # 建档时填写的初始数量 = 一次「入库」流水，保证数量与 kardex 同源
         if stock and stock > 0:
-            warehouse_id = get_default_warehouse_id(session)
+            warehouse_id = int(warehouse_id) if warehouse_id is not None else get_default_warehouse_id(session)
             create_initial_balance(
                 session,
                 new_part,
@@ -710,9 +711,12 @@ def create_part_json(
     payload: PartCreate,
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
-    return _create_part_impl(payload, [], actor, session)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+    return _create_part_impl(payload, [], actor, session, warehouse_id=warehouse_id)
 
 
 @router.post("/api/parts/with-images")
@@ -721,6 +725,7 @@ def create_part_with_images(
     files: List[UploadFile] = File(default=[]),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """商品字段 + 图片一次提交；任意一步失败都不留下商品或图片。"""
     try:
@@ -738,7 +743,9 @@ def create_part_with_images(
     image_paths: List[str] = []
     try:
         image_paths = _save_uploaded_files(active_files)
-        result = _create_part_impl(data, image_paths, actor, session, commit=False)
+        from app.services.store_context import resolve_request_warehouse
+        _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+        result = _create_part_impl(data, image_paths, actor, session, commit=False, warehouse_id=warehouse_id)
         session.commit()
         return result
     except Exception:
@@ -756,6 +763,7 @@ def _update_part_impl(
     session: Session,
     *,
     commit: bool = True,
+    warehouse_id: Optional[int] = None,
 ):
     """update_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
 
@@ -871,7 +879,7 @@ def _update_part_impl(
 
     expected_stock = payload.expected_stock
     before_stock = old_stock
-    warehouse_id = get_default_warehouse_id(session)
+    warehouse_id = int(warehouse_id) if warehouse_id is not None else get_default_warehouse_id(session)
     balance = get_or_create_balance(session, part, warehouse_id)
     if expected_stock is not None:
         # CAS 语义（审计批次2 G1）：表单加载时看到的库存必须与库内一致，
@@ -1000,9 +1008,12 @@ def update_part_json(
     payload: PartUpdate,
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
-    return _update_part_impl(part_id, payload, None, actor, session)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+    return _update_part_impl(part_id, payload, None, actor, session, warehouse_id=warehouse_id)
 
 
 @router.put("/api/parts/{part_id}/with-images")
@@ -1013,6 +1024,7 @@ def update_part_with_images(
     keep_paths: Optional[str] = Form(default=None),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """商品字段 + 图片（保留/新增）一次提交；失败则整单回滚。"""
     try:
@@ -1039,8 +1051,10 @@ def update_part_with_images(
     try:
         new_paths = _save_uploaded_files(active_files)
         final_paths = kept + new_paths
+        from app.services.store_context import resolve_request_warehouse
+        _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
         result = _update_part_impl(
-            part_id, data, final_paths, actor, session, commit=False
+            part_id, data, final_paths, actor, session, commit=False, warehouse_id=warehouse_id
         )
         session.commit()
         return {**result, "image_url": json.dumps(final_paths) if final_paths else ""}

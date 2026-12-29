@@ -103,7 +103,7 @@
               <tr v-for="row in report.by_ledger || []" :key="row.ledger_id ?? row.code" class="border-t border-line/50">
                 <td class="px-3 py-2 font-mono text-xs">{{ row.code }}</td>
                 <td class="px-3 py-2">{{ row.name }}</td>
-                <td class="px-3 py-2 text-xs text-muted">{{ row.kind }}</td>
+                <td class="px-3 py-2 text-xs text-muted">{{ kindLabel(row.kind) }}</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.sales_usd) }}</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.expenses_usd) }}</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.purchases_usd) }}</td>
@@ -173,7 +173,7 @@
               <tr v-for="row in report.by_warehouse || []" :key="row.warehouse_id ?? row.code" class="border-t border-line/50">
                 <td class="px-3 py-2 font-mono text-xs">{{ row.code }}</td>
                 <td class="px-3 py-2">{{ row.name }}</td>
-                <td class="px-3 py-2 text-xs text-muted">{{ row.kind }}</td>
+                <td class="px-3 py-2 text-xs text-muted">{{ kindLabel(row.kind) }}</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ row.sku_count }}</td>
                 <td class="px-3 py-2 text-right tabular-nums">{{ formatNumber(row.units) }}</td>
                 <td class="px-3 py-2 text-right font-semibold tabular-nums">{{ formatMoney(row.stock_value_usd) }}</td>
@@ -190,6 +190,7 @@
 </template>
 
 <script setup>
+import { localize } from "../../composables/useI18n";
 import { computed, onMounted, ref } from "vue";
 import { RefreshCw } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
@@ -202,6 +203,11 @@ function isoDate(d) {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${y}-${m}-${day}`;
+}
+
+function kindLabel(kind) {
+  const map = { HQ: "Casa matriz", REGION: "Región", STORE: "Tienda", TRANSIT: "En tránsito", LEDGER: "Libro" };
+  return localize(map[kind] || kind || "—");
 }
 
 const now = new Date();

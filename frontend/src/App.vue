@@ -64,6 +64,25 @@
 
           <!-- 右上角模块与图标 -->
           <div class="flex shrink-0 items-center gap-2.5 h-full">
+            <!-- 0. 当前门店（PC 全局上下文） -->
+            <div
+              v-if="storeOptions.length"
+              class="hidden lg:flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-2.5 shadow-sm"
+              :title="$tv('Tienda actual')"
+            >
+              <Store :size="15" class="shrink-0 text-accent" />
+              <select
+                :value="activeStoreSelection"
+                class="max-w-[190px] cursor-pointer bg-transparent text-xs font-bold text-primary outline-none"
+                data-testid="pc-store-switcher"
+                @change="onPcStoreChange($event.target.value)"
+              >
+                <option v-if="allStoresAllowed" value="ALL">{{ $tv("Todas las tiendas") }}</option>
+                <option v-for="store in storeOptions" :key="store.id" :value="String(store.id)">
+                  {{ store.code }} · {{ store.name }}
+                </option>
+              </select>
+            </div>
             <!-- 1. BCV 汇率：银行图标 + 数值 -->
             <div
               class="hidden xl:flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-surface px-3 shadow-sm"
@@ -557,7 +576,7 @@ import GlobalToast from "./components/ui/GlobalToast.vue";
 import LicenseStatusBar from "./components/LicenseStatusBar.vue";
 
 
-import { ArrowUp, FileText, Landmark, LogOut, MoreVertical, Power, ShieldAlert } from "lucide-vue-next";
+import { Store,  ArrowUp, FileText, Landmark, LogOut, MoreVertical, Power, ShieldAlert } from "lucide-vue-next";
 
 import BaseInput from "./components/ui/BaseInput.vue";
 import AppButton from "./components/ui/AppButton.vue";
@@ -677,9 +696,15 @@ import { useGallery } from "./composables/useGallery";
 import UpdateBanner from "./components/UpdateBanner.vue";
 
 import { useCapabilities } from "./composables/useCapabilities";
+import { applyStoreSelection, useStoreContext } from "./composables/useStoreContext";
 
 const { t } = useI18n();
 const { readonly: mirrorReadonly } = useCapabilities();
+const { stores: storeOptions, allStoresAllowed, activeStoreId: activeStoreSelection, refreshStoreContext } = useStoreContext();
+function onPcStoreChange(value) {
+  applyStoreSelection(value);
+  window.location.reload();
+}
 
 const mobileMenuOpen = ref(false);
 const isSidebarCollapsed = ref(false);
@@ -1184,6 +1209,7 @@ onMounted(async () => {
   if (!isLoggedIn.value) return;
   if (await validateSession()) {
     await loadFiscalMode();
+    refreshStoreContext();
     refreshAll();
   }
 });

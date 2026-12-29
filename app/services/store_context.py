@@ -42,6 +42,67 @@ def _is_admin_username(session: Session, username: str) -> bool:
     return session.exec(select(AdminUser).where(AdminUser.username == username)).first() is not None
 
 
+def is_admin_actor(session: Session, actor) -> bool:
+    """统一管理员判定：管理员角色 + 非员工账号（与 deps 真实账号口径一致）。"""
+    role = getattr(actor, "role", "") if actor is not None else ""
+    if role in ("admin", "super_admin"):
+        return True
+    username = getattr(actor, "username", "") if actor is not None else ""
+    if username:
+        staff = session.exec(select(StaffUser).where(StaffUser.username == username)).first()
+        if staff is None:
+            return session.exec(select(AdminUser).where(AdminUser.username == username)).first() is not None
+    return False
+
+
+def allowed_store_ids(session: Session, actor) -> Optional[set[int]]:
+    """员工可访问门店 id 集合；管理员返回 None（不限制）。"""
+    if is_admin_actor(session, actor):
+        return None
+    username = getattr(actor, "username", "") if actor is not None else ""
+    staff = (
+        session.exec(select(StaffUser).where(StaffUser.username == username)).first()
+        if username else None
+    )
+    if staff is not None:
+        rows = session.exec(
+            select(StaffStoreAccess).where(
+                StaffStoreAccess.staff_id == staff.id,
+                StaffStoreAccess.is_active == True,  # noqa: E712
+            )
+        ).all()
+        if rows:
+            return {int(row.store_id) for row in rows}
+    try:
+        default_store, _warehouse, _ledger = ensure_default_context(session)
+        return {int(default_store.id)}
+    except Exception:
+        return set()
+
+
+def allowed_warehouse_ids(session: Session, actor) -> Optional[set[int]]:
+    """员工可操作仓库：授权门店当前启用的默认销售仓；管理员 None。"""
+    store_ids = allowed_store_ids(session, actor)
+    if store_ids is None:
+        return None
+    result: set[int] = set()
+    for store_id in store_ids:
+        store = session.get(Store, store_id)
+        if store is None or not store.is_active:
+            continue
+        try:
+            result.add(int(store_warehouse_id(session, store)))
+        except Exception:
+            continue
+    return result
+
+
+def resolve_request_warehouse(session: Session, actor, requested: Optional[str]) -> tuple[Store, int]:
+    """解析当前请求门店及其默认仓库 id（兼容无 X-Store-Id 的旧调用）。"""
+    store = resolve_active_store(session, actor=actor, requested=requested)
+    return store, store_warehouse_id(session, store)
+
+
 def resolve_active_store(session: Session, *, actor=None, requested: Optional[str] = None) -> Store:
     if not isinstance(requested, str):
         requested = None
@@ -71,7 +132,7 @@ def resolve_active_store(session: Session, *, actor=None, requested: Optional[st
 
     username = getattr(actor, "username", "") if actor is not None else ""
     try:
-        is_admin = _is_admin_username(session, username) if username else False
+        is_admin = is_admin_actor(session, actor)
         staff = (
             None
             if (not username or is_admin)

@@ -193,6 +193,7 @@ def create_transaction(
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
     x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     # 🌟 校验类型合法性
     if payload.type not in ("IN", "OUT"):
@@ -207,6 +208,8 @@ def create_transaction(
         return replayed
 
     part = _resolve_part_by_code(session, payload.part_code)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     try:
         # D1：锁行、负库存校验、结余、流水与审计统一交给 stock service。
@@ -225,6 +228,7 @@ def create_transaction(
                 )
             ],
             require_active=True,
+            warehouse_id=warehouse_id,
         )
         new_tx = applied.transactions[0]
 

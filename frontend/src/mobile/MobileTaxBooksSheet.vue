@@ -55,7 +55,7 @@
               <p>{{ $tv("IVA por pagar") }}: <b class="font-mono">{{ formatBs(summary?.iva_por_pagar_bs) }}</b></p>
               <p class="mt-1">
                 {{ book === "SALES" ? $tv("Ventas") : $tv("Compras") }}:
-                <b class="font-mono">{{ currentTotals.status || $tv("Sin generar") }}</b>
+                <b class="font-mono">{{ statusLabel(currentTotals.status) }}</b>
                 <span v-if="currentTotals.version" class="text-muted"> · v{{ currentTotals.version }}</span>
               </p>
             </div>
@@ -97,6 +97,14 @@
         </template>
       </template>
     </div>
+    <MobilePromptSheet
+      :open="reissueOpen"
+      :title="'Motivo de reemisión'"
+      :placeholder="'Motivo de reemisión'"
+      :confirm-text="'Reemitir'"
+      @confirm="confirmReissue"
+      @close="reissueOpen = false"
+    />
   </MobileBottomSheet>
 </template>
 
@@ -105,9 +113,10 @@ import { computed, ref, watch } from "vue";
 import { localize } from "../composables/useI18n";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import MobilePromptSheet from "./ui/MobilePromptSheet.vue";
 import MobileChip from "./ui/MobileChip.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import { apiFetch, readApiError } from "../utils/api";
+import { apiFetch, getActiveStoreId, readApiError } from "../utils/api";
 import { usePermissions } from "../composables/usePermissions";
 import { formatBsAmount } from "../utils/money";
 
@@ -125,6 +134,7 @@ const book = ref("SALES");
 const summary = ref(null);
 const loading = ref(false);
 const saving = ref(false);
+const reissueOpen = ref(false);
 const error = ref("");
 
 const currentTotals = computed(() => {
@@ -137,7 +147,8 @@ async function loadSummary() {
     summary.value = null;
     return;
   }
-  const qs = `period_start=${period.value.period_start}&period_end=${period.value.period_end}`;
+  const storeQs = getActiveStoreId() ? `&store_id=${getActiveStoreId()}` : "";
+  const qs = `period_start=${period.value.period_start}&period_end=${period.value.period_end}${storeQs}`;
   const res = await apiFetch(`/api/accounting/vat-summary?${qs}`);
   if (!res.ok) throw new Error(await readApiError(res));
   const data = await res.json();
@@ -148,7 +159,8 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const res = await apiFetch("/api/accounting/tax-periods");
+    const storeQs = getActiveStoreId() ? `?store_id=${getActiveStoreId()}` : "";
+    const res = await apiFetch(`/api/accounting/tax-periods${storeQs}`);
     if (!res.ok) throw new Error(await readApiError(res));
     const data = await res.json();
     profile.value = data.profile || null;
@@ -178,6 +190,12 @@ async function selectPeriod(p) {
   }
 }
 
+function statusLabel(status) {
+  if (!status) return localize("Sin generar");
+  const map = { LOCKED: "Bloqueado", DRAFT: "Borrador" };
+  return localize(map[status] || status);
+}
+
 function setBook(value) {
   book.value = value;
 }
@@ -197,10 +215,14 @@ async function lockRun() {
   }
 }
 
-async function reissueRun() {
+function reissueRun() {
   if (!currentTotals.value.run_id || saving.value) return;
-  const reason = window.prompt(localize("Motivo de reemisión"), "");
-  if (!reason) return;
+  reissueOpen.value = true;
+}
+
+async function confirmReissue(reason) {
+  if (!currentTotals.value.run_id || saving.value || !reason) return;
+  reissueOpen.value = false;
   saving.value = true;
   error.value = "";
   try {
@@ -222,7 +244,8 @@ async function generate() {
   saving.value = true;
   error.value = "";
   try {
-    const res = await apiFetch("/api/accounting/tax-books", {
+    const storeQs = getActiveStoreId() ? `?store_id=${getActiveStoreId()}` : "";
+    const res = await apiFetch(`/api/accounting/tax-books${storeQs}`, {
       method: "POST",
       body: JSON.stringify({
         book: book.value,

@@ -22,7 +22,7 @@
           <input v-model.trim="storeForm.address" class="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs" :placeholder="$tv('Dirección')" />
           <input v-model.trim="storeForm.phone" class="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs" :placeholder="$tv('Teléfono')" />
           <MobileButton variant="primary" size="sm" block :loading="saving" :disabled="!storeForm.code || !storeForm.name" @click="createStore">
-            {{ $tv("guardar") }}
+            {{ $tv("Guardar") }}
           </MobileButton>
         </div>
         <MobileEmpty v-if="!stores.length" :text="$tv('Sin datos')" class="!py-6" />
@@ -31,7 +31,7 @@
             <div class="min-w-0 flex-1">
               <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ store.code }}</span> · {{ store.name }}</p>
               <p class="mt-0.5 truncate font-mono text-[10px] text-muted">
-                {{ store.rif || "—" }} · {{ store.warehouse_code || "—" }} · {{ store.ledger_code || "—" }}
+                {{ store.rif || "—" }} · {{ store.default_warehouse_code || "—" }} · {{ store.ledger_code || "—" }}
               </p>
             </div>
             <MobileButton
@@ -65,14 +65,14 @@
           </div>
           <input v-model.trim="warehouseForm.name" class="h-10 w-full rounded-xl border border-line bg-surface px-3 text-xs" :placeholder="$tv('Nombre')" />
           <MobileButton variant="primary" size="sm" block :loading="saving" :disabled="!warehouseForm.code || !warehouseForm.name" @click="createWarehouse">
-            {{ $tv("guardar") }}
+            {{ $tv("Guardar") }}
           </MobileButton>
         </div>
         <MobileEmpty v-if="!warehouses.length" :text="$tv('Sin datos')" class="!py-6" />
         <div v-for="w in warehouses" :key="w.id" class="flex items-center justify-between gap-2 border-b border-line/50 px-3 py-2 last:border-0">
           <div class="min-w-0">
             <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ w.code }}</span> · {{ w.name }}</p>
-            <p class="text-[10px] text-muted">{{ w.kind }}<template v-if="w.store_code"> · {{ w.store_code }}</template></p>
+            <p class="text-[10px] text-muted">{{ kindLabel(w.kind) }}<template v-if="w.bound_store_code"> · {{ w.bound_store_code }}</template></p>
           </div>
           <MobileBadge :tone="w.is_active ? 'success' : 'neutral'">{{ w.is_active ? $tv("Activo") : $tv("Inactivo") }}</MobileBadge>
         </div>
@@ -88,24 +88,30 @@ import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import { apiFetch, getActiveStoreId, readApiError, setActiveStoreId } from "../utils/api";
+import { apiFetch, getActiveStoreSelection, readApiError } from "../utils/api";
+import { applyStoreSelection, refreshStoreContext } from "../composables/useStoreContext";
+import { localize } from "../composables/useI18n";
 
 const props = defineProps({ open: { type: Boolean, default: false } });
 defineEmits(["close"]);
 
 const stores = ref([]);
 const warehouses = ref([]);
-const activeStoreId = ref(getActiveStoreId());
+const activeStoreId = ref(getActiveStoreSelection());
 const error = ref("");
 const saving = ref(false);
 const storeFormOpen = ref(false);
 const warehouseFormOpen = ref(false);
 const storeForm = reactive({ code: "", name: "", rif: "", address: "", phone: "" });
 const warehouseForm = reactive({ code: "", name: "", kind: "STORE" });
+function kindLabel(kind) {
+  const map = { HQ: "Casa matriz", REGION: "Región", STORE: "Tienda", TRANSIT: "En tránsito" };
+  return localize(map[kind] || kind || "—");
+}
 
 async function load() {
   error.value = "";
-  activeStoreId.value = getActiveStoreId();
+  activeStoreId.value = getActiveStoreSelection();
   try {
     const [sr, wr] = await Promise.all([
       apiFetch("/api/stores?include_inactive=true"),
@@ -169,9 +175,9 @@ async function createWarehouse() {
 }
 
 function switchStore(store) {
-  setActiveStoreId(store.id);
+  applyStoreSelection(store.id);
   activeStoreId.value = String(store.id);
-  window.dispatchEvent(new CustomEvent("mobile-store-changed", { detail: { storeId: String(store.id) } }));
+  refreshStoreContext(true);
 }
 
 watch(

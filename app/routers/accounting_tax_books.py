@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
@@ -51,6 +51,20 @@ from app.services.tax_book_service import (
 
 
 router = APIRouter(tags=["Contabilidad"])
+
+
+def _effective_store_id(store_id: Optional[int], x_store_id: Optional[str]) -> Optional[int]:
+    """Query store_id 优先；缺省时回退 X-Store-Id 请求头。"""
+    if store_id is not None:
+        return store_id
+    raw = (x_store_id or "").strip()
+    if not raw or raw.upper() == "ALL":
+        return None
+    try:
+        value = int(raw)
+    except ValueError:
+        return None
+    return value if value >= 1 else None
 
 
 def _require(actor: Actor, permission: str) -> None:
@@ -186,11 +200,12 @@ def _latest_run(
 @router.get("/api/accounting/tax-profile")
 def read_tax_profile(
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
-    store_key = store_key_for_store_id(session, store_id)
+    store_key = store_key_for_store_id(session, _effective_store_id(store_id, x_store_id))
     return {"profile": _profile_payload(get_tax_profile(session, store_key))}
 
 
@@ -198,11 +213,12 @@ def read_tax_profile(
 def update_tax_profile(
     payload: TaxProfilePayload,
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
-    store_key = store_key_for_store_id(session, store_id)
+    store_key = store_key_for_store_id(session, _effective_store_id(store_id, x_store_id))
     try:
         profile = upsert_tax_profile(
             session,
@@ -292,11 +308,12 @@ def read_tax_periods(
     reference: Optional[date] = None,
     count: int = Query(12, ge=1, le=60),
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
-    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
+    profile = get_tax_profile(session, store_key_for_store_id(session, _effective_store_id(store_id, x_store_id)))
     if profile is None:
         return {
             "profile": None,
@@ -336,6 +353,7 @@ def list_tax_book_runs(
     period_start: date = Query(...),
     period_end: date = Query(...),
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
@@ -343,7 +361,7 @@ def list_tax_book_runs(
     book = _parse_book(book)
     if period_end < period_start:
         raise HTTPException(status_code=400, detail="PERIOD_INVALID")
-    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
+    profile = get_tax_profile(session, store_key_for_store_id(session, _effective_store_id(store_id, x_store_id)))
     if profile is None:
         return {"profile": None, "runs": []}
     runs = session.exec(
@@ -379,12 +397,13 @@ def read_tax_book_run(
 def create_tax_book_run_endpoint(
     payload: TaxBookGeneratePayload,
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
     book = _parse_book(payload.book)
-    store_key = store_key_for_store_id(session, store_id)
+    store_key = store_key_for_store_id(session, _effective_store_id(store_id, x_store_id))
     try:
         profile = require_tax_profile(session, store_key)
         run = generate_tax_book_run(
@@ -564,13 +583,14 @@ def read_vat_summary(
     period_start: date = Query(...),
     period_end: date = Query(...),
     store_id: Optional[int] = Query(default=None, ge=1),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:view")
     if period_end < period_start:
         raise HTTPException(status_code=400, detail="PERIOD_INVALID")
-    profile = get_tax_profile(session, store_key_for_store_id(session, store_id))
+    profile = get_tax_profile(session, store_key_for_store_id(session, _effective_store_id(store_id, x_store_id)))
     if profile is None:
         return {"profile": None, "summary": None}
     sales = _latest_run(session, profile.id, BOOK_SALES, period_start, period_end)

@@ -296,14 +296,21 @@ export const setOfflineEnqueue = (fn) => {
  */
 const ACTIVE_STORE_KEY = "nova_active_store_id";
 
-export const getActiveStoreId = () => {
+export const getActiveStoreSelection = () => {
   try {
-    const raw = (typeof localStorage !== "undefined" && localStorage.getItem(ACTIVE_STORE_KEY)) || "";
-    return raw === "ALL" ? "" : raw;
+    return (typeof localStorage !== "undefined" && localStorage.getItem(ACTIVE_STORE_KEY)) || "";
   } catch {
     return "";
   }
 };
+
+// 供 API 请求头使用：全部门店只读模式不携带具体门店。
+export const getActiveStoreId = () => {
+  const raw = getActiveStoreSelection();
+  return raw === "ALL" ? "" : raw;
+};
+
+export const getActiveStoreHeader = getActiveStoreId;
 
 export const setActiveStoreId = (storeId) => {
   try {

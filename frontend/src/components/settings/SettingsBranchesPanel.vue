@@ -195,7 +195,8 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { Building2, Store, Warehouse } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
 import StorePricesModal from "./StorePricesModal.vue";
-import { apiFetch, readApiError, getActiveStoreId, setActiveStoreId } from "../../utils/api";
+import { apiFetch, readApiError, getActiveStoreSelection } from "../../utils/api";
+import { applyStoreSelection, refreshStoreContext } from "../../composables/useStoreContext";
 import { useLicense } from "../../composables/useLicense";
 
 const { limitOf, hasFeature } = useLicense();
@@ -206,7 +207,7 @@ const togglingId = ref(null);
 const errorMessage = ref("");
 const successMessage = ref("");
 const showStoreForm = ref(false);
-const activeStoreId = ref(getActiveStoreId());
+const activeStoreId = ref(getActiveStoreSelection());
 const priceModalVisible = ref(false);
 const priceStore = ref(null);
 const showWarehouseForm = ref(false);
@@ -269,8 +270,9 @@ const openPrices = (store) => {
 };
 
 const useStore = (store) => {
-  setActiveStoreId(store.id);
+  applyStoreSelection(store.id);
   activeStoreId.value = String(store.id);
+  refreshStoreContext(true);
   successMessage.value = `Tienda activa: ${store.code} · ${store.name}.`;
   errorMessage.value = "";
 };
