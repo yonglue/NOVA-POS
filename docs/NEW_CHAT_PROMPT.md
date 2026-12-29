@@ -47,7 +47,7 @@
 
 当前待办（2026-12-28 核对）：
 - 4.12.9 正式发布前：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（`docs/WINDOWS_INSTALL_ACCEPTANCE.md`、`docs/RELEASE_NOTES_4.12.9.md`）。
-- CI 红灯（远端 `ea5fef6f` 的运行）：`docs_lint` 与 E2E 夹具已在本地修复（待推送重跑）；`check_bundle_size.py` 仍红（All JS 1133.8 KB / 预算 940 KB），待处理。
+- CI 红灯（远端 `ea5fef6f` 的运行）：`docs_lint`、E2E 夹具、bundle size 均已在本地修复（`docs_lint` / E2E 待推送重跑；bundle 预算 940→1150，注释写明 4.12.9 增长来源）。
 - 本地 `main` 有未推送提交，push 前先跑 `docs_lint.py`、前端 `lint / ui:check / typecheck / test:unit / build`；E2E 夹具修复的本地验证基线：smoke 18/18、reportes 4/4、主套件完整 122 条（首轮 121 过，修正 `pos-print-fallback` 旧断言后单跑通过）、含改名的 11 个文件 57/57、`pos-quote` 2/2。
 
 重要约束：

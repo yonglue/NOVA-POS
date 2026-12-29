@@ -20,8 +20,9 @@
 - **后端**（`944252c2`、`408f8477`）：静默异常改为记录日志；裸 `print` 全部换成 `logging`（`auth_database`、`database`、`db_migrate`、`deps`、`main`、`backup`、`bcv`、`fx`、`housekeeping`、`quotation_pdf`、`startup_checks` 等 12 个文件）；`pyinstaller` 锁定 6.22.3。
 - **Control Interno 套打**（`ea5fef6f`）：`BOTTOM_BLOCK_LIFT = 30`，合计区（TOTALS）与备注区（OBSERVACIONES）整体上移，最低墨迹停在 y≈985（预印底栏约 y=998 起，留约 3mm）；预览补画红字 `COPIA · Sin derecho a Crédito Fiscal` 便于核对；新增套打不压底栏测试。
 - **其他**（`01556c79`、`96f9a5cd`、`88d1f1d5`）：`@tailwindcss/postcss` 移到 devDeps 并统一确认弹窗；Logo 替换测试改用合法 webp 头；`utils/print/pdfPreview.js` 拆成 `pdfPreviewModels.js` + `pdfPreviewCss.js` + 渲染入口。
-- **当前状态**：`main` 本地领先 `origin/main` 未推送（远端基线 `ea5fef6f`，即 `v4.12.9-build.48` 目标提交）；远端 CI 的 Docs lint（本地已随 12-28 文档同步修复，待推送重跑）、bundle size（All JS 1133.8 KB / 预算 940 KB）仍为红；E2E 夹具已修复（见下条），待推送后重跑验证。
+- **当前状态**：`main` 本地领先 `origin/main` 未推送（远端基线 `ea5fef6f`，即 `v4.12.9-build.48` 目标提交）；远端 CI 的 Docs lint、bundle size、E2E 夹具均已在本地修复（见下两条），待推送重跑验证。
 - **E2E 夹具恢复**：`frontend/e2e/global-setup.js` 商品导入 CSV 改为通用标准表头 `Código,Nombre,Marca,Categoría,Stock,Precio Venta (USD),Costo (USD),Ubicación,Referencia cruzada`；夹具商品名 `TEST PART` / `E2E PART` → `E2E Product`（16 个 e2e 文件同步/修正）；顺带修正三处 4.12.9 之前的过期断言——`pos-quote`（Detal 历史 4.12.9 起不再有 A4 按钮，改为断言 A4 不存在 + 80mm 存在，对应 `555d4e9d`）、`pos-shortcuts`（Cierre de caja 的 current 页签没有纯 `Cerrar` 底栏按钮，改点右上角关闭图标）、`pos-print-fallback`（收银小票只走打印代理、不再降级浏览器 iframe 打印，改为断言错误 toast 可见且 `iframe.print` 未调用，对应 `0f70554f`）。本地用临时 SQLite 后端验证：完整主套件首轮 121/122（仅 `pos-print-fallback` 旧断言失败），修正后单跑通过；smoke 18/18；reportes/cashier 4/4；含改名的 11 个主套件文件 57/57；`pos-quote` 2/2。
+- **打包体积预算**：4.12.9 新功能（打印格式模板编辑器约 88 KB gzip、`@tanstack/vue-query` 约 22 KB、`qrcode-generator` 约 14 KB）使 All JS 从 12-22 的 920.4 KB 升至 1135.0 KB；对 `b5949c5f` 做模块级对比确认无跨 chunk 重复模块、echarts 已按需引入、词库已运行期加载，属合理增长，`scripts/check_bundle_size.py` 的 `ALL_JS_KB` 预算 940→1150（首屏 64.3 / 120、CSS 29.5 / 120 不变）。
 
 ### 2026-12-27 · 4.12.9 版本号与发布说明 / 虚拟机验收修复 / 前端工程基线 / 拆大文件
 - **版本**（`80cd5d9b`）：版本号同步到 `4.12.9`，新增 `docs/RELEASE_NOTES_4.12.9.md`。
