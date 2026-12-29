@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session
 
@@ -55,6 +55,29 @@ def get_transfer(
 ):
     tr = stock_transfers.get_transfer(session, transfer_id)
     return stock_transfers.serialize_transfer(session, tr)
+
+
+@router.get("/api/transfers/{transfer_id}/voucher.pdf")
+def download_transfer_voucher(
+    transfer_id: int,
+    session: Session = Depends(get_session),
+    _actor: Actor = Depends(get_current_actor),
+):
+    """调拨货物移动凭证（P5 税务分店）：仅发出后（在途/已接收）可打印。"""
+    entitlements.require_feature(entitlements.FEATURE_STOCK_TRANSFERS)
+    tr = stock_transfers.get_transfer(session, transfer_id)
+    if tr.status not in ("IN_TRANSIT", "RECEIVED"):
+        raise HTTPException(status_code=409, detail="Solo se puede imprimir la guía después de despachar el traslado")
+    from app.services.transfer_voucher_pdf import build_transfer_voucher_pdf
+
+    pdf_bytes = build_transfer_voucher_pdf(session, tr)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="Traslado_{tr.transfer_no}.pdf"'
+        },
+    )
 
 
 @router.post("/api/transfers")

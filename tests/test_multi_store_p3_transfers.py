@@ -122,3 +122,26 @@ def test_transfer_rejects_insufficient_reserved_stock(client, session):
         },
     )
     assert resp.status_code == 400
+
+
+def test_transfer_voucher_pdf_after_dispatch(client, session):
+    _store, source, target, product = _setup(session)
+    resp = client.post(
+        "/api/transfers",
+        json={
+            "from_warehouse_id": source.id,
+            "to_warehouse_id": target.id,
+            "items": [{"part_id": product.id, "quantity": 2}],
+            "notes": "Reposición sucursal",
+        },
+    )
+    tr = resp.json()
+    early = client.get(f"/api/transfers/{tr['id']}/voucher.pdf")
+    assert early.status_code == 409
+
+    assert client.post(f"/api/transfers/{tr['id']}/dispatch").status_code == 200
+    pdf = client.get(f"/api/transfers/{tr['id']}/voucher.pdf")
+    assert pdf.status_code == 200, pdf.text
+    assert pdf.headers["content-type"].startswith("application/pdf")
+    assert pdf.content.startswith(b"%PDF")
+    assert len(pdf.content) > 1000

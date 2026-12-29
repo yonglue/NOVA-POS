@@ -108,6 +108,15 @@
               {{ $tv("Rechazar") }}
             </AppButton>
             <AppButton
+              v-if="['IN_TRANSIT', 'RECEIVED'].includes(row.status)"
+              variant="secondary"
+              size="sm"
+              :icon="FileDown"
+              @click="downloadVoucher(row)"
+            >
+              {{ $tv("Guía de traslado") }}
+            </AppButton>
+            <AppButton
               v-if="['REQUESTED', 'PENDING'].includes(row.status) && (canDispatch || row.requested_by === currentUsername)"
               variant="secondary"
               size="sm"
@@ -125,7 +134,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
-import { Plus, RefreshCw, Trash2, Truck } from "lucide-vue-next";
+import { FileDown, Plus, RefreshCw, Trash2, Truck } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseInput from "./ui/BaseInput.vue";
@@ -137,6 +146,7 @@ import { useNotifications } from "../composables/useNotifications";
 import { useAuth } from "../composables/useAuth";
 import { localize } from "../composables/useI18n";
 import { formatMoney } from "../utils/money";
+import { apiDownload } from "../utils/download";
 
 const props = defineProps({
   partsList: { type: Array, default: () => [] },
@@ -292,6 +302,11 @@ const submitCreate = async () => {
   } finally {
     saving.value = false;
   }
+};
+
+const downloadVoucher = async (row) => {
+  if (!row) return;
+  await apiDownload(`/api/transfers/${row.id}/voucher.pdf`, `Traslado_${row.transfer_no}.pdf`);
 };
 
 const runAction = async (row, action) => {
