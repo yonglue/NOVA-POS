@@ -175,6 +175,18 @@ def get_parts_paginated(
 
 _VENEZUELA_TZ = ZoneInfo("America/Caracas")
 
+@router.get("/api/inventory/low-stock-by-warehouse")
+def get_low_stock_by_warehouse(
+    warehouse_id: Optional[int] = Query(default=None),
+    session: Session = Depends(get_session),
+    _actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """按仓库低库存预警（多店多仓 P4）：返回到补货线及以下的商品 × 仓库行。"""
+    from app.services.warehouse_alerts import low_stock_by_warehouse
+
+    return low_stock_by_warehouse(session, warehouse_id=warehouse_id)
+
+
 @router.post("/api/inventory/batch-movements")
 def create_batch_inventory_movement(
     payload: BatchMovementPayload,

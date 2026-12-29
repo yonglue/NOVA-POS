@@ -117,6 +117,42 @@
         </div>
       </section>
 
+      <section v-if="report.ar_aging" class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
+        <div class="flex flex-wrap items-center justify-between border-b border-line/60 px-4 py-3">
+          <h2 class="text-sm font-bold text-primary">{{ $tv("Cuentas por cobrar") }}</h2>
+          <span class="text-[11px] text-muted">{{ $tv("Total") }}: {{ formatMoney(report.ar_aging.total_debt) }}</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[760px] text-sm">
+            <thead class="bg-surface-raised/60 text-[11px] uppercase text-muted">
+              <tr>
+                <th class="px-3 py-2 text-left">{{ $tv("Código") }}</th>
+                <th class="px-3 py-2 text-left">{{ $tv("Tienda") }}</th>
+                <th class="px-3 py-2 text-right">{{ $tv("Por vencer") }}</th>
+                <th class="px-3 py-2 text-right">{{ $tv("Vencido 1-30 días") }}</th>
+                <th class="px-3 py-2 text-right">{{ $tv("Vencido 31-60 días") }}</th>
+                <th class="px-3 py-2 text-right">{{ $tv("Vencido 60+ días") }}</th>
+                <th class="px-3 py-2 text-right">{{ $tv("Total") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in report.ar_aging.by_store || []" :key="row.store_id ?? 'none'" class="border-t border-line/50">
+                <td class="px-3 py-2 font-mono text-xs">{{ row.code }}</td>
+                <td class="px-3 py-2">{{ row.name }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.current) }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.overdue_1_30) }}</td>
+                <td class="px-3 py-2 text-right tabular-nums">{{ formatMoney(row.overdue_31_60) }}</td>
+                <td class="px-3 py-2 text-right tabular-nums text-danger">{{ formatMoney(row.overdue_60_plus) }}</td>
+                <td class="px-3 py-2 text-right font-semibold tabular-nums">{{ formatMoney(row.total_debt) }}</td>
+              </tr>
+              <tr v-if="!(report.ar_aging.by_store || []).length">
+                <td colspan="7" class="px-3 py-8 text-center text-xs text-muted">{{ $tv("Sin datos") }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="overflow-hidden rounded-xl border border-line/80 bg-surface shadow-xs">
         <div class="border-b border-line/60 px-4 py-3">
           <h2 class="text-sm font-bold text-primary">{{ $tv("Por almacén") }}</h2>

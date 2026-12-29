@@ -16,6 +16,7 @@ from typing import Optional
 
 from sqlmodel import Session, select
 
+from app.services.aging import get_ar_aging
 from app.models import (
     Expense,
     InventoryBalance,
@@ -192,6 +193,61 @@ def consolidated_report(
         {k: v for k, v in purchases_by_ledger.items() if k in hq_ledger_ids},
     )
     totals = _bucket(sales_by_ledger, expenses_by_ledger, purchases_by_ledger)
+
+    # 合并应收账龄：复用 as-of 应收服务，按订单归属门店/账套汇总，总部账套独立单列
+    ar = get_ar_aging(session, d_to)
+    aging_keys = ("current", "overdue_1_30", "overdue_31_60", "overdue_60_plus")
+    ar_order_ids = [row["order_id"] for ent in ar.get("entities", []) for row in ent.get("orders", []) if row.get("order_id")]
+    ar_orders = {}
+    if ar_order_ids:
+        for oid, sid, lid in session.exec(
+            select(Order.id, Order.store_id, Order.ledger_id).where(Order.id.in_(ar_order_ids))
+        ).all():
+            ar_orders[oid] = (sid if sid in store_by_id else None, lid)
+    ar_by_store = defaultdict(lambda: {k: 0.0 for k in aging_keys} | {"total_debt": 0.0})
+    ar_by_ledger = defaultdict(lambda: {k: 0.0 for k in aging_keys} | {"total_debt": 0.0})
+    for ent in ar.get("entities", []):
+        for row in ent.get("orders", []):
+            unpaid = float(row.get("unpaid") or 0.0)
+            if unpaid <= 0:
+                continue
+            days = int(row.get("overdue_days") or 0)
+            bucket = "current" if days <= 0 else "overdue_1_30" if days <= 30 else "overdue_31_60" if days <= 60 else "overdue_60_plus"
+            sid_raw, lid_raw = ar_orders.get(row.get("order_id"), (None, None))
+            sid = sid_raw if sid_raw in store_by_id else None
+            lid = lid_raw or (store_by_id[sid].ledger_id if sid else None)
+            for target in (ar_by_store[sid], ar_by_ledger[lid]):
+                target[bucket] += unpaid
+                target["total_debt"] += unpaid
+
+    def _aging_row(bucket_map):
+        row = {k: _r2(bucket_map[k]) for k in aging_keys}
+        row["total_debt"] = _r2(bucket_map["total_debt"])
+        row["total_overdue"] = _r2(row["overdue_1_30"] + row["overdue_31_60"] + row["overdue_60_plus"])
+        return row
+
+    ar_stores = []
+    for s in stores:
+        ar_stores.append({"store_id": s.id, "code": s.code, "name": s.name, **_aging_row(ar_by_store[s.id])})
+    if ar_by_store.get(None, {}).get("total_debt"):
+        ar_stores.append({"store_id": None, "code": UNASSIGNED, "name": "Sin tienda asignada", **_aging_row(ar_by_store[None])})
+    ar_ledgers = []
+    for l in ledgers:
+        ar_ledgers.append({"ledger_id": l.id, "code": l.code, "name": l.name, "kind": l.kind, **_aging_row(ar_by_ledger[l.id])})
+    if ar_by_ledger.get(None, {}).get("total_debt"):
+        ar_ledgers.append({"ledger_id": None, "code": UNASSIGNED, "name": "Sin libro asignado", "kind": "", **_aging_row(ar_by_ledger[None])})
+    ar_aging = {
+        "as_of": ar.get("as_of"),
+        "total_debt": ar.get("total_debt", 0.0),
+        "current": ar.get("current", 0.0),
+        "overdue_1_30": ar.get("overdue_1_30", 0.0),
+        "overdue_31_60": ar.get("overdue_31_60", 0.0),
+        "overdue_60_plus": ar.get("overdue_60_plus", 0.0),
+        "total_overdue": ar.get("total_overdue", 0.0),
+        "by_store": ar_stores,
+        "by_ledger": ar_ledgers,
+    }
+
     return {
         "period": {"date_from": from_s, "date_to": to_s},
         "totals": totals,
@@ -199,4 +255,5 @@ def consolidated_report(
         "by_store": by_store,
         "by_ledger": by_ledger,
         "by_warehouse": by_warehouse,
+        "ar_aging": ar_aging,
     }
