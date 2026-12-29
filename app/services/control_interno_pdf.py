@@ -196,9 +196,9 @@ BOTTOM_BLOCK_LIFT = 75.0
 
 NOTES_X = 28.0
 NOTES_RIGHT = 428.0
-# 客户要求：在 OBSERVACIONES 上方只打印税前 Subtotal USD 的数字（不带标签、不带 USD）。
-NOTES_SUBTOTAL_BASELINE = 873.0
-NOTES_SUBTOTAL_FONT = 16.0
+# 客户要求：在 OBSERVACIONES 上方只打印含 IVA 的 Total USD 数字（不带标签、不带 USD）。
+NOTES_TOTAL_BASELINE = 873.0
+NOTES_TOTAL_FONT = 16.0
 NOTES_TITLE_TOP = 964.81 - BOTTOM_BLOCK_LIFT
 NOTES_TITLE_LINE_H = 16.2
 NOTES_TITLE_FONT = 10.8
@@ -717,15 +717,15 @@ def _draw_preprint_footer_note(c: _canvas.Canvas) -> None:
     c.drawText(to)
 
 
-def _draw_notes_subtotal(c: _canvas.Canvas, subtotal_text: str) -> None:
-    """客户要求：在 OBSERVACIONES 上方只打印税前 Subtotal USD 的数字。"""
+def _draw_notes_total(c: _canvas.Canvas, total_text: str) -> None:
+    """客户要求：在 OBSERVACIONES 上方只打印含 IVA 的 Total USD 数字。"""
     _draw_text(
         c,
-        subtotal_text,
+        total_text,
         NOTES_X,
-        NOTES_SUBTOTAL_BASELINE,
+        NOTES_TOTAL_BASELINE,
         font=BOLD,
-        size_px=NOTES_SUBTOTAL_FONT,
+        size_px=NOTES_TOTAL_FONT,
     )
 
 
@@ -1077,7 +1077,7 @@ def build_control_interno_pdf(
             )
 
         if show_notes and page_index == pages - 1:
-            _draw_notes_subtotal(c, subtotal_text=_fmt_money(subtotal_dec))
+            _draw_notes_total(c, total_text=_fmt_money(total_dec))
         if show_notes:
             _draw_notes(c)
         if page_index == pages - 1 and show_totals_block:

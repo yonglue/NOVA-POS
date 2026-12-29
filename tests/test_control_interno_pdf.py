@@ -609,8 +609,8 @@ def test_control_interno_header_meta_clears_preprinted_serial_and_client_block(t
     finally:
         doc.close()
 
-def test_control_interno_prints_bare_subtotal_above_observaciones_on_last_page(tmp_path):
-    """客户要求：OBSERVACIONES 上方只打印税前 Subtotal 数字（不带 USD 标签），仅末页。"""
+def test_control_interno_prints_bare_total_above_observaciones_on_last_page(tmp_path):
+    """客户要求：OBSERVACIONES 上方只打印含 IVA 的 Total USD 数字（不带 USD 标签），仅末页。"""
     out = tmp_path / "ci-notes-subtotal.pdf"
     build_control_interno_pdf(
         pdf_path=str(out),
@@ -635,9 +635,9 @@ def test_control_interno_prints_bare_subtotal_above_observaciones_on_last_page(t
 
         page0_spans = spans(doc[0])
         page1_spans = spans(doc[1])
-        assert not any(t == "15,001.73" for t, _ in page0_spans)
+        assert not any(t == "17,402.00" for t, _ in page0_spans)
 
-        bare = [bbox for t, bbox in page1_spans if t == "15,001.73"]
+        bare = [bbox for t, bbox in page1_spans if t == "17,402.00"]
         assert len(bare) == 1
         obs = [bbox for t, bbox in page1_spans if t == "OBSERVACIONES:"]
         assert len(obs) == 1
@@ -646,7 +646,8 @@ def test_control_interno_prints_bare_subtotal_above_observaciones_on_last_page(t
         assert bare_bottom < obs_top, (bare_bottom, obs_top)
         # 在左侧 OBSERVACIONES 区域，且不带头部 USD 文本
         assert bare[0][0] * scale < 80.0
-        assert any(t == "USD 15,001.73" for t, _ in page1_spans)
+        assert any(t == "USD 17,402.00" for t, _ in page1_spans)
+        assert not any(t == "15,001.73" for t, _ in page1_spans)
     finally:
         doc.close()
 
