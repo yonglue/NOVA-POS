@@ -298,7 +298,8 @@ const ACTIVE_STORE_KEY = "nova_active_store_id";
 
 export const getActiveStoreId = () => {
   try {
-    return (typeof localStorage !== "undefined" && localStorage.getItem(ACTIVE_STORE_KEY)) || "";
+    const raw = (typeof localStorage !== "undefined" && localStorage.getItem(ACTIVE_STORE_KEY)) || "";
+    return raw === "ALL" ? "" : raw;
   } catch {
     return "";
   }

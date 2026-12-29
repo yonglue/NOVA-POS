@@ -33,12 +33,14 @@
       </header>
     </Teleport>
 
+    <MobileHqDashboard v-if="allStoresMode" />
+
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
-    <MobileReportsView ref="reportRef" @top-products="onTopProducts" />
+    <MobileReportsView v-else ref="reportRef" @top-products="onTopProducts" />
 
-    <MobileQuickActions @saved="handleQuickSaved" />
+    <MobileQuickActions v-if="!allStoresMode" @saved="handleQuickSaved" />
 
-    <section class="mb-4 px-3 pt-3">
+    <section v-if="!allStoresMode" class="mb-4 px-3 pt-3">
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
@@ -162,6 +164,8 @@ import { paymentMethodLabel } from "../utils/paymentMethods";
 import { localize, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileReportsView from "./MobileReportsView.vue";
+import MobileHqDashboard from "./MobileHqDashboard.vue";
+import { getActiveStoreId } from "../utils/api";
 import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -174,6 +178,7 @@ import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
 const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
+const allStoresMode = getActiveStoreId() === "ALL";
 
 const { currentUserObj } = useAuth();
 const userInitial = computed(() =>

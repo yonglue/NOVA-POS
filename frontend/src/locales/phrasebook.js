@@ -5540,5 +5540,9 @@ Object.assign(PHRASEBOOK, {
   "Tienda actual": { zh: "当前门店", en: "Current store" },
   "Seleccionar tienda": { zh: "选择门店", en: "Select store" },
   "No se pudieron cargar las tiendas": { zh: "无法加载门店列表", en: "Could not load stores" },
+  "Todas las tiendas": { zh: "全部门店", en: "All stores" },
+  "Vista consolidada de casa matriz": { zh: "总部合并视角", en: "Headquarters consolidated view" },
+  "Ventas consolidadas": { zh: "合并销售额", en: "Consolidated sales" },
+  "Selecciona una tienda para operar esta sección": { zh: "请选择具体门店后操作此模块", en: "Select a store to use this section" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });

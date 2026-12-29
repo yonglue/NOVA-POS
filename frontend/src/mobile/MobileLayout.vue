@@ -43,8 +43,18 @@
         class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))]"
         @scroll.passive="handleScroll"
       >
+        <!-- 全部门店模式只读：非首页模块必须先选具体门店 -->
+        <div v-if="allStoresMode && activeTab !== 'home'" class="px-4 py-10 text-center" data-testid="mobile-all-stores-gate">
+          <div class="mx-auto max-w-xs rounded-xl border border-line bg-surface p-5 shadow-sm">
+            <p class="text-sm font-bold text-primary">{{ $tv("Vista consolidada de casa matriz") }}</p>
+            <p class="mt-1 text-xs leading-relaxed text-muted">{{ $tv("Selecciona una tienda para operar esta sección") }}</p>
+            <MobileButton variant="primary" size="md" class="mt-3" block @click="openStoreSwitcher">
+              {{ $tv("Cambiar tienda") }}
+            </MobileButton>
+          </div>
+        </div>
         <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
-        <div v-if="currentView" class="min-h-full">
+        <div v-else-if="currentView" class="min-h-full">
           <KeepAlive :max="6">
             <component
               :is="currentView"
@@ -123,6 +133,8 @@ import { isPosOnlyOperator } from "../utils/operatorScope";
 import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import { getActiveStoreId } from "../utils/api";
 
 // 首屏默认进入 Inicio；其余 Tab 与离线详情弹层按需懒加载，减轻弱网首屏包体积
 const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsView.vue"));
@@ -346,8 +358,14 @@ const targetOrderId = ref(null);
 const targetOrder = ref(null);
 const targetStockFilter = ref(null);
 const storeEpoch = ref(0);
+const allStoresMode = ref(getActiveStoreId() === "ALL");
 const handleStoreChanged = () => {
+  allStoresMode.value = getActiveStoreId() === "ALL";
+  if (allStoresMode.value && activeTab.value !== "home") activeTab.value = "home";
   storeEpoch.value += 1;
+};
+const openStoreSwitcher = () => {
+  window.dispatchEvent(new CustomEvent("mobile-store-open"));
 };
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
