@@ -332,6 +332,7 @@
 
 <script setup>
 import { computed, onDeactivated, onUnmounted, ref, watch } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ChevronDown, Loader2, Plus, RefreshCw, RotateCcw, WifiOff, X } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
@@ -354,6 +355,7 @@ const props = defineProps({
 });
 const emit = defineEmits(["close", "applied"]);
 
+const queryClient = useQueryClient();
 const { showToast } = useNotifications();
 const { hasPermission } = usePermissions();
 const canManage = computed(() => hasPermission("parts:manage"));
@@ -409,29 +411,103 @@ const confirmMode = ref("selection");
 
 const selected = ref([]);
 const searchQuery = ref("");
-const searchResults = ref([]);
-const searchLoading = ref(false);
-const searchError = ref("");
-const searchLoaded = ref(false);
-let searchRequestId = 0;
+const debouncedSearchQuery = ref("");
 let searchTimeout = null;
 
 const massive = ref({ category: "ALL", type: "percent", value: "" });
-const categories = ref([]);
-const categoriesLoading = ref(false);
-const categoriesError = ref("");
-const categoriesLoaded = ref(false);
-const affectedCount = ref(null);
-const affectedLoading = ref(false);
-const affectedError = ref("");
-let affectedRequestId = 0;
-
-const historyLogs = ref([]);
-const historyLoading = ref(false);
-const historyError = ref("");
-const historyLoaded = ref(false);
 const expandedHistoryIds = ref([]);
-let historyRequestId = 0;
+
+const getErrorMessage = (err) =>
+  typeof err?.message === "string" && err.message
+    ? err.message
+    : localize("No se pudieron cargar los datos.");
+
+const searchQueryObj = useQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "price-adjust-search",
+    debouncedSearchQuery.value.trim(),
+  ]),
+  enabled: computed(() => props.open && canManage.value && activeTab.value === "selection"),
+  queryFn: async () => {
+    const params = new URLSearchParams({ page: "1", page_size: "20" });
+    const q = debouncedSearchQuery.value.trim();
+    if (q) params.set("q", q);
+    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`, { timeoutMs: 8000 });
+    if (!res.ok) {
+      throw new Error(res.response ? await readApiError(res.response) : "");
+    }
+    return (Array.isArray(res.data?.items) ? res.data.items : []).slice(0, 20);
+  },
+});
+
+const searchResults = computed(() => searchQueryObj.data.value || []);
+const searchLoaded = computed(() => searchQueryObj.data.value !== undefined);
+const searchLoading = computed(() => searchQueryObj.isFetching.value);
+const searchError = computed(() =>
+  searchQueryObj.isError.value ? getErrorMessage(searchQueryObj.error.value) : "",
+);
+
+const categoriesQueryObj = useQuery({
+  queryKey: ["mobile", "price-adjust-categories"],
+  enabled: computed(() => props.open && canManage.value && activeTab.value === "massive"),
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/categories", { timeoutMs: 8000 });
+    if (!res.ok) {
+      throw new Error(res.response ? await readApiError(res.response) : "");
+    }
+    return Array.isArray(res.data) ? res.data : [];
+  },
+});
+
+const categories = computed(() => categoriesQueryObj.data.value || []);
+const categoriesError = computed(() =>
+  categoriesQueryObj.isError.value ? getErrorMessage(categoriesQueryObj.error.value) : "",
+);
+
+const affectedCountQueryObj = useQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "price-adjust-affected-count",
+    massive.value.category,
+  ]),
+  enabled: computed(() => props.open && canManage.value && activeTab.value === "massive"),
+  queryFn: async () => {
+    const params = new URLSearchParams({ page: "1", page_size: "1" });
+    if (massive.value.category !== "ALL") params.set("category", massive.value.category);
+    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`, { timeoutMs: 8000 });
+    if (!res.ok) {
+      throw new Error(res.response ? await readApiError(res.response) : "");
+    }
+    return Number(res.data?.total ?? 0);
+  },
+});
+
+const affectedCount = computed(() =>
+  affectedCountQueryObj.data.value === undefined ? null : affectedCountQueryObj.data.value,
+);
+const affectedLoading = computed(() => affectedCountQueryObj.isFetching.value);
+const affectedError = computed(() =>
+  affectedCountQueryObj.isError.value ? getErrorMessage(affectedCountQueryObj.error.value) : "",
+);
+
+const historyQueryObj = useQuery({
+  queryKey: ["mobile", "price-adjust-history"],
+  enabled: computed(() => props.open && canViewHistory.value && activeTab.value === "history"),
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/parts/price-history?limit=50", { timeoutMs: 8000 });
+    if (!res.ok) {
+      throw new Error(res.response ? await readApiError(res.response) : "");
+    }
+    return Array.isArray(res.data) ? res.data : [];
+  },
+});
+
+const historyLogs = computed(() => historyQueryObj.data.value || []);
+const historyLoading = computed(() => historyQueryObj.isFetching.value);
+const historyError = computed(() =>
+  historyQueryObj.isError.value ? getErrorMessage(historyQueryObj.error.value) : "",
+);
 
 const tabOptions = computed(() => {
   const options = [];
@@ -587,38 +663,21 @@ function toggleHistoryDetails(id) {
     : [...expandedHistoryIds.value, id];
 }
 
-async function loadSearchResults(query) {
+function loadSearchResults(query) {
   if (!canManage.value) return;
-  const requestId = ++searchRequestId;
-  searchLoading.value = true;
-  searchError.value = "";
-  try {
-    const params = new URLSearchParams({ page: "1", page_size: "20" });
-    const q = String(query || "").trim();
-    if (q) params.set("q", q);
-    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`, { timeoutMs: 8000 });
-    if (!res.ok) {
-      throw new Error(res.response ? await readApiError(res.response) : "");
-    }
-    if (requestId !== searchRequestId) return;
-    const items = Array.isArray(res.data?.items) ? res.data.items : [];
-    searchResults.value = items.slice(0, 20);
-    searchLoaded.value = true;
-  } catch (error) {
-    if (requestId !== searchRequestId) return;
-    searchError.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudieron cargar los datos.");
-  } finally {
-    if (requestId === searchRequestId) searchLoading.value = false;
+  const next = String(query ?? "");
+  if (debouncedSearchQuery.value !== next) {
+    debouncedSearchQuery.value = next;
+    return;
   }
+  return searchQueryObj.refetch();
 }
 
 function handleSearchInput() {
   if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
-    loadSearchResults(searchQuery.value);
+    debouncedSearchQuery.value = searchQuery.value;
   }, 350);
 }
 
@@ -627,7 +686,7 @@ function clearSearch() {
     clearTimeout(searchTimeout);
     searchTimeout = null;
   }
-  loadSearchResults("");
+  debouncedSearchQuery.value = "";
 }
 
 function addProduct(part) {
@@ -691,84 +750,20 @@ function onPriceInput(row) {
   row.priceError = "";
 }
 
-async function loadCategories() {
-  if (categoriesLoading.value) return;
-  categoriesLoading.value = true;
-  categoriesError.value = "";
-  try {
-    const res = await fetchMobileCached("/api/categories", { timeoutMs: 8000 });
-    if (!res.ok) {
-      throw new Error(res.response ? await readApiError(res.response) : "");
-    }
-    categories.value = Array.isArray(res.data) ? res.data : [];
-    categoriesLoaded.value = true;
-  } catch (error) {
-    categoriesError.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudieron cargar los datos.");
-  } finally {
-    categoriesLoading.value = false;
-  }
-}
-
-async function loadAffectedCount() {
+function loadAffectedCount() {
   if (!canManage.value || activeTab.value !== "massive") return;
-  const requestId = ++affectedRequestId;
-  affectedLoading.value = true;
-  affectedError.value = "";
-  try {
-    const params = new URLSearchParams({ page: "1", page_size: "1" });
-    if (massive.value.category !== "ALL") params.set("category", massive.value.category);
-    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`, { timeoutMs: 8000 });
-    if (!res.ok) {
-      throw new Error(res.response ? await readApiError(res.response) : "");
-    }
-    if (requestId !== affectedRequestId) return;
-    affectedCount.value = Number(res.data?.total ?? 0);
-  } catch (error) {
-    if (requestId !== affectedRequestId) return;
-    affectedCount.value = null;
-    affectedError.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudieron cargar los datos.");
-  } finally {
-    if (requestId === affectedRequestId) affectedLoading.value = false;
-  }
+  return affectedCountQueryObj.refetch();
 }
 
-async function loadHistory(force = false) {
+function loadHistory(force = false) {
   if (!canViewHistory.value) return;
-  if (historyLoaded.value && !force) return;
-  const requestId = ++historyRequestId;
-  historyLoading.value = true;
-  historyError.value = "";
-  try {
-    const res = await fetchMobileCached("/api/parts/price-history?limit=50", { timeoutMs: 8000 });
-    if (!res.ok) {
-      throw new Error(res.response ? await readApiError(res.response) : "");
-    }
-    if (requestId !== historyRequestId) return;
-    historyLogs.value = Array.isArray(res.data) ? res.data : [];
-    historyLoaded.value = true;
-  } catch (error) {
-    if (requestId !== historyRequestId) return;
-    historyError.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudieron cargar los datos.");
-  } finally {
-    if (requestId === historyRequestId) historyLoading.value = false;
-  }
+  if (force) return historyQueryObj.refetch();
 }
 
 function handleTabChange(tab) {
   if (tab === activeTab.value) return;
   activeTab.value = tab;
-  if (tab === "selection" && !searchLoaded.value && !searchLoading.value) {
-    loadSearchResults(searchQuery.value);
-  } else if (tab === "massive") {
-    if (!categoriesLoaded.value && !categoriesLoading.value) loadCategories();
-    loadAffectedCount();
-  } else if (tab === "history") {
+  if (tab === "history") {
     loadHistory(true);
   }
 }
@@ -822,11 +817,15 @@ async function executeApply() {
     const updated = Number(data?.updated || 0);
     showToast(localizeTemplate("Ajuste aplicado a {n} productos", { n: updated }), "success");
     emit("applied", updated);
-    historyLoaded.value = false;
+    queryClient.invalidateQueries({ queryKey: ["mobile", "price-adjust-history"] });
     if (mode === "selection") {
       selected.value = [];
       searchQuery.value = "";
-      loadSearchResults("");
+      if (debouncedSearchQuery.value !== "") {
+        debouncedSearchQuery.value = "";
+      } else {
+        searchQueryObj.refetch();
+      }
     } else {
       massive.value.value = "";
       loadAffectedCount();
@@ -839,17 +838,11 @@ async function executeApply() {
 }
 
 watch(
-  () => massive.value.category,
-  () => {
-    if (props.open && activeTab.value === "massive") loadAffectedCount();
-  },
-);
-
-watch(
   () => props.open,
   (open) => {
     if (!open) {
       if (searchTimeout) {
+        clearTimeout(searchTimeout);
         searchTimeout = null;
       }
       confirmVisible.value = false;
@@ -858,19 +851,13 @@ watch(
     }
     selected.value = [];
     searchQuery.value = "";
-    searchResults.value = [];
-    searchError.value = "";
-    searchLoaded.value = false;
+    debouncedSearchQuery.value = "";
     massive.value = { category: "ALL", type: "percent", value: "" };
-    categoriesError.value = "";
-    categoriesLoaded.value = false;
-    affectedCount.value = null;
-    affectedError.value = "";
     expandedHistoryIds.value = [];
     confirmVisible.value = false;
     activeTab.value = canManage.value ? "selection" : "history";
     if (activeTab.value === "selection") {
-      loadSearchResults("");
+      searchQueryObj.refetch();
     } else if (activeTab.value === "history") {
       loadHistory(true);
     }

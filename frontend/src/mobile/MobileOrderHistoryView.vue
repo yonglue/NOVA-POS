@@ -262,6 +262,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, onActivated, onDeactivated, watch, nextTick } from "vue";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/vue-query";
 import { CalendarDays, FileText, Phone, MessageCircle, Share2, FileDown } from "lucide-vue-next";
 import { toPng } from "html-to-image";
 import { apiFetch, readApiError } from "../utils/api";
@@ -271,7 +272,6 @@ import { paymentMethodLabel } from "../utils/paymentMethods";
 import { useI18n, localizeReactive, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import ListEndHint from "../components/ui/ListEndHint.vue";
-import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
@@ -289,6 +289,7 @@ import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 
 import { formatCompactPeriodRange, formatMobileDateTime } from "./dateFormat";
 import { useClientsChanged } from "../composables/useClientsSync";
+import { veAddDays, veDateKey, veMonthStart } from "../utils/veDate";
 
 const { showToast } = useNotifications();
 const { currentLang } = useI18n();
@@ -302,30 +303,150 @@ const labels = localizeReactive({
   owed: "Debe", items: "artículos", detailTitle: "Detalle del Pedido", collectBtn: "Cobrar Pedido",
   payTitle: "Registrar Cobro", pendingDebt: "Deuda pendiente", amountLabel: "Monto a cobrar (USD)",
   payMethod: "Método de Pago", cancel: "Cancelar", confirm: "Confirmar", processing: "Procesando...",
-})
+});
 
 const props = defineProps({
   initialOrderId: { type: String, default: null },
   initialOrder: { type: Object, default: null },
 });
 
-// ====== 分页状态 ======
-const orders = ref([]);
-const orderPage = ref(1);
-const orderHasMore = ref(true);
-const isLoading = ref(true);
-const isLoadingMore = ref(false);
-const isRefreshing = ref(false);
-const hasLoadedOrders = ref(false);
-const loadError = ref(false);
-let ordersRequestId = 0;
-let lastLoadedAt = 0;
-const todayStats = ref({ sales: 0, count: 0, pending: 0, receivable: 0 });
-const statusCounts = ref({ ALL: 0, UNPAID: 0, PARTIAL: 0, PAID: 0 });
-
 const searchQuery = ref("");
+const debouncedSearchQuery = ref("");
 const statusFilter = ref("ALL");
 const selectedOrder = ref(null);
+const isViewActive = ref(true);
+
+// ====== 周期 ======
+const presetRange = (key) => {
+  const today = veDateKey();
+  if (key === "today") return { start: today, end: today };
+  if (key === "7d") return { start: veAddDays(today, -6), end: today };
+  if (key === "month") return { start: veMonthStart(today), end: today };
+  if (key === "all") return { start: "", end: "" };
+  return { start: today, end: today };
+};
+const initialRange = presetRange("7d");
+const historyStart = ref(initialRange.start);
+const historyEnd = ref(initialRange.end);
+const activePreset = ref("7d");
+
+const bannerSalesLabel = computed(() => {
+  if (activePreset.value === "today") return labels.todaySales;
+  return labels.periodSales;
+});
+const periodBannerLabel = computed(() => {
+  if (activePreset.value === "all") return labels.presetAll;
+  return formatCompactPeriodRange(historyStart.value, historyEnd.value, currentLang.value);
+});
+const hasActiveFilters = computed(
+  () =>
+    statusFilter.value !== "ALL" ||
+    Boolean(searchQuery.value.trim()) ||
+    activePreset.value !== "7d",
+);
+
+const onPeriodChange = ({ preset, start, end }) => {
+  activePreset.value = preset;
+  historyStart.value = start;
+  historyEnd.value = end;
+};
+
+// ====== 分页查询 (vue-query) ======
+const PAGE_SIZE = 20;
+const orderKey = (order) => order?.orderId ?? order?.id;
+
+const ordersQuery = useInfiniteQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "orders",
+    debouncedSearchQuery.value.trim(),
+    statusFilter.value,
+    historyStart.value,
+    historyEnd.value,
+  ]),
+  initialPageParam: 1,
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async ({ pageParam }) => {
+    const params = new URLSearchParams({ page: String(pageParam), page_size: String(PAGE_SIZE) });
+    const q = debouncedSearchQuery.value.trim();
+    if (q) params.set("q", q);
+    if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
+    if (historyStart.value) params.set("start_date", historyStart.value);
+    if (historyEnd.value) params.set("end_date", historyEnd.value);
+
+    const res = await fetchMobileCached(`/api/pos/orders/paginated?${params.toString()}`);
+    if (!res.ok) throw new Error("orders_load_failed");
+    const data = res.data || {};
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      total: Number(data.total || 0),
+      todayStats: data.today_stats || null,
+      statusCounts: data.status_counts || null,
+    };
+  },
+  getNextPageParam: (lastPage, allPages) => {
+    const seen = new Set();
+    for (const page of allPages) {
+      for (const item of page.items) seen.add(orderKey(item));
+    }
+    return seen.size < lastPage.total ? allPages.length + 1 : undefined;
+  },
+});
+
+const orders = computed(() => {
+  const pages = ordersQuery.data.value?.pages || [];
+  const seen = new Set();
+  const list = [];
+  for (const page of pages) {
+    for (const item of page.items) {
+      const k = orderKey(item);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      list.push(item);
+    }
+  }
+  return list;
+});
+
+const todayStats = computed(() => {
+  const pages = ordersQuery.data.value?.pages || [];
+  const latest = pages.length ? pages[pages.length - 1].todayStats : null;
+  return latest || { sales: 0, count: 0, pending: 0, receivable: 0 };
+});
+
+const statusCounts = computed(() => {
+  const pages = ordersQuery.data.value?.pages || [];
+  const latest = pages.length ? pages[pages.length - 1].statusCounts : null;
+  return latest || { ALL: 0, UNPAID: 0, PARTIAL: 0, PAID: 0 };
+});
+
+const isLoading = computed(() => ordersQuery.isPending.value);
+const isLoadingMore = computed(() => ordersQuery.isFetchingNextPage.value);
+const isRefreshing = computed(
+  () => ordersQuery.isFetching.value && !ordersQuery.isPending.value && !ordersQuery.isFetchingNextPage.value,
+);
+const loadError = computed(() => ordersQuery.isError.value);
+const orderHasMore = computed(() => Boolean(ordersQuery.hasNextPage.value));
+
+const fetchOrders = async (reset = false) => {
+  if (reset) {
+    await ordersQuery.refetch();
+  } else if (orderHasMore.value && !isLoadingMore.value && !isLoading.value && !isRefreshing.value) {
+    await ordersQuery.fetchNextPage();
+  }
+};
+
+watch(
+  () => ordersQuery.error.value,
+  (err) => {
+    if (!err) return;
+    console.error(err);
+    if (orders.value.length > 0) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  },
+);
 
 const statusOptions = computed(() => [
   { key: "ALL", label: labels.tabAll, tone: "default", count: statusCounts.value.ALL || 0 },
@@ -350,9 +471,29 @@ const paymentTone = (order) => {
 };
 
 const receiptRef = ref(null);
-const company = ref({ name: "", rif: "", address: "", phone: "", email: "" });
+const settingsQuery = useQuery({
+  queryKey: ["mobile", "settings-company"],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/settings");
+    if (!res.ok) return null;
+    const data = res.data;
+    if (!data) return null;
+    return {
+      name: data.company_name || "",
+      rif: data.rif || "",
+      address: data.address || "",
+      phone: data.phone || "",
+      email: data.email || "",
+    };
+  },
+});
+const company = computed(
+  () => settingsQuery.data.value || { name: "", rif: "", address: "", phone: "", email: "" },
+);
 const companyLine = computed(() => [company.value.rif ? `RIF: ${company.value.rif}` : "", company.value.address].filter(Boolean).join(" · "));
 const contactLine = computed(() => [company.value.phone, company.value.email].filter(Boolean).join(" · "));
+
 const refundedAmount = (order) =>
   Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
 const isFullRefund = (order) =>
@@ -404,7 +545,6 @@ const isDownloading = ref(false);
 const isDownloadingPdf = ref(false);
 
 const translatePaymentStatus = (status) => {
-  // 读取 currentLang 让模板跟随语言切换重新渲染
   void currentLang.value;
   if (status === "PAID") return localize("PAGADO");
   if (status === "PARTIAL") return localize("ABONADO");
@@ -420,130 +560,8 @@ const normalizeWhatsApp = (phone) => {
 
 const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
 
-
-
-// ====== 分页加载 ======
-const presetRange = (key) => {
-  const today = veDateKey();
-  if (key === "today") return { start: today, end: today };
-  if (key === "7d") return { start: veAddDays(today, -6), end: today };
-  if (key === "month") return { start: veMonthStart(today), end: today };
-  if (key === "all") return { start: "", end: "" };
-  return { start: today, end: today };
-};
-const initialRange = presetRange("7d");
-const historyStart = ref(initialRange.start);
-const historyEnd = ref(initialRange.end);
-const activePreset = ref("7d");
-const bannerSalesLabel = computed(() => {
-  if (activePreset.value === "today") return labels.todaySales;
-  return labels.periodSales;
-});
-const periodBannerLabel = computed(() => {
-  if (activePreset.value === "all") return labels.presetAll;
-  return formatCompactPeriodRange(historyStart.value, historyEnd.value, currentLang.value);
-});
-const hasActiveFilters = computed(
-  () =>
-    statusFilter.value !== "ALL" ||
-    Boolean(searchQuery.value.trim()) ||
-    activePreset.value !== "7d",
-);
-const onPeriodChange = ({ preset, start, end }) => {
-  activePreset.value = preset;
-  historyStart.value = start;
-  historyEnd.value = end;
-  fetchOrders(true);
-};
-
-const fetchOrders = async (reset = false, silent = false, preserveLoaded = false) => {
-  let requestId = ordersRequestId;
-  const resumePage = orderPage.value;
-  const previousCount = orders.value.length;
-  if (reset) {
-    const initialLoad = !hasLoadedOrders.value;
-    requestId = ++ordersRequestId;
-    orderPage.value = 1;
-    orderHasMore.value = true;
-    loadError.value = false;
-    isLoadingMore.value = false;
-    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
-    if (!silent) {
-      if (initialLoad) {
-        orders.value = [];
-        isLoading.value = true;
-        isRefreshing.value = false;
-      } else {
-        isRefreshing.value = true;
-      }
-    }
-  } else {
-    if (!orderHasMore.value || isLoadingMore.value || isLoading.value || isRefreshing.value) return;
-    isLoadingMore.value = true;
-  }
-  try {
-    const params = new URLSearchParams({ page: String(orderPage.value), page_size: "20" });
-    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    if (statusFilter.value !== "ALL") params.set("status", statusFilter.value);
-    if (historyStart.value) params.set("start_date", historyStart.value);
-    if (historyEnd.value) params.set("end_date", historyEnd.value);
-
-    const res = await fetchMobileCached(`/api/pos/orders/paginated?${params.toString()}`);
-    if (!res.ok) throw new Error("orders_load_failed");
-    const data = res.data || {};
-    if (requestId !== ordersRequestId) return;
-    const items = Array.isArray(data.items) ? data.items : [];
-    const total = Number(data.total || 0);
-    const orderKey = (order) => order?.orderId ?? order?.id;
-    if (reset && preserveLoaded && previousCount > items.length) {
-      // 切回页面只刷新第一页并与已加载的后续页合并，避免列表缩短和滚动跳动。
-      const freshKeys = new Set(items.map(orderKey));
-      const tail = orders.value.filter((order) => !freshKeys.has(orderKey(order)));
-      orders.value = [...items, ...tail];
-      orderPage.value = resumePage;
-      orderHasMore.value = orders.value.length < total;
-    } else if (reset) {
-      orders.value = items;
-      if (orders.value.length >= total) {
-        orderHasMore.value = false;
-      } else {
-        orderHasMore.value = true;
-        orderPage.value++;
-      }
-    } else {
-      const seenKeys = new Set(orders.value.map(orderKey));
-      orders.value = [...orders.value, ...items.filter((order) => !seenKeys.has(orderKey(order)))];
-      if (orders.value.length >= total) {
-        orderHasMore.value = false;
-      } else {
-        orderHasMore.value = true;
-        orderPage.value++;
-      }
-    }
-    hasLoadedOrders.value = true;
-    lastLoadedAt = Date.now();
-    todayStats.value = data.today_stats || todayStats.value;
-    statusCounts.value = data.status_counts || statusCounts.value;
-    loadError.value = false;
-  } catch (error) {
-    if (requestId !== ordersRequestId) return;
-    console.error(error);
-    if (reset && !hasLoadedOrders.value) {
-      loadError.value = true;
-    } else {
-      showToast(localize("No se pudieron cargar los datos."), "error");
-    }
-  } finally {
-    if (requestId === ordersRequestId) {
-      isLoading.value = false;
-      isRefreshing.value = false;
-      isLoadingMore.value = false;
-    }
-  }
-};
-
 let searchTimeout = null;
-const refresh = () => fetchOrders(true, true, true);
+const refresh = () => ordersQuery.refetch();
 defineExpose({ refresh });
 
 useClientsChanged(() => {
@@ -554,7 +572,7 @@ const handleSearchInput = () => {
   if (searchTimeout) clearTimeout(searchTimeout);
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
-    fetchOrders(true);
+    debouncedSearchQuery.value = searchQuery.value;
   }, 500);
 };
 
@@ -563,7 +581,7 @@ const clearSearch = () => {
     clearTimeout(searchTimeout);
     searchTimeout = null;
   }
-  fetchOrders(true);
+  debouncedSearchQuery.value = "";
 };
 
 watch(statusFilter, () => {
@@ -571,10 +589,10 @@ watch(statusFilter, () => {
     clearTimeout(searchTimeout);
     searchTimeout = null;
   }
-  fetchOrders(true);
+  debouncedSearchQuery.value = searchQuery.value;
 });
 
-// ====== 详情 / 收款 ======
+// ====== 详情 / 下载 ======
 const openDetail = (order) => { selectedOrder.value = order; };
 
 const downloadReceipt = async () => {
@@ -648,61 +666,64 @@ const downloadOrderPdf = async () => {
   }
 };
 
-
 // ====== initialOrderId ======
-const isViewActive = ref(true);
-let initialOrderRequestId = 0;
+const needsInitialOrderLookup = computed(
+  () =>
+    Boolean(props.initialOrderId) &&
+    !(props.initialOrder && props.initialOrder.orderId === props.initialOrderId) &&
+    isViewActive.value,
+);
 
-watch([() => props.initialOrderId, () => props.initialOrder], async ([newId, newOrder]) => {
-  const requestId = ++initialOrderRequestId;
-  if (!newId) return;
-  // 从首页/客户详情带过来的完整订单：立即打开详情，不闪列表、不等接口。
-  if (newOrder && newOrder.orderId === newId) {
-    openDetail(newOrder);
-    return;
-  }
-  if (!isViewActive.value) return;
-  try {
-    const res = await fetchMobileCached(`/api/pos/orders/paginated?q=${encodeURIComponent(newId)}&page=1&page_size=20`);
+const initialOrderQuery = useQuery({
+  queryKey: computed(() => ["mobile", "order-lookup", props.initialOrderId || ""]),
+  enabled: needsInitialOrderLookup,
+  queryFn: async () => {
+    const id = props.initialOrderId;
+    const res = await fetchMobileCached(`/api/pos/orders/paginated?q=${encodeURIComponent(id)}&page=1&page_size=20`);
     if (!res.ok) throw new Error("order_lookup_failed");
-    const data = res.data || {};
-    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
-    const target = (Array.isArray(data.items) ? data.items : []).find((o) => o.orderId === newId);
+    const items = Array.isArray(res.data?.items) ? res.data.items : [];
+    return items.find((o) => o.orderId === id) || null;
+  },
+});
+
+watch(
+  [() => props.initialOrderId, () => props.initialOrder],
+  ([newId, newOrder]) => {
+    if (!newId) return;
+    if (newOrder && newOrder.orderId === newId) {
+      openDetail(newOrder);
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  [() => initialOrderQuery.data.value, () => initialOrderQuery.isError.value, () => props.initialOrderId],
+  ([target, isErr, id]) => {
+    if (!id || !isViewActive.value) return;
+    if (props.initialOrder && props.initialOrder.orderId === id) return;
+    if (isErr) {
+      console.error(initialOrderQuery.error.value);
+      showToast(localize("No se pudieron cargar los datos."), "error");
+      return;
+    }
+    if (target === undefined) return;
     if (target) openDetail(target);
     else showToast(localize("Pedido no encontrado"), "error");
-  } catch (e) {
-    if (requestId !== initialOrderRequestId || !isViewActive.value) return;
-    console.error(e);
-    showToast(localize("No se pudieron cargar los datos."), "error");
-  }
-}, { immediate: true });
+  },
+);
 
 // ====== IntersectionObserver ======
 const ordersSentinel = ref(null);
 let ordersObserver = null;
 
 onMounted(() => {
-  fetchOrders(true);
-  fetchMobileCached("/api/settings")
-    .then((res) => (res.ok ? res.data : null))
-    .then((data) => {
-      if (!data) return;
-      company.value = {
-        name: data.company_name || "",
-        rif: data.rif || "",
-        address: data.address || "",
-        phone: data.phone || "",
-        email: data.email || "",
-      };
-    })
-    .catch(() => {});
-
   ordersObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && orderHasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
       fetchOrders(false);
     }
   }, { rootMargin: "200px" });
-  
+
   nextTick(() => {
     if (ordersSentinel.value) ordersObserver.observe(ordersSentinel.value);
   });
@@ -713,7 +734,6 @@ onUnmounted(() => {
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
-const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   isViewActive.value = true;
@@ -721,16 +741,15 @@ onActivated(() => {
     hasActivated = true;
     return;
   }
-  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
-  refresh();
+  if (ordersQuery.isStale.value) {
+    refresh();
+  }
 });
 
 onDeactivated(() => {
   isViewActive.value = false;
-  initialOrderRequestId += 1;
   selectedOrder.value = null;
 });
-
 
 watch(ordersSentinel, (el) => {
   if (!ordersObserver) return;

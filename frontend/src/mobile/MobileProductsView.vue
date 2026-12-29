@@ -576,6 +576,7 @@ import { formatStockBreakdown } from "../utils/packaging";
 import { formatGrossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/vue-query";
 import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X } from 'lucide-vue-next';
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
@@ -655,7 +656,7 @@ const labels = localizeReactive({
   crossReferences: "Referencias cruzadas",
   crossReferencesPlaceholder: "Ej: 12345, 67890 (separadas por coma)",
   crossReferencesHint: "Códigos equivalentes: número alterno, código de proveedor, código anterior.",
-})
+});
 
 const props = defineProps({
   initialStockFilter: { type: String, default: null },
@@ -667,25 +668,115 @@ const { currentLang } = useI18n();
 const { exportPartsExcel, exportLowStock } = useExports();
 
 // ====== 分页与 UI 状态 ======
+const PAGE_SIZE = 20;
 const parts = ref([]);
-const partPage = ref(1);
-const partHasMore = ref(true);
-const partIsLoading = ref(true);
-const partIsLoadingMore = ref(false);
-const partIsRefreshing = ref(false);
-const hasLoadedParts = ref(false);
-const partError = ref(false);
-let partsRequestId = 0;
-let lastLoadedAt = 0;
-const partStats = ref({ total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 });
 const searchQuery = ref("");
+const debouncedSearchQuery = ref("");
 const scanNotice = ref("");
+const isScanMode = ref(false);
+const scanLoading = ref(false);
+let scanRequestId = 0;
+
 const VALID_STOCK_FILTERS = new Set(["all", "in", "low", "out"]);
 const stockFilter = ref(
   props.initialStockFilter && VALID_STOCK_FILTERS.has(props.initialStockFilter)
     ? props.initialStockFilter
     : "all",
 );
+
+const partsQuery = useInfiniteQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "products",
+    debouncedSearchQuery.value.trim(),
+    stockFilter.value,
+  ]),
+  initialPageParam: 1,
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async ({ pageParam }) => {
+    const params = new URLSearchParams({ page: String(pageParam), page_size: String(PAGE_SIZE) });
+    const q = debouncedSearchQuery.value.trim();
+    if (q) params.set("q", q);
+    if (stockFilter.value === "in") params.set("in_stock", "true");
+    if (stockFilter.value === "low") params.set("low_stock", "true");
+    if (stockFilter.value === "out") params.set("out_of_stock", "true");
+
+    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`);
+    if (!res.ok) throw new Error("products_load_failed");
+    const data = res.data || {};
+    const items = Array.isArray(data.items) ? data.items : [];
+    setTimeout(() => putParts(items).catch(() => {}), 1200);
+    return {
+      items,
+      total: Number(data.total || 0),
+      stats: data.stats || null,
+    };
+  },
+  getNextPageParam: (lastPage, allPages) => {
+    const seen = new Set();
+    for (const page of allPages) {
+      for (const item of page.items) seen.add(item.id);
+    }
+    return seen.size < lastPage.total ? allPages.length + 1 : undefined;
+  },
+});
+
+const partStats = computed(() => {
+  const pages = partsQuery.data.value?.pages || [];
+  const latest = pages.length ? pages[pages.length - 1].stats : null;
+  return latest || { total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 };
+});
+
+watch(
+  () => partsQuery.data.value,
+  (data) => {
+    if (isScanMode.value || !data) return;
+    const seen = new Set();
+    const list = [];
+    for (const page of data.pages || []) {
+      for (const item of page.items || []) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        list.push(item);
+      }
+    }
+    parts.value = list;
+  },
+  { immediate: true },
+);
+
+const partIsLoading = computed(() => (isScanMode.value ? scanLoading.value && parts.value.length === 0 : partsQuery.isPending.value));
+const partIsLoadingMore = computed(() => !isScanMode.value && partsQuery.isFetchingNextPage.value);
+const partIsRefreshing = computed(() =>
+  isScanMode.value
+    ? scanLoading.value && parts.value.length > 0
+    : partsQuery.isFetching.value && !partsQuery.isPending.value && !partsQuery.isFetchingNextPage.value,
+);
+const partError = computed(() => !isScanMode.value && partsQuery.isError.value);
+const partHasMore = computed(() => !isScanMode.value && Boolean(partsQuery.hasNextPage.value));
+
+watch(
+  () => partsQuery.error.value,
+  (err) => {
+    if (!err || isScanMode.value) return;
+    console.error(err);
+    if (parts.value.length > 0) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  },
+);
+
+const fetchParts = async (reset = false) => {
+  if (reset) {
+    isScanMode.value = false;
+    scanNotice.value = "";
+    await partsQuery.refetch();
+  } else if (partHasMore.value && !partIsLoadingMore.value && !partIsLoading.value && !partIsRefreshing.value) {
+    await partsQuery.fetchNextPage();
+  }
+};
+
 const exportSheetOpen = ref(false);
 const canViewProducts = computed(() => hasPermission("parts:view"));
 const canManageProducts = computed(() => hasPermission("parts:manage"));
@@ -731,8 +822,9 @@ const {
   canManageProducts,
   hasPermission,
   showToast,
-  onRefreshAfterDelete: () => fetchParts(true, true, true),
+  onRefreshAfterDelete: () => fetchParts(true),
 });
+
 const inventoryOpsOpen = ref(false);
 const inventoryHistoryOpen = ref(false);
 const inventoryAuditsOpen = ref(false);
@@ -841,7 +933,6 @@ const inventoryStats = computed(() => {
     value: stats.total_value || 0,
     costValue: stats.total_cost_value != null ? Number(stats.total_cost_value) : null,
     total,
-    // 兼容旧版 Windows 打包后端：旧接口没有 in_stock_count，用总数-已售罄兜底，避免显示 0
     inStock: stats.in_stock_count != null
       ? Number(stats.in_stock_count || 0)
       : Math.max(total - outOfStock, 0),
@@ -858,19 +949,16 @@ const stockSegmentOptions = computed(() => [
 ]);
 
 const reorderPoint = (part) => Math.max(Number(part?.min_stock) || 0, 5);
-// 已售罄（stock <= 0）归入 Agotados，不再重复标记“Bajo Stock”。
 const isLowStock = (part) => {
   const stock = Number(part?.stock || 0);
   return stock > 0 && stock <= reorderPoint(part);
 };
-// 库存数字颜色与低库存判定同口径：售罄红 / 低库存橙 / 正常绿。
 const getStockClass = (part) => {
   const stock = Number(part?.stock || 0);
   if (stock <= 0) return "text-danger";
   return isLowStock(part) ? "text-warning" : "text-success";
 };
 const hasPositivePrice = (value) => Number(value) > 0;
-// 通用品牌 GENERAL 在列表里默认弱化，不再让每张卡片都重复一个高亮胶囊。
 const hasBrandBadge = (part) => {
   const brand = String(part?.brand || "").trim();
   return Boolean(brand) && brand.toUpperCase() !== "GENERAL";
@@ -879,94 +967,6 @@ const hasSpecialPrices = (part) =>
   hasPositivePrice(part?.mayorista_price) ||
   hasPositivePrice(part?.mayor2_price) ||
   hasPositivePrice(part?.mayor3_price);
-
-// ====== 分页加载 ======
-const fetchParts = async (reset = false, silent = false, preserveLoaded = false) => {
-  let requestId = partsRequestId;
-  const resumePage = partPage.value;
-  const previousCount = parts.value.length;
-  if (reset) {
-    const initialLoad = !hasLoadedParts.value;
-    requestId = ++partsRequestId;
-    partPage.value = 1;
-    partHasMore.value = true;
-    partError.value = false;
-    partIsLoadingMore.value = false;
-    scanNotice.value = "";
-    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
-    if (!silent) {
-      if (initialLoad) {
-        parts.value = [];
-        partIsLoading.value = true;
-        partIsRefreshing.value = false;
-      } else {
-        partIsRefreshing.value = true;
-      }
-    }
-  } else {
-    if (!partHasMore.value || partIsLoadingMore.value || partIsLoading.value || partIsRefreshing.value) return;
-    partIsLoadingMore.value = true;
-  }
-  try {
-    const params = new URLSearchParams({ page: String(partPage.value), page_size: "20" });
-    if (searchQuery.value.trim()) params.set("q", searchQuery.value.trim());
-    if (stockFilter.value === "in") params.set("in_stock", "true");
-    if (stockFilter.value === "low") params.set("low_stock", "true");
-    if (stockFilter.value === "out") params.set("out_of_stock", "true");
-
-    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`);
-    if (!res.ok) throw new Error("products_load_failed");
-    const data = res.data || {};
-    if (requestId !== partsRequestId) return;
-    const items = Array.isArray(data.items) ? data.items : [];
-    const total = Number(data.total || 0);
-    if (reset && preserveLoaded && previousCount > items.length) {
-      // 切回页面时只刷新第一页，把新的第一页与已加载的后续页合并，
-      // 避免 80 条列表瞬间缩回 20 条造成整页重排和滚动跳动。
-      const freshIds = new Set(items.map((item) => item.id));
-      const tail = parts.value.filter((item) => !freshIds.has(item.id));
-      parts.value = [...items, ...tail];
-      partPage.value = resumePage;
-      partHasMore.value = parts.value.length < total;
-    } else if (reset) {
-      parts.value = items;
-      if (parts.value.length >= total) {
-        partHasMore.value = false;
-      } else {
-        partHasMore.value = true;
-        partPage.value++;
-      }
-    } else {
-      const seenIds = new Set(parts.value.map((item) => item.id));
-      parts.value = [...parts.value, ...items.filter((item) => !seenIds.has(item.id))];
-      if (parts.value.length >= total) {
-        partHasMore.value = false;
-      } else {
-        partHasMore.value = true;
-        partPage.value++;
-      }
-    }
-    setTimeout(() => putParts(items).catch(() => {}), 1200);
-    hasLoadedParts.value = true;
-    lastLoadedAt = Date.now();
-    partStats.value = data.stats || partStats.value;
-    partError.value = false;
-  } catch (error) {
-    if (requestId !== partsRequestId) return;
-    console.error(error);
-    if (reset && !hasLoadedParts.value) {
-      partError.value = true;
-    } else {
-      showToast(localize("No se pudieron cargar los datos."), "error");
-    }
-  } finally {
-    if (requestId === partsRequestId) {
-      partIsLoading.value = false;
-      partIsRefreshing.value = false;
-      partIsLoadingMore.value = false;
-    }
-  }
-};
 
 const handleExportConfirm = async ({ lang, format, scope }) => {
   exportSheetOpen.value = false;
@@ -984,11 +984,10 @@ const handleExportConfirm = async ({ lang, format, scope }) => {
   }
 };
 
-const refresh = () => fetchParts(true, true, true);
+const refresh = () => fetchParts(true);
 defineExpose({ refresh });
 
 let searchTimeout = null;
-let skipNextFilterFetch = false;
 
 const clearSearchTimeout = () => {
   if (searchTimeout) {
@@ -1000,29 +999,15 @@ const clearSearchTimeout = () => {
 const runScanLookup = async (code) => {
   const clean = cleanScannedCode(code);
   if (!clean) return null;
-  const requestId = ++partsRequestId;
-  const initialLoad = !hasLoadedParts.value;
-  partPage.value = 1;
-  partHasMore.value = false;
-  partError.value = false;
-  partIsLoadingMore.value = false;
+  const requestId = ++scanRequestId;
+  isScanMode.value = true;
+  scanLoading.value = true;
   scanNotice.value = "";
-  if (initialLoad) {
-    parts.value = [];
-    partIsLoading.value = true;
-    partIsRefreshing.value = false;
-  } else {
-    partIsRefreshing.value = true;
-  }
   try {
     const result = await searchByBarcode(clean, { timeoutMs: 8000 });
-    if (requestId !== partsRequestId) return null;
+    if (requestId !== scanRequestId) return null;
     const items = Array.isArray(result.items) ? result.items : [];
     parts.value = items;
-    partHasMore.value = false;
-    hasLoadedParts.value = true;
-    lastLoadedAt = Date.now();
-    partError.value = false;
     if (items.length === 0) {
       scanNotice.value = result.error
         ? localize("No se pudo buscar el producto.")
@@ -1032,34 +1017,31 @@ const runScanLookup = async (code) => {
     }
     return { items, error: result.error || null, offline: Boolean(result.offline) };
   } catch (error) {
-    if (requestId !== partsRequestId) return null;
+    if (requestId !== scanRequestId) return null;
     console.error(error);
     parts.value = [];
-    partHasMore.value = false;
     scanNotice.value = localize("No se pudo buscar el producto.");
     return null;
   } finally {
-    if (requestId === partsRequestId) {
-      partIsLoading.value = false;
-      partIsRefreshing.value = false;
-      partIsLoadingMore.value = false;
-    }
+    if (requestId === scanRequestId) scanLoading.value = false;
   }
 };
 
 const handleSearchInput = () => {
   clearSearchTimeout();
   scanNotice.value = "";
+  isScanMode.value = false;
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
-    fetchParts(true);
+    debouncedSearchQuery.value = searchQuery.value;
   }, 500);
 };
 
 const clearSearch = () => {
   clearSearchTimeout();
   scanNotice.value = "";
-  fetchParts(true);
+  isScanMode.value = false;
+  debouncedSearchQuery.value = "";
 };
 
 const openInventoryScanner = () => {
@@ -1074,16 +1056,11 @@ const handleInventoryScan = async (code) => {
   clearSearchTimeout();
   searchQuery.value = clean;
   scanNotice.value = "";
-  // 扫码查找不受当前库存状态筛选影响，先回到 Todos；避免筛选 watch 再次发起分页请求。
   if (stockFilter.value !== "all") {
-    skipNextFilterFetch = true;
     stockFilter.value = "all";
-    await nextTick();
-    skipNextFilterFetch = false;
   }
   const lookup = await runScanLookup(clean);
   if (!lookup || lookup.error || lookup.items.length === 0) return;
-  // 扫码查询命中精确编码时直接进入商品详情；多条模糊结果仍留在列表供选择。
   const exact = findExactCodeMatch(lookup.items, clean);
   if (exact) openDetail(exact);
 };
@@ -1091,23 +1068,19 @@ const handleInventoryScan = async (code) => {
 const setStockFilter = (key) => {
   if (stockFilter.value === key) return;
   clearSearchTimeout();
+  isScanMode.value = false;
   stockFilter.value = key;
 };
+
 watch(
   () => props.initialStockFilter,
   (nextFilter) => {
     if (nextFilter && VALID_STOCK_FILTERS.has(nextFilter) && stockFilter.value !== nextFilter) {
+      isScanMode.value = false;
       stockFilter.value = nextFilter;
     }
   },
 );
-watch(stockFilter, () => {
-  if (skipNextFilterFetch) {
-    skipNextFilterFetch = false;
-    return;
-  }
-  fetchParts(true);
-});
 
 // ====== 列表多选批量删除 ======
 const {
@@ -1130,7 +1103,7 @@ const {
   canManageProducts,
   showToast,
   onOpenDetail: (part) => openDetail(part),
-  onRefreshAfterDelete: () => fetchParts(true, true, true),
+  onRefreshAfterDelete: () => fetchParts(true),
 });
 
 // ====== 详情 ======
@@ -1162,10 +1135,9 @@ useInventoryChanged((event) => {
       selectedPart.value = { ...selectedPart.value, stock: patchMap.get(selectedPart.value.id) };
     }
   }
-  const sources = Array.isArray(event?.sources) ? event.sources : [];
-  const onlySingleItemPatch = sources.length > 0 && sources.every((s) => s === "mobile-initial-stock");
-  fetchParts(true, true, onlySingleItemPatch);
+  fetchParts(true);
 });
+
 const openLabelsSheet = (part = null) => {
   if (!hasPermission("parts:view")) return;
   labelsInitialPart.value = part || null;
@@ -1197,7 +1169,6 @@ const handleMoreSelect = async (key) => {
   const action = moreActions[key];
   if (!action) return;
   moreSheetOpen.value = false;
-  // 等“更多”弹层的历史标记和滚动锁释放后再打开目标弹层，返回键始终只关闭最上层。
   await nextTick();
   await whenMobileBackSettled();
   action();
@@ -1208,20 +1179,20 @@ const handleProductSaved = (updated) => {
   selectedPart.value = updated;
   const idx = parts.value.findIndex((part) => part.id === updated.id);
   if (idx !== -1) parts.value[idx] = { ...parts.value[idx], ...updated };
-  fetchParts(true, true, true);
+  fetchParts(true);
 };
 const handleProductCreated = (created) => {
   editProductOpen.value = false;
   if (!created?.id) return;
   parts.value = [created, ...parts.value.filter((part) => part.id !== created.id)];
-  fetchParts(true, true, true);
+  fetchParts(true);
 };
+
 // ====== IntersectionObserver（返回/右滑手势由 MobileDetailSheet 处理） ======
 const partsSentinel = ref(null);
 let partsObserver = null;
 
 onMounted(() => {
-  fetchParts(true);
   partsObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value && !partIsRefreshing.value) {
       fetchParts(false);
@@ -1229,16 +1200,15 @@ onMounted(() => {
   }, { rootMargin: "200px" });
 });
 
-const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
-  // 短时间内切 Tab 回来直接复用当前列表和滚动位置；超过 30 秒才静默刷新第一页。
-  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
-  refresh();
+  if (!isScanMode.value && partsQuery.isStale.value) {
+    refresh();
+  }
 });
 
 onUnmounted(() => {

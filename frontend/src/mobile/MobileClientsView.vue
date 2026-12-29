@@ -415,6 +415,7 @@
 <script setup>
 import { useClientCreditControl } from "../composables/useClientCreditControl";
 import { computed, ref, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { Phone, MessageCircle, HandCoins, ChevronRight, Clock, Users, FileText } from "lucide-vue-next";
 import {
   fetchMobileCached,
@@ -494,35 +495,159 @@ const labels = localizeReactive({
   paymentFailed: "Error al sincronizar"
 });
 
+const queryClient = useQueryClient();
 const { showToast } = useNotifications();
 const { currentLang } = useI18n();
 
-const clients = ref([]);
 const searchQuery = ref("");
+const debouncedSearchQuery = ref("");
 const statusFilter = ref("ALL");
-const page = ref(1);
 const pageSize = 20;
-const hasMore = ref(true);
-const isLoading = ref(true);
-const isLoadingMore = ref(false);
-const isRefreshing = ref(false);
-const hasLoadedClients = ref(false);
-const listError = ref(false);
-let listRequestId = 0;
-let lastLoadedAt = 0;
-const totalDebt = ref(0);
-const totalClients = ref(0);
-const debtClients = ref(0);
-const cleanClients = ref(0);
 let searchTimeout = null;
 
 const selectedClient = ref(null);
-const currentAging = ref(null);
-const clientOrders = ref([]);
-const clientPayments = ref([]);
-const clientPendingPayments = ref([]);
 const localPendingPayments = ref([]);
-const detailError = ref(false);
+const showHistoryModal = ref(false);
+const showPaymentSheet = ref(false);
+const showStatementSheet = ref(false);
+
+// ====== 客户列表 (vue-query) ======
+const clientsQuery = useInfiniteQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "clients",
+    debouncedSearchQuery.value.trim(),
+    statusFilter.value,
+  ]),
+  initialPageParam: 1,
+  staleTime: 30_000,
+  placeholderData: keepPreviousData,
+  queryFn: async ({ pageParam }) => {
+    const q = encodeURIComponent(debouncedSearchQuery.value.trim());
+    const res = await fetchMobileCached(
+      `/api/clients/paginated?page=${pageParam}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`,
+    );
+    if (!res.ok) throw new Error("clients_load_failed");
+    const data = res.data || {};
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      total: Number(data.total || 0),
+      totalDebt: Number(data.total_debt || 0),
+      totalClients: Number(data.client_count || 0),
+      debtClients: Number(data.debt_client_count || 0),
+      cleanClients: Number(data.clean_client_count || 0),
+    };
+  },
+  getNextPageParam: (lastPage, allPages) => {
+    const seen = new Set();
+    for (const page of allPages) {
+      for (const item of page.items) seen.add(item.id);
+    }
+    return seen.size < lastPage.total ? allPages.length + 1 : undefined;
+  },
+});
+
+const clients = computed(() => {
+  const pages = clientsQuery.data.value?.pages || [];
+  const seen = new Set();
+  const list = [];
+  for (const page of pages) {
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push(item);
+    }
+  }
+  return list;
+});
+const latestClientsMeta = computed(() => {
+  const pages = clientsQuery.data.value?.pages || [];
+  return pages.length ? pages[pages.length - 1] : null;
+});
+const totalDebt = computed(() => latestClientsMeta.value?.totalDebt ?? 0);
+const totalClients = computed(() => latestClientsMeta.value?.totalClients ?? 0);
+const debtClients = computed(() => latestClientsMeta.value?.debtClients ?? 0);
+const cleanClients = computed(() => latestClientsMeta.value?.cleanClients ?? 0);
+
+const isLoading = computed(() => clientsQuery.isPending.value);
+const isLoadingMore = computed(() => clientsQuery.isFetchingNextPage.value);
+const isRefreshing = computed(
+  () => clientsQuery.isFetching.value && !clientsQuery.isPending.value && !clientsQuery.isFetchingNextPage.value,
+);
+const listError = computed(() => clientsQuery.isError.value);
+const hasMore = computed(() => Boolean(clientsQuery.hasNextPage.value));
+
+const fetchClients = async (reset = false) => {
+  if (reset) {
+    await clientsQuery.refetch();
+  } else if (hasMore.value && !isLoadingMore.value && !isLoading.value && !isRefreshing.value) {
+    await clientsQuery.fetchNextPage();
+  }
+};
+
+watch(
+  () => clientsQuery.error.value,
+  (err) => {
+    if (!err) return;
+    console.error(err);
+    if (clients.value.length > 0) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  },
+);
+
+// ====== 收款权限 (vue-query) ======
+const paymentAccessQuery = useQuery({
+  queryKey: ["mobile", "payments-access"],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/mobile/payments/access");
+    if (!res.ok) return false;
+    return Boolean(res.data?.can_write);
+  },
+});
+const canPay = computed(() => Boolean(paymentAccessQuery.data.value));
+
+// ====== 客户详情 (vue-query) ======
+const detailQuery = useQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "client-detail",
+    selectedClient.value?.id ?? null,
+    canPay.value,
+  ]),
+  enabled: computed(() => Boolean(selectedClient.value?.id)),
+  staleTime: 30_000,
+  queryFn: async () => {
+    const clientId = selectedClient.value.id;
+    const [agingRes, ordersRes, paymentsRes, pendingRes] = await Promise.all([
+      fetchMobileCached(`/api/clients/${clientId}/aging`),
+      fetchMobileCached(`/api/pos/orders/paginated?client_id=${clientId}&page=1&page_size=100`),
+      fetchMobileCached(`/api/clients/${clientId}/payments`),
+      canPay.value
+        ? fetchMobileCached(`/api/mobile/payments?client_id=${clientId}&status=PENDING&limit=20`)
+        : Promise.resolve(null),
+    ]);
+    const failed = !agingRes.ok || !ordersRes.ok || !paymentsRes.ok || (pendingRes && !pendingRes.ok);
+    return {
+      aging: agingRes.ok ? agingRes.data : null,
+      orders: ordersRes.ok ? ordersRes.data?.items || [] : [],
+      payments: paymentsRes.ok ? paymentsRes.data || [] : [],
+      pendingPayments: pendingRes?.ok ? pendingRes.data?.items || [] : [],
+      failed: Boolean(failed),
+    };
+  },
+});
+
+const currentAging = computed(() => detailQuery.data.value?.aging || null);
+const clientOrders = computed(() => detailQuery.data.value?.orders || []);
+const clientPayments = computed(() => detailQuery.data.value?.payments || []);
+const clientPendingPayments = computed(() => detailQuery.data.value?.pendingPayments || []);
+const detailError = computed(
+  () => Boolean(detailQuery.isError.value || detailQuery.data.value?.failed),
+);
+const isDetailLoading = computed(() => detailQuery.isPending.value && Boolean(selectedClient.value?.id));
+
 const pendingPaymentsForClient = computed(() => {
   const seen = new Set();
   const rows = [];
@@ -545,7 +670,7 @@ const pendingPaymentsForClient = computed(() => {
   }
   return rows;
 });
-let detailRequestId = 0;
+
 // 客户详情里的订单：未付/部分付款的排前面，已付清的排后面，同组按时间倒序
 const sortedClientOrders = computed(() => {
   const hasBalance = (order) => (Number(order.unpaid_usd || 0) > 0 ? 1 : 0);
@@ -554,11 +679,6 @@ const sortedClientOrders = computed(() => {
     return String(b.time || "").localeCompare(String(a.time || ""));
   });
 });
-const showHistoryModal = ref(false);
-const showPaymentSheet = ref(false);
-const showStatementSheet = ref(false);
-const canPay = ref(false);
-const isDetailLoading = ref(false);
 
 const statusOptions = computed(() => [
   { key: "ALL", label: labels.tabAll, tone: "primary", count: totalClients.value },
@@ -572,9 +692,9 @@ const hasActiveClientFilters = computed(
 
 const translatePaymentStatus = (status) => {
   void currentLang.value;
-  if (status === 'PAID') return localize("PAGADO");
-  if (status === 'PARTIAL') return localize("ABONADO");
-  if (status === 'UNPAID') return localize("PENDIENTE");
+  if (status === "PAID") return localize("PAGADO");
+  if (status === "PARTIAL") return localize("ABONADO");
+  if (status === "UNPAID") return localize("PENDIENTE");
   return status || localize("PENDIENTE");
 };
 
@@ -587,151 +707,25 @@ const normalizeWhatsApp = (phone) => {
 const telHref = (phone) => `tel:${String(phone || "").replace(/[^\d+]/g, "")}`;
 
 const statusTone = (status) => {
-  if (status === 'PAID') return 'success';
-  if (status === 'UNPAID') return 'danger';
-  if (status === 'PARTIAL') return 'warning';
-  return 'neutral';
+  if (status === "PAID") return "success";
+  if (status === "UNPAID") return "danger";
+  if (status === "PARTIAL") return "warning";
+  return "neutral";
 };
 
 const orderRefundedAmount = (order) =>
   Math.max(0, Number(order?.refundedAmountUsd ?? order?.refunded_amount_usd ?? 0));
 const isFullRefund = (order) =>
-  order?.status === 'REFUNDED' || order?.refund_status === 'FULL';
+  order?.status === "REFUNDED" || order?.refund_status === "FULL";
 const hasPartialRefund = (order) =>
-  !isFullRefund(order) && (order?.refund_status === 'PARTIAL' || orderRefundedAmount(order) > 0);
+  !isFullRefund(order) && (order?.refund_status === "PARTIAL" || orderRefundedAmount(order) > 0);
 const netOrderTotal = (order) =>
   Math.max(0, Number(order?.totalUsd || order?.total_usd || 0) - orderRefundedAmount(order));
 
-const fetchClients = async (reset = false, silent = false, preserveLoaded = false) => {
-  let requestId = listRequestId;
-  const resumePage = page.value;
-  const previousCount = clients.value.length;
-  if (reset) {
-    const initialLoad = !hasLoadedClients.value;
-    requestId = ++listRequestId;
-    page.value = 1;
-    hasMore.value = true;
-    listError.value = false;
-    isLoadingMore.value = false;
-    // 保留旧列表直到新数据返回；只有首屏才清空并显示骨架屏。
-    if (!silent) {
-      if (initialLoad) {
-        clients.value = [];
-        isLoading.value = true;
-        isRefreshing.value = false;
-      } else {
-        isRefreshing.value = true;
-      }
-    }
-  } else {
-    if (!hasMore.value || isLoadingMore.value || isLoading.value || isRefreshing.value) return;
-    isLoadingMore.value = true;
-  }
-
-  try {
-    const q = encodeURIComponent(searchQuery.value.trim());
-    const res = await fetchMobileCached(`/api/clients/paginated?page=${page.value}&page_size=${pageSize}&q=${q}&status=${statusFilter.value}`);
-    if (!res.ok) throw new Error("clients_load_failed");
-    const data = res.data || {};
-    if (requestId !== listRequestId) return;
-    const items = Array.isArray(data.items) ? data.items : [];
-    const total = Number(data.total || 0);
-    if (reset && preserveLoaded && previousCount > items.length) {
-      // 切回页面只刷新第一页并与已加载的后续页合并，保留列表长度和滚动位置。
-      const freshIds = new Set(items.map((item) => item.id));
-      const tail = clients.value.filter((item) => !freshIds.has(item.id));
-      clients.value = [...items, ...tail];
-      page.value = resumePage;
-      hasMore.value = clients.value.length < total;
-    } else if (reset) {
-      clients.value = items;
-      if (clients.value.length >= total) {
-        hasMore.value = false;
-      } else {
-        hasMore.value = true;
-        page.value += 1;
-      }
-    } else {
-      const seenIds = new Set(clients.value.map((item) => item.id));
-      clients.value = [...clients.value, ...items.filter((item) => !seenIds.has(item.id))];
-      if (clients.value.length >= total) {
-        hasMore.value = false;
-      } else {
-        hasMore.value = true;
-        page.value += 1;
-      }
-    }
-    hasLoadedClients.value = true;
-    lastLoadedAt = Date.now();
-    totalDebt.value = Number(data.total_debt || 0);
-    totalClients.value = Number(data.client_count || 0);
-    debtClients.value = Number(data.debt_client_count || 0);
-    cleanClients.value = Number(data.clean_client_count || 0);
-    listError.value = false;
-  } catch (error) {
-    if (requestId !== listRequestId) return;
-    console.error(error);
-    if (reset && !hasLoadedClients.value) {
-      listError.value = true;
-    } else {
-      showToast(localize("No se pudieron cargar los datos."), "error");
-    }
-  } finally {
-    if (requestId === listRequestId) {
-      isLoading.value = false;
-      isRefreshing.value = false;
-      isLoadingMore.value = false;
-    }
-  }
-};
-
 const refresh = async () => {
-  await fetchClients(true, true, true);
+  await clientsQuery.refetch();
 };
 defineExpose({ refresh });
-
-useClientsChanged(() => {
-  if (selectedClient.value) {
-    loadDetailData(selectedClient.value, { background: true });
-    loadLocalPendingPayments(selectedClient.value.id);
-  }
-  refresh();
-});
-
-const handleSearchInput = () => {
-  if (searchTimeout) clearTimeout(searchTimeout);
-  searchTimeout = setTimeout(() => {
-    searchTimeout = null;
-    fetchClients(true);
-  }, 500);
-};
-
-const clearSearch = () => {
-  if (searchTimeout) {
-    clearTimeout(searchTimeout);
-    searchTimeout = null;
-  }
-  fetchClients(true);
-};
-
-const handleTabChange = (tab) => {
-  if (searchTimeout) {
-    clearTimeout(searchTimeout);
-    searchTimeout = null;
-  }
-  statusFilter.value = tab;
-  fetchClients(true);
-};
-
-// 同一个客户再次打开时先展示上次的详情，再后台静默更新，避免每次都闪骨架屏。
-const detailCache = new Map();
-
-const applyDetailData = (data) => {
-  currentAging.value = data?.aging || null;
-  clientOrders.value = data?.orders || [];
-  clientPayments.value = data?.payments || [];
-  clientPendingPayments.value = data?.pendingPayments || [];
-};
 
 const loadLocalPendingPayments = async (clientId = selectedClient.value?.id) => {
   if (!clientId) {
@@ -741,22 +735,42 @@ const loadLocalPendingPayments = async (clientId = selectedClient.value?.id) => 
   localPendingPayments.value = await getPendingMobilePaymentsForClient(clientId).catch(() => []);
 };
 
+useClientsChanged(() => {
+  if (selectedClient.value) {
+    detailQuery.refetch();
+    loadLocalPendingPayments(selectedClient.value.id);
+  }
+  refresh();
+});
+
+const handleSearchInput = () => {
+  if (searchTimeout) clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    searchTimeout = null;
+    debouncedSearchQuery.value = searchQuery.value;
+  }, 500);
+};
+
+const clearSearch = () => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  debouncedSearchQuery.value = "";
+};
+
+const handleTabChange = (tab) => {
+  if (searchTimeout) {
+    clearTimeout(searchTimeout);
+    searchTimeout = null;
+  }
+  statusFilter.value = tab;
+  debouncedSearchQuery.value = searchQuery.value;
+};
+
 const openDetail = (client) => {
   selectedClient.value = client;
-  detailError.value = false;
   loadLocalPendingPayments(client.id);
-  const cached = detailCache.get(client.id);
-  if (cached) {
-    applyDetailData(cached);
-    isDetailLoading.value = false;
-    loadDetailData(client, { background: true });
-    return;
-  }
-  currentAging.value = null;
-  clientOrders.value = [];
-  clientPayments.value = [];
-  clientPendingPayments.value = [];
-  loadDetailData(client);
 };
 
 const closeDetail = () => {
@@ -765,63 +779,7 @@ const closeDetail = () => {
 
 const retryDetail = () => {
   if (!selectedClient.value) return;
-  loadDetailData(selectedClient.value, {
-    background: detailCache.has(selectedClient.value.id),
-  });
-};
-
-const loadDetailData = async (client, { background = false } = {}) => {
-  if (!client?.id) return;
-  const requestId = ++detailRequestId;
-  detailError.value = false;
-  if (!background) isDetailLoading.value = true;
-  try {
-    const [agingRes, ordersRes, paymentsRes, pendingRes] = await Promise.all([
-      fetchMobileCached(`/api/clients/${client.id}/aging`),
-      fetchMobileCached(`/api/pos/orders/paginated?client_id=${client.id}&page=1&page_size=100`),
-      fetchMobileCached(`/api/clients/${client.id}/payments`),
-      canPay.value
-        ? fetchMobileCached(`/api/mobile/payments?client_id=${client.id}&status=PENDING&limit=20`)
-        : Promise.resolve(null),
-    ]);
-    if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
-
-    const failed = !agingRes.ok || !ordersRes.ok || !paymentsRes.ok || (pendingRes && !pendingRes.ok);
-    detailError.value = Boolean(failed);
-
-    if (agingRes.ok) currentAging.value = agingRes.data;
-    if (ordersRes.ok) clientOrders.value = ordersRes.data?.items || [];
-    if (paymentsRes.ok) clientPayments.value = paymentsRes.data || [];
-    if (pendingRes?.ok) clientPendingPayments.value = pendingRes.data?.items || [];
-    await loadLocalPendingPayments(client.id);
-    if (!failed) {
-      detailCache.set(client.id, {
-        aging: currentAging.value,
-        orders: clientOrders.value,
-        payments: clientPayments.value,
-        pendingPayments: clientPendingPayments.value,
-      });
-    }
-  } catch (error) {
-    if (requestId !== detailRequestId || selectedClient.value?.id !== client.id) return;
-    console.error(error);
-    detailError.value = true;
-  } finally {
-    if (requestId === detailRequestId) isDetailLoading.value = false;
-  }
-};
-
-const fetchPaymentAccess = async () => {
-  try {
-    const res = await fetchMobileCached("/api/mobile/payments/access");
-    if (!res.ok) {
-      canPay.value = false;
-      return;
-    }
-    canPay.value = Boolean(res.data?.can_write);
-  } catch (error) {
-    canPay.value = false;
-  }
+  detailQuery.refetch();
 };
 
 const handlePaymentSaved = async () => {
@@ -836,10 +794,10 @@ const handlePaymentSaved = async () => {
     console.error(error);
   }
   if (selectedClient.value) {
-    await loadDetailData(selectedClient.value, { background: true });
+    await queryClient.invalidateQueries({ queryKey: ["mobile", "client-detail", selectedClient.value.id] });
     await loadLocalPendingPayments(selectedClient.value.id);
   }
-  fetchClients(true, true);
+  clientsQuery.refetch();
 };
 
 const handleOfflineQueueChanged = () => {
@@ -847,14 +805,12 @@ const handleOfflineQueueChanged = () => {
 };
 
 const formatDateOnly = (value) => formatMobileDateOnly(value, currentLang.value);
-
 const formatPaymentTimestamp = (value) => formatMobileDateTime(value, currentLang.value);
 
 const jumpToOrder = (order) => {
   if (!order?.orderId) return;
-  // 直接切到订单页并带上整单数据：详情层在原位置接力打开，中间不露出列表。
   window.dispatchEvent(
-    new CustomEvent('navigate-to-order', { detail: { orderId: order.orderId, order } }),
+    new CustomEvent("navigate-to-order", { detail: { orderId: order.orderId, order } }),
   );
 };
 
@@ -873,7 +829,7 @@ const copyToClipboard = async (value) => {
       await navigator.clipboard.writeText(text);
       copied = true;
     }
-  } catch (error) {
+  } catch {
     copied = false;
   }
   if (!copied) {
@@ -886,7 +842,7 @@ const copyToClipboard = async (value) => {
     textArea.select();
     try {
       copied = document.execCommand("copy");
-    } catch (error) {
+    } catch {
       copied = false;
     }
     textArea.remove();
@@ -909,7 +865,7 @@ const sendMobileWhatsApp = () => {
       ? `Hello ${name}, greetings from NOVA POS.`
       : `Hola ${name}, le saludamos de NOVA POS.`;
   const text = encodeURIComponent(greeting);
-  window.open(`https://wa.me/${phone}?text=${text}`, '_blank', 'noopener');
+  window.open(`https://wa.me/${phone}?text=${text}`, "_blank", "noopener");
 };
 
 const loadMoreTrigger = ref(null);
@@ -917,10 +873,8 @@ let observer = null;
 
 const { clientCreditControlEnabled, loadClientCreditControl } = useClientCreditControl();
 
-onMounted(async () => {
+onMounted(() => {
   loadClientCreditControl();
-  fetchClients(true);
-  fetchPaymentAccess();
   window.addEventListener(MOBILE_QUEUE_CHANGED_EVENT, handleOfflineQueueChanged);
   observer = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && hasMore.value && !isLoading.value && !isLoadingMore.value && !isRefreshing.value) {
@@ -929,15 +883,15 @@ onMounted(async () => {
   }, { rootMargin: "200px" });
 });
 
-const ACTIVATE_REFRESH_MS = 30_000;
 let hasActivated = false;
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
-  if (lastLoadedAt && Date.now() - lastLoadedAt < ACTIVATE_REFRESH_MS) return;
-  refresh();
+  if (clientsQuery.isStale.value) {
+    refresh();
+  }
 });
 
 onUnmounted(() => {
@@ -964,7 +918,6 @@ watch(selectedClient, (client) => {
   showHistoryModal.value = false;
   showPaymentSheet.value = false;
   showStatementSheet.value = false;
-  detailRequestId += 1;
-  isDetailLoading.value = false;
+  localPendingPayments.value = [];
 });
 </script>
