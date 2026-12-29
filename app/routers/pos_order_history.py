@@ -14,7 +14,7 @@ from decimal import Decimal
 import json
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy import and_, case, func
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, select
@@ -291,10 +291,15 @@ def get_pos_orders_paginated(
     client_id: Optional[int] = Query(None, description="客户账单：只返回该客户全部单据"),
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("pos:access")),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """移动端流水列表分页：服务端过滤 + 今日聚合 + 内联 client_phone。"""
 
     base = select(Order).where(Order.status != "OPENING")
+    if x_store_id and str(x_store_id).strip() and str(x_store_id).strip().upper() != "ALL":
+        from app.services.store_context import resolve_active_store
+        _store = resolve_active_store(session, actor=actor, requested=x_store_id)
+        base = base.where(Order.store_id == _store.id)
 
     if sale_mode:
         base = base.where(Order.sale_mode == sale_mode)
