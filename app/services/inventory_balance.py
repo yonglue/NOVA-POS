@@ -262,6 +262,39 @@ def apply_balance_delta(
     return balance
 
 
+def reserve_inventory(
+    session: Session, product: Product, warehouse_id: int, amount: Decimal
+) -> InventoryBalance:
+    """待发锁库：校验可用量后增加 reserved_qty，不改变 qty。"""
+    need = _qty(amount)
+    balance = get_or_create_balance(session, product, warehouse_id)
+    available = _qty(balance.qty or 0) - _qty(balance.reserved_qty or 0)
+    if need <= 0:
+        raise HTTPException(status_code=400, detail="Cantidad de traslado inválida")
+    if available < need:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Stock insuficiente: {product.code} (disponible {available})",
+        )
+    balance.reserved_qty = _qty(balance.reserved_qty or 0) + need
+    session.add(balance)
+    session.flush()
+    return balance
+
+
+def release_reserved(
+    session: Session, product: Product, warehouse_id: int, amount: Decimal
+) -> InventoryBalance:
+    """释放待发锁库（取消/发出时调用），不会把 reserved_qty 减成负数。"""
+    release = _qty(amount)
+    balance = get_or_create_balance(session, product, warehouse_id)
+    reserved = _qty(balance.reserved_qty or 0)
+    balance.reserved_qty = max(Decimal("0.0000"), reserved - release)
+    session.add(balance)
+    session.flush()
+    return balance
+
+
 def transfer_between_warehouses(
     session: Session,
     product: Product,

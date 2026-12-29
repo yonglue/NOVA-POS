@@ -28,6 +28,8 @@ def classify_inventory_kind(
 
     if tx_type == "REFUND":
         return "refund"
+    if tx_type in ("TRANSFER_OUT", "TRANSFER_IN", "TRANSFER_REJECT"):
+        return tx_type.lower()
     if tx_type == "PURCHASE_RECEIVE":
         return "mobile_in" if counterparty.startswith("Ingreso rápido móvil") else "purchase"
     if counterparty.startswith("Ajuste de inventario") or batch_no.startswith("AUDIT-"):

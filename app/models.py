@@ -152,6 +152,36 @@ class InventoryBalance(SQLModel, table=True):
     avg_cost: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
 
 
+class StockTransfer(SQLModel, table=True):
+    """仓间调拨单（多店多仓 P3）：请求/待发锁库/在途/接收/拒收/取消。"""
+
+    __tablename__ = "stock_transfers"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    transfer_no: str = Field(index=True, unique=True, max_length=60)
+    from_warehouse_id: int = Field(index=True)
+    to_warehouse_id: int = Field(index=True)
+    status: str = Field(default="REQUESTED", index=True, max_length=20)
+    items_json: str = Field(default="[]", sa_column=Column(Text))
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+    total_cost_usd: float = Field(default=0.0)
+    requested_by: str = Field(default="", max_length=100)
+    requested_at: str = Field(default="", max_length=40)
+    approved_by: str = Field(default="", max_length=100)
+    approved_at: str = Field(default="", max_length=40)
+    dispatched_by: str = Field(default="", max_length=100)
+    dispatched_at: str = Field(default="", max_length=40)
+    received_by: str = Field(default="", max_length=100)
+    received_at: str = Field(default="", max_length=40)
+    rejected_by: str = Field(default="", max_length=100)
+    rejected_at: str = Field(default="", max_length=40)
+    rejected_reason: str = Field(default="", max_length=500)
+    cancelled_by: str = Field(default="", max_length=100)
+    cancelled_at: str = Field(default="", max_length=40)
+    created_at: str = Field(default="", max_length=40)
+
+
 class PaymentMethodConfig(SQLModel, table=True):
     """支付方式级配置：名称、币种、是否收 IGTF、启用与排序。
 

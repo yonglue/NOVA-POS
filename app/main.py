@@ -54,6 +54,8 @@ from app.routers import (
     branches as branches_router,
     staff_stores as staff_stores_router,
     store_prices as store_prices_router,
+    stock_transfers as stock_transfers_router,
+    consolidated_reports as consolidated_reports_router,
     capabilities as capabilities_router,
     clients,
     exports,
@@ -562,6 +564,8 @@ include_mirror_router(app, devices_router.router)
 include_mirror_router(app, branches_router.router)
 include_mirror_router(app, staff_stores_router.router)
 include_mirror_router(app, store_prices_router.router)
+include_mirror_router(app, stock_transfers_router.router)
+include_mirror_router(app, consolidated_reports_router.router)
 include_mirror_router(app, pos.router)
 include_mirror_router(app, fiscal.router)
 include_mirror_router(app, settings.router)

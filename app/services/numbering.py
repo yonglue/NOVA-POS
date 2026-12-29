@@ -87,6 +87,16 @@ def make_transaction_no(session: Session | None = None) -> str:
         return f"TX-{date_str}-{value:05d}"
     return f"TX-{date_str}-{_random_digits(4)}"
 
+def make_transfer_no(session: Session | None = None, from_warehouse_code: str | None = None) -> str:
+    """生成调拨单号 TR-<源仓code>-00001（按源仓分段递增）。"""
+    code = (from_warehouse_code or "WH").strip().upper() or "WH"
+    counter_prefix = f"TR-{code}"[:40]
+    if session is None:
+        return f"TR-{code}-{_random_digits(4)}"
+    value = _allocate_order_seq(session, counter_prefix)
+    return f"{counter_prefix}-{value:05d}"
+
+
 def make_request_id() -> str:
     """生成唯一请求 ID，防止重复提交"""
     return str(uuid.uuid4())
