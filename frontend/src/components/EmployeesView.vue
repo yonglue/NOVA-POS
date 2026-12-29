@@ -132,6 +132,29 @@
             {{ $tv('La cuenta de sistema es opcional: puede vincularse después o quedar solo como ficha de nómina.') }}
           </p>
         </FormSection>
+
+        <FormSection v-if="canManageUsers" :icon="Building2" :title="$tv('Tiendas autorizadas')" class="xl:col-span-2">
+          <p v-if="!form.user_id" class="text-[11px] leading-relaxed text-muted">
+            {{ $tv('Vincule una cuenta de sistema para asignar tiendas autorizadas.') }}
+          </p>
+          <template v-else>
+            <div class="flex flex-wrap gap-2">
+              <label
+                v-for="store in stores"
+                :key="store.id"
+                class="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition-colors"
+                :class="assignedStoreIds.includes(store.id) ? 'border-accent bg-accent/5 text-primary' : 'border-line bg-surface-raised text-secondary'"
+              >
+                <input v-model="assignedStoreIds" type="checkbox" :value="store.id" class="shrink-0" />
+                <span class="font-mono">{{ store.code }}</span>
+                <span>{{ store.name }}</span>
+              </label>
+            </div>
+            <p class="mt-2 text-[11px] leading-relaxed text-muted">
+              {{ $tv('Sin tiendas marcadas, el usuario solo podrá operar la tienda principal S01.') }}
+            </p>
+          </template>
+        </FormSection>
       </div>
 
       <template #footer>
@@ -161,14 +184,14 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, onMounted } from "vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import FormSection from "./ui/FormSection.vue";
-import { Briefcase, Pencil, Phone, User, Users, UserPlus } from "lucide-vue-next";
+import { Briefcase, Building2, Pencil, Phone, User, Users, UserPlus } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
@@ -187,6 +210,8 @@ const staffUsers = ref([]);
 const editVisible = ref(false);
 const editing = ref(null);
 const saving = ref(false);
+const stores = ref([]);
+const assignedStoreIds = ref([]);
 
 const columns = computed(() => [
   { key: "employee", label: localize("Empleado / Código"), headerClass: "px-3", cellClass: "px-3" },
@@ -303,6 +328,7 @@ const openCreate = () => {
     user_id: "",
     notes: "",
   };
+  assignedStoreIds.value = [];
   editVisible.value = true;
 };
 
@@ -326,6 +352,31 @@ const openEdit = (row) => {
     notes: row.notes || "",
   };
   editVisible.value = true;
+  loadStoreAccess(row);
+};
+
+const fetchStores = async () => {
+  try {
+    const res = await apiFetch("/api/stores", { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    stores.value = data.items || [];
+  } catch {
+    stores.value = [];
+  }
+};
+
+const loadStoreAccess = async (row) => {
+  assignedStoreIds.value = [];
+  if (!props.canManageUsers || !row?.id || !row?.user_id) return;
+  try {
+    const res = await apiFetch(`/api/employees/${row.id}/stores`, { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    assignedStoreIds.value = Array.isArray(data.store_ids) ? [...data.store_ids] : [];
+  } catch {
+    assignedStoreIds.value = [];
+  }
 };
 
 const saveEmployee = async () => {
@@ -348,6 +399,14 @@ const saveEmployee = async () => {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(await readApiError(res));
+    const saved = await res.json().catch(() => null);
+    if (props.canManageUsers && saved?.id && saved?.user_id) {
+      const storesRes = await apiFetch(`/api/employees/${saved.id}/stores`, {
+        method: "PUT",
+        body: JSON.stringify({ store_ids: assignedStoreIds.value }),
+      });
+      if (!storesRes.ok) throw new Error(await readApiError(storesRes));
+    }
     editVisible.value = false;
     await fetchEmployees();
     emit("changed");
@@ -358,6 +417,8 @@ const saveEmployee = async () => {
     saving.value = false;
   }
 };
+
+onMounted(fetchStores);
 
 const removeEmployee = async () => {
   if (!editing.value || saving.value) return;

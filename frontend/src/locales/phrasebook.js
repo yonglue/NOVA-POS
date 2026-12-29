@@ -2,6 +2,9 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Tiendas autorizadas": { zh: "授权门店", en: "Authorized stores" },
+  "Vincule una cuenta de sistema para asignar tiendas autorizadas.": { zh: "请先关联系统账号，再分配授权门店。", en: "Link a system account to assign authorized stores." },
+  "Sin tiendas marcadas, el usuario solo podrá operar la tienda principal S01.": { zh: "不勾选门店时，该用户只能操作主店 S01。", en: "With no stores selected, the user can only operate the main store S01." },
   "En uso": { zh: "使用中", en: "In use" },
   "Usar tienda": { zh: "切换到该店", en: "Use store" },
   "Sucursales y almacenes": { zh: "门店与仓库", en: "Branches & warehouses" },

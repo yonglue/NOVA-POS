@@ -210,3 +210,47 @@ def test_staff_store_access_restricts_selected_store(session):
     session.commit()
     resolved = store_context.resolve_active_store(session, actor=actor, requested="S02")
     assert resolved.code == "S02"
+
+
+def test_employee_store_access_api_and_resolution(client, session):
+    from app.models import Employee, StaffUser, StaffStoreAccess
+    from app.services import store_context
+    from app.deps import Actor
+
+    ensure_default_context(session)
+    store2 = branches.create_store(session, code="S02", name="Sucursal Este")
+    staff = StaffUser(username="cajero_api", password_hash="x", role="cashier", permissions_json="[]")
+    session.add(staff)
+    session.commit()
+    employee = Employee(employee_code="EMP-S02", full_name="Cajero Dos", user_id=staff.id, status="ACTIVE")
+    session.add(employee)
+    session.commit()
+
+    resp = client.get(f"/api/employees/{employee.id}/stores")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["store_ids"] == []
+    assert any(s["code"] == "S02" for s in data["stores"])
+
+    put = client.put(f"/api/employees/{employee.id}/stores", json={"store_ids": [store2["id"]]})
+    assert put.status_code == 200, put.text
+    assert put.json()["store_ids"] == [store2["id"]]
+
+    # 授权后员工可切 S02，取消授权后被拒绝
+    actor = Actor(username="cajero_api", role="cashier", permissions=[])
+    assert store_context.resolve_active_store(session, actor=actor, requested="S02").code == "S02"
+    client.put(f"/api/employees/{employee.id}/stores", json={"store_ids": []})
+    session.expire_all()
+    with pytest.raises(HTTPException) as exc:
+        store_context.resolve_active_store(session, actor=actor, requested="S02")
+    assert exc.value.status_code == 403
+
+
+def test_employee_store_access_requires_linked_account(client, session):
+    from app.models import Employee
+
+    employee = Employee(employee_code="EMP-NOACC", full_name="Sin Cuenta", status="ACTIVE")
+    session.add(employee)
+    session.commit()
+    resp = client.get(f"/api/employees/{employee.id}/stores")
+    assert resp.status_code == 400
