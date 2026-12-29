@@ -1,6 +1,6 @@
 # LOG — 版本、变更、flaky
 
-最后核对：2026-12-28
+最后核对：2026-12-29
 
 ## 当前版本
 - 后端 `4.12.9`（`app/__init__.py` 的 `__version__`，也是 `/api/health` 返回值）
@@ -11,6 +11,15 @@
 - **版本号以代码为准**，本文只记变更；旧条目里出现过的 `v3.1` 与 `v4.5.0` 编号冲突，已按日期归位，不再改动内容
 
 ## 变更流水（按日期倒序）
+
+### 2026-12-29 · 发版前优化：客户页布局 / 应收工具条响应式 / echarts 精简 / npm audit
+- **客户页**（`ClientsView.vue`）：`Cobros` 页签下页签行与内嵌 `ReceivablesView` 工具条的间距由 28px 收敛到 20px（`pb-2` 只在带全局操作按钮的 `Clientes` / `Saldos` 页签保留，与页内间距一致）；`Saldos` 账龄卡片加 `min-w-0`、标签与金额 `truncate` + `title`（悬浮可看完整金额），金额 `text-lg 2xl:text-xl tabular-nums`。1280 宽 5 张卡保持单行，注入 `$123.456.789,01` 验证截断且不撑破卡片。
+- **应收工具条**（`ReceivablesView.vue`）：原 `flex-nowrap` + 固定宽 300/178/176/176 在 1024 宽内容区 736 下溢出 113px；改外层与左组 `flex-wrap`，搜索框 `w-full sm:w-[200px] xl:w-[280px]`，两个下拉 `w-[calc(50%-0.25rem)] sm:w-[148px] xl:w-[168px]`，右组 `ml-auto`。1280 单行（4 个筛选 + Exportar）；1024 第一行 4 个筛选、第二行 Exportar 靠右，`mainSW=mainCW=778` 无整页横向滚动，筛选文案不再被截成“Todos los mét…”。
+- **Inventarios 一级 tab**：复核 `ProductInventoryView.vue` 已用 `AppSegmented`（7 个 tab + 外层 `overflow-x-auto`），与 Compras / Movimientos 一致，BACKLOG 该条为过期表述，无需改代码。
+- **echarts**：`FinancialView.vue`、`TrendChart.vue` 移除未使用的 `TitleComponent`（所有图表 option 均无 `title`）。
+- **依赖安全**：`npm audit --omit=dev --registry=https://registry.npmjs.org` → `found 0 vulnerabilities`。
+- **验证**：`npm run lint -- --quiet`、`typecheck`、`ui:check`、`i18n:check`、`test:unit`（96 文件 / 415 用例）、`build`、`check_bundle_size.py`（All JS 1134.4 / 1150 KB）全部通过；用临时 SQLite 后端 + Vite 5176（`--bypass-lock`）对 1280 / 1024 的 Clientes / Saldos / Cobros 重新截图与几何测量，验证后临时进程与文件已清理。
+- **状态**：本地提交，未推送（push 触发自托管 CI/E2E）；`v4.12.9` 正式版前仍需按最新 main 重打 Draft 包并完成真机三项验收。
 
 ### 2026-12-28 · 前端审计收尾 / PWA 精简 / vue-query 迁移 / 后端日志与打包
 - **前端专项审计**（`docs/reports/FRONTEND_AUDIT_2026-12-28.md`）：模板拆分回归（设置页 7 个子面板、采购 4 个弹窗残留父级变量，`da4702b5` 修复）导致设置页空白、弹窗打不开，补 `vue/no-undef-properties: error` 防回归；修复离线结账成功后支付面板未关闭、分摊未清空、客户名被清空（`4b641eb9`）；`apiFetch` 不再原地修改 `options`（`a2943e88`）；`BaseInput` 的 `new Function` 换成 `utils/safeCalc.js` 递归下降解析器（`019940ae`）。lint / typecheck / ui:check / build 通过，前端单测 96 文件 / 415 用例，E2E smoke 18 用例通过。

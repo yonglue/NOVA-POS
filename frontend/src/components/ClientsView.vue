@@ -3,7 +3,10 @@
 <template>
   <div class="w-full min-w-0 space-y-5">
     <!-- 一级页签 + 全局操作 -->
-    <div class="flex flex-wrap items-center justify-between gap-3 pb-2">
+    <div
+      class="flex flex-wrap items-center justify-between gap-3"
+      :class="activeSection === 'movements' ? '' : 'pb-2'"
+    >
       <AppSegmented
         :model-value="activeSection"
         :items="sectionItems"
@@ -90,13 +93,17 @@
       <div
         v-for="m in portfolioMetrics"
         :key="m.key"
-        class="rounded-xl border px-4 py-3 shadow-xs"
+        class="min-w-0 rounded-xl border px-4 py-3 shadow-xs"
         :class="m.cardClass"
       >
-        <div class="text-[10px] font-semibold uppercase tracking-wide" :class="m.labelClass">
+        <div class="truncate text-[10px] font-semibold uppercase tracking-wide" :class="m.labelClass" :title="m.label">
           {{ m.label }}
         </div>
-        <div class="mt-1 font-mono text-xl font-bold leading-tight" :class="m.valueClass">
+        <div
+          class="mt-1 truncate font-mono text-lg font-bold leading-tight tabular-nums 2xl:text-xl"
+          :class="m.valueClass"
+          :title="formatMoney(m.value)"
+        >
           {{ formatMoney(m.value) }}
         </div>
       </div>

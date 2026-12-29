@@ -15,7 +15,7 @@
 | TDZ 静态扫描（顶层 eager 引用） | 无问题 |
 | immediate watch/watchEffect 初始化顺序扫描 | 无问题 |
 | 模板未定义变量扫描（`vue/no-undef-properties` 全量） | 0 处 |
-| `npm audit --omit=dev` | 当前 npmmirror registry 不支持 audit 接口，需换官方 registry 或 CI 执行 |
+| `npm audit --omit=dev` | 2026-12-29 用官方 registry 补跑：`npm audit --omit=dev --registry=https://registry.npmjs.org` → `found 0 vulnerabilities` |
 
 ## 二、已修复问题
 

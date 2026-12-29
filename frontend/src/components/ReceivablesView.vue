@@ -1,10 +1,10 @@
 <!-- 应收流水查询：跨客户翻账，按客户/单号/日期/方式/经手人筛；点击行打开详情弹窗。 -->
 <template>
   <div class="w-full min-w-0 space-y-5">
-    <!-- 工具条：搜索与筛选在左，导出操作在右（与商品页工具栏对齐） -->
-    <div class="flex flex-nowrap items-center justify-between gap-3 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:p-4">
-      <div class="flex min-w-0 flex-1 flex-nowrap items-center gap-2">
-        <div class="w-[300px] shrink-0">
+    <!-- 工具条：搜索与筛选在左，导出操作在右（与商品页工具栏对齐；窄屏换行不溢出） -->
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line/80 bg-surface p-3 shadow-xs md:gap-3 md:p-4">
+      <div class="flex w-full min-w-0 flex-wrap items-center gap-2 xl:w-auto xl:flex-1">
+        <div class="w-full shrink-0 sm:w-[200px] xl:w-[280px]">
           <BaseSearchInput
             v-model="query"
             data-testid="search-movements"
@@ -19,14 +19,14 @@
           test-id="movements-date-range"
           @change="load"
         />
-        <div class="w-[176px] shrink-0">
+        <div class="w-[calc(50%-0.25rem)] shrink-0 sm:w-[148px] xl:w-[168px]">
           <BaseSelect v-model="method" :options="methodOptions" />
         </div>
-        <div class="w-[176px] shrink-0">
+        <div class="w-[calc(50%-0.25rem)] shrink-0 sm:w-[148px] xl:w-[168px]">
           <BaseSelect v-model="operator" :options="operatorOptions" />
         </div>
       </div>
-      <div class="flex shrink-0 flex-nowrap items-center gap-2">
+      <div class="ml-auto flex shrink-0 items-center gap-2">
         <AppButton
           variant="secondary"
           size="md"

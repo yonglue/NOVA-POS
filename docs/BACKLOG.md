@@ -1,6 +1,6 @@
 # BACKLOG — Windows 交付后待办
 
-最后更新：2026-12-28
+最后更新：2026-12-29
 
 代码当前为 `4.12.9`（Alembic 117 / `c8e4f0a2d3b5`）；最新草稿构建 `v4.12.9-build.48`（目标 `ea5fef6f`），待真机验收与正式发布；最新正式 Release 仍为 4.12.8（`v4.12.8-build.32` / `b5949c5f`）。本文件保留为 2026-11-24 Windows 验收与后续待办基线；历史版本号/哈希不追改。
 
@@ -14,7 +14,8 @@
 
 - **4.12.9 正式发布前验收**：真机交互式全新安装、真实热敏出纸、正式 Release 后的应用内自动更新链路（见 `RELEASE_NOTES_4.12.9.md`、`WINDOWS_INSTALL_ACCEPTANCE.md`）。虚拟机已完成静默升级与 host/client 打印角色保留（build.46）。
 - **CI/E2E**（`fe81f758`）：全绿（Backend：docs_lint、alembic check、SQLite 冒烟 2019 passed、PostgreSQL 全量 2029 passed、SQLite FK；Frontend：typecheck、lint、ui:check、unit 96 文件 / 415 用例、build、i18n、bundle 1135.0 / 1150 KB；Playwright E2E）。
-- **未推送提交**：无（`main` 与 `origin/main` 同步）。
+- **发版前优化（2026-12-29，本地已校验未推送）**：客户页三页签布局打磨、应收工具条窄屏换行（1024 宽不再横向溢出）、`FinancialView` / `TrendChart` 去掉未使用 `TitleComponent`、`npm audit --omit=dev`（官方 registry）0 漏洞；本地 lint / typecheck / ui:check / i18n / unit 415 / build / bundle 1134.4 KB 全过。待 push 触发 CI/E2E 后按最新 main 重打 4.12.9 Draft 包。
+- **未推送提交**：1 个本地提交（发版前优化），待推送。
 
 ## 待办（2026-12-03）
 
@@ -24,7 +25,6 @@
 - **共用收银账号可互相改绑钱箱（P1 运维约束，2026-12-07 追加）**：`POST /api/pos/shifts/current/reclaim` 只要求 `pos:checkout`，认领范围限同一 operator，没有店长二次授权。门店必须一收银员一账号；若共用账号，同账号的人可把 OPEN 抽屉改绑到自己的终端。
 
 - **已关班次展示口径待定（P2）**：目前已关班次仍按库内数据重算。若业务要求“签过的数字永不漂移”，应改为已关班次直接回读 `system_*`，重算只留给显式的重新核对。
-- **客户页布局继续优化**（`ClientsView` 三页签落地后）：`Cobros` 页签内嵌 `ReceivablesView` 后，顶部工具条与客户页页签的间距、窄屏换行需要重排；`Saldos` 页签的账龄卡片与列表在 1280 宽下的密度也要再看一次。功能已验证可用，属视觉与信息层级打磨。
 - **审计详情本地化**：后端 `auditlog.details` 在写入时固化为西语（含 `$0.00 / Bs 0.00`），中文界面仍显示西语原文。要改需前端按 code + 参数渲染，牵动后端写入与既有测试断言，待拍板。
 - **后端金额文案**：约 40 处 `f"{x:.2f}"` 仍是英文小数格式，若要在 `detail` 里显示 `1.234,56` 需统一改并同步测试。
 
@@ -38,6 +38,9 @@
 
 ## 已完成（本轮已修/已验证，勿重复开单）
 
+- **客户页布局打磨**（2026-12-29）：`Cobros` 页签与内嵌 `ReceivablesView` 工具条间距统一为 20px（`pb-2` 仅在有操作按钮的 `Clientes`/`Saldos` 保留）；`Saldos` 账龄卡片 `min-w-0` + 金额/标签 `truncate` 加 `title`，金额 `text-lg 2xl:text-xl tabular-nums`，1280 宽 5 张卡单行不被大金额撑破；`ReceivablesView` 工具条改 `flex-wrap` + 响应式宽度（1280 单行、1024 两行右对齐导出，无整页横向溢出）。见 `docs/LOG.md` 2026-12-29 条目。
+- **正式发版前安全扫描**（2026-12-29）：`npm audit --omit=dev --registry=https://registry.npmjs.org` → `found 0 vulnerabilities`；`echarts` 去掉未使用的 `TitleComponent`（`FinancialView.vue`、`TrendChart.vue`），bundle All JS 1134.4 / 1150 KB。
+- **Inventarios 一级 tab 复核**（2026-12-29）：`ProductInventoryView.vue` 已统一 `AppSegmented`（7 tab + 横向滚动），与 Compras / Movimientos 一致，无需改代码。
 - **POS 开班弹窗认领入口**：2026-12-27，`PosShiftModal.vue` 在 `other_terminal` 时显示跨终端横幅与「Reclamar esta caja para este terminal」按钮，认领后刷新当前班次；顺带隐藏未开班时误显示的打印/关班底栏按钮。见提交「feat(pos): POS 开班弹窗支持直接认领钱箱」。
 - **升级保留救场账号密码**：2026-12-27，`post_install.bat` 已从旧 `.env` 读取并沿用 `TK_SUPERADMIN_PASSWORD`；`install_all.bat` 同步补上相同保留逻辑，升级重写 `superadmin.txt` 不再与已有账号密码不一致。见 `tests/test_unattended_install.py`。
 
