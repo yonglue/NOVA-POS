@@ -1,6 +1,7 @@
 """税控服务层：Mock 与真实驱动共用同一套 FiscalDocument 状态机。"""
 
 import json
+import logging
 import re
 from dataclasses import asdict
 from datetime import datetime
@@ -56,6 +57,8 @@ from app.services.quantity import format_qty
 from app.models import Client, Order, OrderItem, OrderRefundRecord
 from app.terminal import current_terminal_id as workstation_id_of_request
 from app.utils.timezone import VENEZUELA_TZ
+
+logger = logging.getLogger(__name__)
 
 
 class FiscalDomainError(Exception):
@@ -1285,8 +1288,15 @@ def issue_real_invoice(
                             ),
                         )
                         session.commit()
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Failed to restore fiscal flag 50 after invoice "
+                    "(terminal_id=%s, order_id=%s, expected=%s): %s",
+                    terminal.id,
+                    order.id,
+                    restore_flag,
+                    exc,
+                )
         try:
             driver.close()
         except Exception:
@@ -1844,8 +1854,15 @@ def issue_credit_note(
                 if hasattr(driver, "wait_until_ready"):
                     driver.wait_until_ready(30.0)
                 driver.program_flag(50, restore_flag)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Failed to restore fiscal flag 50 after credit note "
+                    "(terminal_id=%s, document_id=%s, expected=%s): %s",
+                    terminal.id,
+                    doc.id,
+                    restore_flag,
+                    exc,
+                )
         try:
             driver.close()
         except Exception:

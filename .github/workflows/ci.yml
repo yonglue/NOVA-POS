@@ -131,6 +131,18 @@ jobs:
         working-directory: frontend
         run: npm run typecheck
 
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint -- --quiet
+
+      - name: UI consistency check
+        working-directory: frontend
+        run: npm run ui:check
+
+      - name: Unit tests
+        working-directory: frontend
+        run: npm run test:unit -- --run
+
       - name: Build
         working-directory: frontend
         run: npm run build
