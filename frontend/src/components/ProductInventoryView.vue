@@ -69,6 +69,12 @@
       v-else-if="activeSection === 'history' && canViewParts"
     />
 
+    <StockTransfersView
+      v-else-if="activeSection === 'transfers' && (canViewParts || canAdjustStock)"
+      :parts-list="partsList"
+      @refresh-data="emit('refresh-data')"
+    />
+
     <TransactionsView
       v-else-if="!FEATURES.unifiedInventoryHistory && activeSection === 'transactions' && canViewTransactions"
       :transactions-list="transactionsList"
@@ -106,6 +112,7 @@ const ConfiguracionView = defineAsyncComponent(() => import('./ConfiguracionView
 const InventoryAuditView = defineAsyncComponent(() => import('./InventoryAuditView.vue'));
 const InventoryHistoryView = defineAsyncComponent(() => import('./InventoryHistoryView.vue'));
 const InventoryStockLedger = defineAsyncComponent(() => import('./InventoryStockLedger.vue'));
+const StockTransfersView = defineAsyncComponent(() => import('./StockTransfersView.vue'));
 const PartsView = defineAsyncComponent(() => import('./PartsView.vue'));
 const PriceAdjustView = defineAsyncComponent(() => import('./parts/PriceAdjustView.vue'));
 const TransactionsView = defineAsyncComponent(() => import('./TransactionsView.vue'));
@@ -160,6 +167,9 @@ const inventoryTabs = computed(() => {
   }
   if (canManageInventory) {
     items.push({ value: 'price-adjust', label: localize('Ajustes de Precios'), testId: 'product-inventory-tab-price-adjust' });
+  }
+  if (canViewParts || canAdjustStock) {
+    items.push({ value: 'transfers', label: localize('Traslados'), testId: 'product-inventory-tab-transfers' });
   }
   // 流水页签读的是 /api/inventory/transactions，必须有 transactions:history；
   // 否则只有 parts:view 的只读账号点进来会被 403 弹“权限不足”。
