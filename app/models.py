@@ -1718,7 +1718,7 @@ class PrintTemplate(SQLModel, table=True):
     version: int = Field(default=1)
     status: str = Field(default="draft", max_length=16)
     name: str = Field(default="", max_length=120)
-    body: str = Field(default="{}", sa_column=Column(Text))
+    body: str = Field(default="{}", sa_column=Column(Text, nullable=False))
     note: str = Field(default="", max_length=255)
     updated_by: str = Field(default="", max_length=64)
     created_at: NaiveDatetime = Field(
