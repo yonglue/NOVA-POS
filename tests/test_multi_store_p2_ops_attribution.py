@@ -3,7 +3,9 @@
 from sqlmodel import select
 
 from app.deps import Actor, get_current_actor
-from app.models import AdminUser, Expense, Store
+import json
+
+from app.models import AdminUser, Expense, InventoryTransaction, Product, PurchaseOrder, Store, Supplier, Warehouse
 from app.services.inventory_balance import ensure_default_context
 
 
@@ -37,3 +39,36 @@ def test_expense_uses_store_header_and_filters_by_store(client, session):
     assert [r["description"] for r in rows] == ["Gasto sede 2"]
     session.expire_all()
     assert len(session.exec(select(Expense)).all()) == 2
+
+
+def test_purchase_receive_uses_selected_warehouse_and_ledger(client, session):
+    default_store, _wh, default_ledger = ensure_default_context(session)
+    hq_ledger = default_ledger
+    hq_wh = Warehouse(code="W-HQ-T", name="Almacén Central", kind="HQ", ledger_id=hq_ledger.id, is_active=True)
+    transit = Warehouse(code="W-TR-T", name="Tránsito", kind="TRANSIT", ledger_id=hq_ledger.id, is_active=True)
+    supplier = Supplier(name="Proveedor Multi")
+    part = Product(code="PO-MULTI-1", name="Artículo multi", brand="GENERAL", stock=0, cost_price=0, price=0)
+    session.add_all([hq_wh, transit, supplier, part])
+    session.commit()
+    for obj in (hq_wh, transit, supplier, part):
+        session.refresh(obj)
+    items = [{"code": part.code, "brand": "GENERAL", "name": part.name, "quantity": 4, "unit_price": 2.5}]
+    po = PurchaseOrder(po_no="PO-MULTI-1", supplier_id=supplier.id, items_json=json.dumps(items), store_id=default_store.id)
+    session.add(po)
+    session.commit()
+    session.refresh(po)
+
+    bad = client.post(f"/api/purchase-orders/{po.id}/receive", json={"warehouse_id": transit.id, "confirm_price_anomaly": True})
+    assert bad.status_code == 400
+
+    resp = client.post(
+        f"/api/purchase-orders/{po.id}/receive",
+        json={"warehouse_id": hq_wh.id, "confirm_price_anomaly": True},
+    )
+    assert resp.status_code == 200, resp.text
+    session.expire_all()
+    po_db = session.get(PurchaseOrder, po.id)
+    assert po_db.warehouse_id == hq_wh.id
+    assert po_db.ledger_id == hq_ledger.id
+    tx = session.exec(select(InventoryTransaction).where(InventoryTransaction.part_code == part.code)).first()
+    assert tx is not None and tx.warehouse_id == hq_wh.id

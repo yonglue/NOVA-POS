@@ -156,6 +156,7 @@ def process_part_receive(
     item: Dict,
     supplier_name: str,
     operator: Optional[str] = None,
+    warehouse_id: Optional[int] = None,
 ) -> None:
     """
     处理单个商品的收货逻辑：
@@ -171,7 +172,7 @@ def process_part_receive(
     unit_price = Decimal(str(item.get("cost_unit_price", item["unit_price"])))
     line_total = Decimal(str(item.get("cost_line_total", item["line_total"])))
 
-    warehouse_id = get_default_warehouse_id(session)
+    warehouse_id = int(warehouse_id) if warehouse_id else get_default_warehouse_id(session)
     part = session.exec(
         select(Product).where(func.upper(func.trim(Product.code)) == code, func.upper(func.trim(Product.brand)) == brand)
     ).first()

@@ -505,6 +505,7 @@ class PurchaseOrder(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     store_id: Optional[int] = Field(default=None, index=True)
     ledger_id: Optional[int] = Field(default=None, index=True)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
     po_no: str = Field(index=True, unique=True, max_length=50)
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
