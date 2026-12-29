@@ -9,7 +9,7 @@
       <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
       <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
-        <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
+        <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :subtitle="storeContextLabel" :icon="selectionMode ? ListChecks : Package">
           <template #right>
             <template v-if="selectionMode">
               <MobileIconButton
@@ -623,6 +623,7 @@ const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcod
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
 import { notifyInventoryChanged, useInventoryChanged } from "../composables/useInventorySync";
+import { apiFetch, getActiveStoreId } from "../utils/api";
 import { whenMobileBackSettled } from "./ui/overlay";
 import { useMobileProductSelection } from "./useMobileProductSelection";
 import { useMobileProductDetail } from "./useMobileProductDetail";
@@ -845,6 +846,7 @@ const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
 const stockAlertsOpen = ref(false);
+const storeContextLabel = ref("");
 const transfersOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
@@ -1213,7 +1215,32 @@ const handleProductCreated = (created) => {
 const partsSentinel = ref(null);
 let partsObserver = null;
 
+async function loadStoreContext() {
+  try {
+    const [sr, wr] = await Promise.all([
+      apiFetch("/api/stores/available", { silent: true }),
+      apiFetch("/api/warehouses", { silent: true }),
+    ]);
+    if (!sr.ok) return;
+    const sd = await sr.json();
+    const stores = sd.items || [];
+    const activeId = getActiveStoreId();
+    const store = stores.find((item) => String(item.id) === String(activeId)) || stores.find((item) => (item.code || "").toUpperCase() === "S01") || stores[0];
+    if (!store) return;
+    let wh = null;
+    if (wr.ok) {
+      const wd = await wr.json();
+      const warehouses = wd.items || wd || [];
+      wh = warehouses.find((item) => String(item.id) === String(store.default_warehouse_id)) || null;
+    }
+    storeContextLabel.value = [store.code, store.name, wh?.code, wh?.name].filter(Boolean).join(" · ");
+  } catch {
+    storeContextLabel.value = "";
+  }
+}
+
 onMounted(() => {
+  loadStoreContext();
   partsObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value && !partIsRefreshing.value) {
       fetchParts(false);
