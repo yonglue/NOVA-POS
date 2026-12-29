@@ -86,11 +86,21 @@
       </div>
     </template>
   </BaseModal>
+  <ConfirmDialog
+    :visible="copyConfirmOpen"
+    :title="'Copiar precios'"
+    :message="'¿Copiar los precios de la tienda seleccionada a esta tienda?'"
+    :is-danger="false"
+    :confirm-text="'Copiar'"
+    @cancel="copyConfirmOpen = false"
+    @confirm="doCopyPrices"
+  />
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from "vue";
 import BaseModal from "../ui/BaseModal.vue";
+import ConfirmDialog from "../ConfirmDialog.vue";
 import AppButton from "../ui/AppButton.vue";
 import { apiFetch, readApiError } from "../../utils/api";
 
@@ -107,6 +117,7 @@ const search = ref("");
 const loading = ref(false);
 const saving = ref(false);
 const copying = ref(false);
+const copyConfirmOpen = ref(false);
 const dirty = reactive({});
 const errorMessage = ref("");
 const successMessage = ref("");
@@ -190,9 +201,14 @@ const savePrices = async () => {
   }
 };
 
-const copyPrices = async () => {
+const copyPrices = () => {
   if (!props.store?.id || !copySourceId.value || copying.value) return;
-  if (!window.confirm("¿Copiar los precios de la tienda seleccionada a esta tienda?")) return;
+  copyConfirmOpen.value = true;
+};
+
+const doCopyPrices = async () => {
+  copyConfirmOpen.value = false;
+  if (!props.store?.id || !copySourceId.value || copying.value) return;
   copying.value = true;
   errorMessage.value = "";
   successMessage.value = "";

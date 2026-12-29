@@ -166,6 +166,14 @@ def get_warehouses(
     return {"items": branches.list_warehouses(session, include_inactive=include_inactive)}
 
 
+@router.get("/api/warehouses/overview")
+def get_warehouses_overview(
+    session: Session = Depends(get_session),
+    _actor: Actor = Depends(RequirePermission("settings:manage")),
+):
+    return {"items": branches.warehouse_overview(session)}
+
+
 @router.post("/api/warehouses")
 def post_warehouse(
     payload: WarehouseCreatePayload,

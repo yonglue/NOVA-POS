@@ -413,7 +413,7 @@
         </div>
       </div>
 
-      <template v-if="canManageProducts || hasPermission('parts:stock_adjust')" #footer>
+      <template v-if="!allStoresMode && (canManageProducts || hasPermission('parts:stock_adjust'))" #footer>
         <div class="space-y-2">
           <div v-if="hasPermission('parts:stock_adjust')" class="grid grid-cols-3 gap-2">
             <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('in', selectedPart)">
@@ -809,7 +809,7 @@ const fetchParts = async (reset = false) => {
 
 const exportSheetOpen = ref(false);
 const canViewProducts = computed(() => hasPermission("parts:view"));
-const canManageProducts = computed(() => hasPermission("parts:manage"));
+const canManageProducts = computed(() => hasPermission("parts:manage") && !allStoresMode.value);
 const canViewExportCost = computed(
   () => hasPermission("parts:view") && hasPermission("data:cost_view"),
 );
@@ -890,7 +890,7 @@ const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
 const stockAlertsOpen = ref(false);
-const { contextLabel: storeContextLabel, refreshStoreContext } = useStoreContext();
+const { allStoresMode, contextLabel: storeContextLabel, refreshStoreContext } = useStoreContext();
 const transfersOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
@@ -916,11 +916,11 @@ for (const [key, stateRef] of lazySheetMap) {
 }
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
-  () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
+  () => !allStoresMode.value && (hasPermission("transactions:history") || hasPermission("parts:stock_adjust")),
 );
 const canViewUnits = computed(() => hasPermission("parts:view"));
 const canViewCategories = computed(() => hasPermission("parts:view"));
-const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
+const canAccessPriceAdjust = computed(() => hasPermission("parts:view") && !allStoresMode.value);
 const canBulkCreate = computed(() => hasPermission("parts:manage"));
 const canPrintLabels = computed(() => hasPermission("parts:view"));
 const canViewArchived = computed(() => hasPermission("parts:view"));
@@ -928,10 +928,10 @@ const canViewArchived = computed(() => hasPermission("parts:view"));
 const moreGroups = computed(() => {
   const groups = [];
   const productSettings = [];
-  if (canViewCategories.value) {
+  if (!allStoresMode.value && canViewCategories.value) {
     productSettings.push({ key: "categories", label: labels.categories, description: labels.moreCategoriesDesc, icon: Tags });
   }
-  if (canViewUnits.value) {
+  if (!allStoresMode.value && canViewUnits.value) {
     productSettings.push({ key: "units", label: labels.units, description: labels.moreUnitsDesc, icon: Ruler });
   }
   if (productSettings.length > 0) {
@@ -939,10 +939,10 @@ const moreGroups = computed(() => {
   }
 
   const batchTools = [];
-  if (canBulkCreate.value) {
+  if (!allStoresMode.value && canBulkCreate.value) {
     batchTools.push({ key: "bulkCreate", label: labels.bulkCreate, description: labels.moreBulkDesc, icon: PackagePlus });
   }
-  if (canPrintLabels.value) {
+  if (!allStoresMode.value && canPrintLabels.value) {
     batchTools.push({ key: "labels", label: labels.labelsButton, description: labels.moreLabelsDesc, icon: Printer });
   }
   if (canManageProducts.value) {
@@ -965,7 +965,7 @@ const moreGroups = computed(() => {
   if (canViewProducts.value) {
     dataTools.push({ key: "export", label: labels.exportProducts, description: labels.moreExportDesc, icon: Download });
   }
-  if (canViewArchived.value) {
+  if (!allStoresMode.value && canViewArchived.value) {
     dataTools.push({ key: "archived", label: labels.archived, description: labels.moreArchivedDesc, icon: Archive });
   }
   if (dataTools.length > 0) {

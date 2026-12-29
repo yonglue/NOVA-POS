@@ -129,6 +129,15 @@
         </template>
       </BaseTable>
     </section>
+    <PromptDialog
+      :visible="rejectVisible"
+      :title="'Motivo del rechazo'"
+      :label="'Motivo del rechazo'"
+      :confirm-text="'Rechazar'"
+      :require-value="false"
+      @cancel="rejectVisible = false"
+      @confirm="confirmReject"
+    />
   </div>
 </template>
 
@@ -140,6 +149,7 @@ import AppSegmented from "./ui/AppSegmented.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseTable from "./ui/BaseTable.vue";
+import PromptDialog from "./ui/PromptDialog.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { usePermissions } from "../composables/usePermissions";
 import { useNotifications } from "../composables/useNotifications";
@@ -168,6 +178,8 @@ const rows = ref([]);
 const warehouses = ref([]);
 const statusFilter = ref("ALL");
 const formVisible = ref(false);
+const rejectVisible = ref(false);
+const rejectTarget = ref(null);
 
 const form = reactive({
   from_warehouse_id: "",
@@ -326,10 +338,15 @@ const runAction = async (row, action) => {
   }
 };
 
-const reject = async (row) => {
-  const reason = window.prompt(localize("Motivo del rechazo"), "");
-  if (reason === null) return;
-  if (busyId.value) return;
+const reject = (row) => {
+  rejectTarget.value = row;
+  rejectVisible.value = true;
+};
+
+const confirmReject = async (reason) => {
+  const row = rejectTarget.value;
+  if (!row || busyId.value) return;
+  rejectVisible.value = false;
   busyId.value = row.id;
   errorMessage.value = "";
   try {

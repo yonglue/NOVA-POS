@@ -390,8 +390,9 @@ def test_role_templates_cover_all_readonly_guarded_routes(real_auth_client, sess
     # 2026-12-29：多门店 P2 新增 GET /api/employees/{employee_id}/stores，127 → 128。
     # 2026-12-29：多门店 P4 新增 GET /api/reports/consolidated，128 → 129。
     # 2026-12-29：新增 GET /api/parts/{part_id}/stock-by-warehouse，并补计
-    # GET /api/inventory/low-stock-by-warehouse（多店 P4），129 → 131。
-    assert len(routes) == 131, f"只读守卫路由数量变化: {len(routes)}"
+    # GET /api/inventory/low-stock-by-warehouse（多店 P4）与
+    # GET /api/warehouses/overview（门店设置概览），129 → 132。
+    assert len(routes) == 132, f"只读守卫路由数量变化: {len(routes)}"
 
     for route_path, checks in routes:
         path = re.sub(r"\{[^}]+\}", "1", route_path)

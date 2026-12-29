@@ -5561,4 +5561,6 @@ Object.assign(PHRASEBOOK, {
   "Traslados": { zh: "调拨", en: "Transfers" },
   "En existencia": { zh: "在库", en: "On hand" },
   "Sin stock por almacén": { zh: "暂无分仓库存记录", en: "No stock by warehouse yet" },
+  "Tienda actualizada.": { zh: "门店已更新。", en: "Store updated." },
+  "Almacén actualizado.": { zh: "仓库已更新。", en: "Warehouse updated." },
 });

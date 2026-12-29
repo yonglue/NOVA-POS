@@ -1,7 +1,7 @@
 <script setup>
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "../../composables/useI18n";
-import { apiUrl } from "../../utils/api";
+import { apiFetch, apiUrl } from "../../utils/api";
 import { formatMoney } from "../../utils/money";
 import { formatGrossMarginPct, grossMarginPct } from "../../utils/margin";
 import { formatQty } from "../../utils/quantity";
@@ -21,6 +21,28 @@ const props = defineProps({
 });
 
 const emit = defineEmits(["open-gallery", "correct-initial-stock"]);
+const warehouseStock = ref([]);
+const warehouseStockLoading = ref(false);
+watch(
+  () => props.part?.id,
+  async (partId) => {
+    warehouseStock.value = [];
+    if (!partId) return;
+    warehouseStockLoading.value = true;
+    try {
+      const res = await apiFetch(`/api/parts/${partId}/stock-by-warehouse`, { silent: true });
+      if (res.ok) {
+        const data = await res.json();
+        warehouseStock.value = Array.isArray(data.items) ? data.items : [];
+      }
+    } catch {
+      warehouseStock.value = [];
+    } finally {
+      warehouseStockLoading.value = false;
+    }
+  },
+  { immediate: true },
+);
 const { t } = useI18n();
 
 // 价格口径：POS 结账按 line_total / (1 + tax_rate) 倒算税基，
@@ -203,7 +225,25 @@ const images = computed(() => parseImages(props.part?.image_url));
           </div>
         </div>
       </div>
-    </section>
+    
+        <div class="mt-3 rounded-lg border border-line bg-surface-muted p-3" data-testid="pc-detail-stock-by-warehouse">
+          <p class="text-xs font-bold text-secondary">{{ $tv('En existencia') }} · {{ $tv('Por almacén') }}</p>
+          <p v-if="warehouseStockLoading" class="mt-2 text-[11px] text-muted">...</p>
+          <p v-else-if="!warehouseStock.length" class="mt-2 text-[11px] text-muted">{{ $tv('Sin stock por almacén') }}</p>
+          <div v-else class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
+            <div v-for="row in warehouseStock" :key="row.warehouse_id" class="flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-3 py-2">
+              <div class="min-w-0">
+                <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ row.warehouse_code }}</span> · {{ row.warehouse_name }}</p>
+                <p v-if="row.store_code" class="truncate text-[10px] text-muted">{{ row.store_code }} · {{ row.store_name }}</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="font-mono text-xs font-black tabular-nums text-primary">{{ formatQty(row.qty) }}</p>
+                <p class="text-[10px] text-muted">{{ $tv('Disponible') }} {{ formatQty(row.available) }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+</section>
 
     <!-- Imágenes -->
     <section class="xl:col-span-12" data-testid="part-card-imagenes">

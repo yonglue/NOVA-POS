@@ -57,6 +57,29 @@
         {{ storeLimitBlocked ? $tv("Su licencia alcanzó el límite de tiendas. Actualice para agregar más.") : $tv("Su licencia no incluye multi-tienda.") }}
       </p>
 
+      <form v-if="editingStoreId" class="grid grid-cols-1 gap-3 rounded-xl border border-line bg-surface-raised p-4 sm:grid-cols-2" @submit.prevent="saveEditStore">
+        <div class="sm:col-span-2">
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Nombre") }} *</label>
+          <input v-model="editStoreForm.name" required maxlength="160" class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-muted">RIF</label>
+          <input v-model="editStoreForm.rif" maxlength="40" class="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+        </div>
+        <div>
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Teléfono") }}</label>
+          <input v-model="editStoreForm.phone" maxlength="40" class="w-full rounded-lg border border-line bg-surface px-3 py-2 font-mono text-sm outline-none focus:border-accent" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Dirección") }}</label>
+          <input v-model="editStoreForm.address" maxlength="300" class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent" />
+        </div>
+        <div class="flex justify-end gap-2 sm:col-span-2">
+          <AppButton variant="secondary" size="sm" type="button" @click="editingStoreId = null">{{ $tv("Cancelar") }}</AppButton>
+          <AppButton variant="primary" size="sm" type="submit" :loading="saving">{{ $tv("Guardar cambios") }}</AppButton>
+        </div>
+      </form>
+
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-sm">
           <thead class="border-b border-line text-[11px] font-bold uppercase tracking-wide text-muted">
@@ -85,9 +108,13 @@
               </td>
               <td class="py-2.5 text-right">
                 <div class="flex items-center justify-end gap-1">
+                  <AppButton variant="secondary" size="sm" @click="openEditStore(store)">{{ $tv("Editar") }}</AppButton>
                   <AppButton variant="secondary" size="sm" @click="openPrices(store)">{{ $tv("Precios") }}</AppButton>
                   <span v-if="activeStoreId === String(store.id)" class="rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">{{ $tv("En uso") }}</span>
                   <AppButton v-else-if="store.is_active" variant="ghost" size="sm" @click="useStore(store)">{{ $tv("Usar tienda") }}</AppButton>
+                  <AppButton v-if="activeStoreId !== String(store.id)" variant="ghost" size="sm" :loading="togglingId === `store-${store.id}`" @click="toggleStore(store)">
+                    {{ store.is_active ? $tv("Desactivar") : $tv("Activar") }}
+                  </AppButton>
                 </div>
               </td>
             </tr>
@@ -143,6 +170,22 @@
         {{ $tv("Su licencia no permite agregar más almacenes.") }}
       </p>
 
+      <form v-if="editingWarehouseId" class="grid grid-cols-1 gap-3 rounded-xl border border-line bg-surface-raised p-4 sm:grid-cols-2" @submit.prevent="saveEditWarehouse">
+        <div>
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Nombre") }} *</label>
+          <input v-model="editWarehouseForm.name" required maxlength="160" class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent" />
+        </div>
+        <div v-if="warehouses.find((w) => w.id === editingWarehouseId)?.kind === 'TRANSIT'">
+          <label class="mb-1 block text-xs font-bold text-muted">{{ $tv("Almacén destino") }}</label>
+          <select v-model="editWarehouseForm.transit_target_warehouse_id" class="w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent">
+            <option v-for="w in targetWarehouses" :key="w.id" :value="w.id">{{ w.code }} · {{ w.name }}</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 sm:col-span-2">
+          <AppButton variant="secondary" size="sm" type="button" @click="editingWarehouseId = null">{{ $tv("Cancelar") }}</AppButton>
+          <AppButton variant="primary" size="sm" type="submit" :loading="saving">{{ $tv("Guardar cambios") }}</AppButton>
+        </div>
+      </form>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-sm">
           <thead class="border-b border-line text-[11px] font-bold uppercase tracking-wide text-muted">
@@ -151,6 +194,8 @@
               <th class="py-2 pr-3">{{ $tv("Almacén") }}</th>
               <th class="py-2 pr-3">{{ $tv("Tipo") }}</th>
               <th class="py-2 pr-3">{{ $tv("Vinculado a") }}</th>
+              <th class="py-2 pr-3 text-right">SKU</th>
+              <th class="py-2 pr-3 text-right">{{ $tv("Valor") }}</th>
               <th class="py-2 pr-3">{{ $tv("Estado") }}</th>
               <th class="py-2 text-right">{{ $tv("Acciones") }}</th>
             </tr>
@@ -165,15 +210,20 @@
                 <span v-else-if="w.kind === 'TRANSIT' && w.transit_target_code">{{ $tv("Destino") }}: {{ w.transit_target_code }}</span>
                 <span v-else class="text-muted">—</span>
               </td>
+              <td class="py-2.5 pr-3 text-right font-mono text-xs">{{ overviewFor(w.id).sku_count }}</td>
+              <td class="py-2.5 pr-3 text-right font-mono text-xs">{{ formatMoney(overviewFor(w.id).value_usd) }}</td>
               <td class="py-2.5 pr-3">
                 <span class="rounded-md px-2 py-0.5 text-[11px] font-bold" :class="w.is_active ? 'bg-success/10 text-success' : 'bg-surface-raised text-muted'">
                   {{ w.is_active ? $tv("Activo") : $tv("Inactivo") }}
                 </span>
               </td>
               <td class="py-2.5 text-right">
-                <AppButton variant="ghost" size="sm" :loading="togglingId === w.id" @click="toggleWarehouse(w)">
-                  {{ w.is_active ? $tv("Desactivar") : $tv("Activar") }}
-                </AppButton>
+                <div class="flex items-center justify-end gap-1">
+                  <AppButton variant="secondary" size="sm" @click="openEditWarehouse(w)">{{ $tv("Editar") }}</AppButton>
+                  <AppButton variant="ghost" size="sm" :loading="togglingId === w.id" @click="toggleWarehouse(w)">
+                    {{ w.is_active ? $tv("Desactivar") : $tv("Activar") }}
+                  </AppButton>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -198,6 +248,7 @@ import StorePricesModal from "./StorePricesModal.vue";
 import { apiFetch, readApiError, getActiveStoreSelection } from "../../utils/api";
 import { applyStoreSelection, refreshStoreContext } from "../../composables/useStoreContext";
 import { useLicense } from "../../composables/useLicense";
+import { formatMoney } from "../../utils/money";
 
 const { limitOf, hasFeature } = useLicense();
 const stores = ref([]);
@@ -213,6 +264,11 @@ const priceStore = ref(null);
 const showWarehouseForm = ref(false);
 const storeForm = reactive({ code: "", name: "", rif: "", address: "", phone: "" });
 const warehouseForm = reactive({ code: "", name: "", kind: "HQ", transit_target_warehouse_id: null });
+const warehouseOverview = ref({});
+const editingStoreId = ref(null);
+const editStoreForm = reactive({ name: "", rif: "", address: "", phone: "" });
+const editingWarehouseId = ref(null);
+const editWarehouseForm = reactive({ name: "", transit_target_warehouse_id: null });
 
 const storeLimit = computed(() => limitOf("stores"));
 const terminalLimit = computed(() => limitOf("terminals"));
@@ -251,14 +307,16 @@ const clearMessages = () => {
 const loadAll = async () => {
   clearMessages();
   try {
-    const [storesRes, warehousesRes] = await Promise.all([
+    const [storesRes, warehousesRes, overviewRes] = await Promise.all([
       apiFetch("/api/stores?include_inactive=true", { silent: true }),
       apiFetch("/api/warehouses?include_inactive=true", { silent: true }),
+      apiFetch("/api/warehouses/overview", { silent: true }),
     ]);
     if (!storesRes.ok) throw new Error(await extractError(storesRes));
     if (!warehousesRes.ok) throw new Error(await extractError(warehousesRes));
     stores.value = (await storesRes.json()).items || [];
     warehouses.value = (await warehousesRes.json()).items || [];
+    warehouseOverview.value = overviewRes.ok ? (await overviewRes.json()).items || {} : {};
   } catch (error) {
     errorMessage.value = error?.message || String(error);
   }
@@ -342,6 +400,81 @@ const toggleWarehouse = async (w) => {
     errorMessage.value = error?.message || String(error);
   } finally {
     togglingId.value = null;
+  }
+};
+
+const overviewFor = (id) => warehouseOverview.value[String(id)] || warehouseOverview.value[id] || { sku_count: 0, units: 0, value_usd: 0 };
+
+const openEditStore = (store) => {
+  clearMessages();
+  editingStoreId.value = store.id;
+  Object.assign(editStoreForm, { name: store.name || "", rif: store.rif || "", address: store.address || "", phone: store.phone || "" });
+};
+
+const saveEditStore = async () => {
+  if (!editingStoreId.value) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    const res = await apiFetch(`/api/stores/${editingStoreId.value}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        name: editStoreForm.name.trim(),
+        rif: editStoreForm.rif.trim(),
+        address: editStoreForm.address.trim(),
+        phone: editStoreForm.phone.trim(),
+      }),
+    });
+    if (!res.ok) throw new Error(await extractError(res));
+    editingStoreId.value = null;
+    successMessage.value = "Tienda actualizada.";
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = error?.message || String(error);
+  } finally {
+    saving.value = false;
+  }
+};
+
+const toggleStore = async (store) => {
+  clearMessages();
+  togglingId.value = `store-${store.id}`;
+  try {
+    const res = await apiFetch(`/api/stores/${store.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_active: !store.is_active }),
+    });
+    if (!res.ok) throw new Error(await extractError(res));
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = error?.message || String(error);
+  } finally {
+    togglingId.value = null;
+  }
+};
+
+const openEditWarehouse = (w) => {
+  clearMessages();
+  editingWarehouseId.value = w.id;
+  Object.assign(editWarehouseForm, { name: w.name || "", transit_target_warehouse_id: w.transit_target_warehouse_id || null });
+};
+
+const saveEditWarehouse = async () => {
+  if (!editingWarehouseId.value) return;
+  clearMessages();
+  saving.value = true;
+  try {
+    const body = { name: editWarehouseForm.name.trim() };
+    if (editWarehouseForm.transit_target_warehouse_id) body.transit_target_warehouse_id = editWarehouseForm.transit_target_warehouse_id;
+    const res = await apiFetch(`/api/warehouses/${editingWarehouseId.value}`, { method: "PATCH", body: JSON.stringify(body) });
+    if (!res.ok) throw new Error(await extractError(res));
+    editingWarehouseId.value = null;
+    successMessage.value = "Almacén actualizado.";
+    await loadAll();
+  } catch (error) {
+    errorMessage.value = error?.message || String(error);
+  } finally {
+    saving.value = false;
   }
 };
 

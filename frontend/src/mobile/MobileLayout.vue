@@ -54,8 +54,8 @@
         class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))]"
         @scroll.passive="handleScroll"
       >
-        <!-- 全部门店模式只读：非首页模块必须先选具体门店 -->
-        <div v-if="allStoresMode && activeTab !== 'home'" class="px-4 py-10 text-center" data-testid="mobile-all-stores-gate">
+        <!-- 全部门店模式只读：库存页放开全司低库存与跨仓调拨，其余模块需先选具体门店 -->
+        <div v-if="allStoresMode && !['home', 'products'].includes(activeTab)" class="px-4 py-10 text-center" data-testid="mobile-all-stores-gate">
           <div class="mx-auto max-w-xs rounded-xl border border-line bg-surface p-5 shadow-sm">
             <p class="text-sm font-bold text-primary">{{ $tv("Vista consolidada de casa matriz") }}</p>
             <p class="mt-1 text-xs leading-relaxed text-muted">{{ $tv("Selecciona una tienda en Inicio para operar esta sección") }}</p>

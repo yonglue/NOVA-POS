@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.models import InventoryBalance, Ledger, Store, VENEZUELA_TZ, Warehouse
+from app.models import InventoryBalance, Ledger, Product, Store, VENEZUELA_TZ, Warehouse
 from app.services import entitlements
 from app.services.inventory_balance import ensure_default_context
 
@@ -366,3 +366,24 @@ def update_warehouse(session: Session, warehouse_id: int, changes: dict) -> dict
     session.flush()
     binding = _warehouse_bound_to_other_store(session, row.id)
     return _warehouse_dict(session, row, binding)
+
+def warehouse_overview(session: Session) -> dict[int, dict]:
+    """每个仓库的在库 SKU 数、总件数与按售价计算的库存货值。"""
+    balances = session.exec(
+        select(InventoryBalance).where(InventoryBalance.qty > 0)  # type: ignore[operator]
+    ).all()
+    product_ids = {b.product_id for b in balances}
+    products = {}
+    if product_ids:
+        for product in session.exec(select(Product).where(Product.id.in_(product_ids))).all():  # type: ignore[attr-defined]
+            products[product.id] = product
+    stats: dict[int, dict] = {}
+    for b in balances:
+        item = stats.setdefault(b.warehouse_id, {"sku_count": 0, "units": 0.0, "value_usd": 0.0})
+        qty = float(b.qty or 0)
+        product = products.get(b.product_id)
+        price = float(getattr(product, "price", 0) or 0)
+        item["sku_count"] += 1
+        item["units"] += qty
+        item["value_usd"] += qty * price
+    return stats
