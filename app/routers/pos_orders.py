@@ -208,6 +208,7 @@ def create_pos_order(
                 payload.price_override_pin,
                 payload.price_override_reason,
                 sale_mode,
+                store_id=store.id,
             )
         )
 
@@ -232,6 +233,7 @@ def create_pos_order(
             sale_mode=sale_mode,
             price_approver=manual_price_approver,
             price_override_reason=manual_price_reason,
+            store_id=store.id,
         )
         total_base = prepared_items.total_base
         total_tax = prepared_items.total_tax

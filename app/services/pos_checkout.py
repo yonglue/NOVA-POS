@@ -93,10 +93,16 @@ def resolve_catalog_unit_price(
     client_type: Optional[str],
     sale_mode: Optional[str] = None,
     base_qty: Optional[Decimal] = None,
+    store_id: Optional[int] = None,
 ) -> Decimal:
     """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
+    price_source = part
+    if store_id:
+        from app.services.store_prices import price_source as _store_price_source
+
+        price_source = _store_price_source(session, store_id, part)
     base_price = pick_catalog_price(
-        part,
+        price_source,
         client_type,
         sale_mode,
         price_tier=getattr(item, "price_tier", None),
@@ -128,6 +134,7 @@ def collect_manual_price_overrides(
     sale_mode: Optional[str] = None,
     resolved_parts: Optional[dict] = None,
     resolved_base_qtys: Optional[dict] = None,
+    store_id: Optional[int] = None,
 ) -> List[dict]:
     """列出需要手工改价授权的行，供服务端拦截和前端审批弹窗展示。
 
@@ -149,7 +156,8 @@ def collect_manual_price_overrides(
             else None
         )
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode, base_qty=cached_base_qty
+            session, part, item, client_type, sale_mode,
+            base_qty=cached_base_qty, store_id=store_id,
         )
         submitted_price = Decimal(str(item.price))
         gap = line_price_gap(submitted_price, catalog_price, item.quantity)
@@ -179,10 +187,11 @@ def assert_manual_price_approval(
     approval_pin: Optional[str],
     reason: Optional[str] = None,
     sale_mode: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> Tuple[Optional[str], Optional[str], List[dict]]:
     """任何手工改价都必须由拥有 pos:price_override 的管理员密码确认。"""
     overrides = collect_manual_price_overrides(
-        session, items, client_type, sale_mode=sale_mode
+        session, items, client_type, sale_mode=sale_mode, store_id=store_id
     )
     if not overrides:
         return None, None, []
@@ -495,6 +504,7 @@ def quote_order_items(
     sale_mode: Optional[str] = None,
     price_approver: Optional[str] = None,
     price_override_reason: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> PreparedOrderItems:
     """
     解析商品、校验并定价，但不写库存。调用方完成汇率/总额/班次校验后
@@ -533,6 +543,7 @@ def quote_order_items(
         sale_mode=sale_mode,
         resolved_parts=resolved_parts,
         resolved_base_qtys=resolved_base_qtys,
+        store_id=store_id,
     )
     if manual_price_overrides and not price_approver:
         raise HTTPException(
@@ -559,7 +570,8 @@ def quote_order_items(
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=item.code))
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode, base_qty=base_qty
+            session, part, item, client_type, sale_mode,
+            base_qty=base_qty, store_id=store_id,
         )
         is_price_override = bool(manual_price_overrides) and (
             d_price != catalog_price

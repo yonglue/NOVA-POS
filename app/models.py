@@ -116,6 +116,25 @@ class Warehouse(SQLModel, table=True):
     created_at: str = Field(default="", max_length=40)
 
 
+class StorePrice(SQLModel, table=True):
+    """分店独立价目：每店一套四档价；无记录时回退商品总部基准价。"""
+
+    __tablename__ = "store_prices"
+    __table_args__ = (
+        UniqueConstraint("store_id", "product_id", name="uq_store_price_store_product"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: int = Field(index=True, foreign_key="stores.id")
+    product_id: int = Field(index=True, foreign_key="products.id")
+    price: float = Field(default=0.0)
+    mayorista_price: float = Field(default=0.0)
+    mayor2_price: float = Field(default=0.0)
+    mayor3_price: float = Field(default=0.0)
+    updated_at: str = Field(default="", max_length=40)
+
+
 class InventoryBalance(SQLModel, table=True):
     """库存真源：按仓余额（qty / reserved_qty / avg_cost），商品合计写回 Product.stock 缓存。"""
 
