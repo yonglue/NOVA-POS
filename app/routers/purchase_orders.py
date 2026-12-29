@@ -314,7 +314,7 @@ def _matches_attachment_magic(ext: str, header: bytes) -> bool:
 
 
 @router.post("/api/suppliers/payment-attachment")
-async def upload_supplier_payment_attachment(
+def upload_supplier_payment_attachment(
     file: UploadFile = File(...),
     actor: Actor = Depends(RequirePermission("procurement:pay")),
 ):
@@ -329,7 +329,7 @@ async def upload_supplier_payment_attachment(
     size = 0
     header = b""
     with open(path, "wb") as buffer:
-        while chunk := await file.read(1024 * 1024):
+        while chunk := file.file.read(1024 * 1024):
             if len(header) < 16:
                 header += chunk[: 16 - len(header)]
             size += len(chunk)

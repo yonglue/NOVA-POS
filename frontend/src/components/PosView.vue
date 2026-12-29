@@ -496,7 +496,7 @@
 
 import PosHeader from "./pos/PosHeader.vue";
 const PosReceivablesModal = defineAsyncComponent(() => import("./pos/PosReceivablesModal.vue"));
-import WholesaleOrderView from "./pos/WholesaleOrderView.vue";
+const WholesaleOrderView = defineAsyncComponent(() => import("./pos/WholesaleOrderView.vue"));
 import PosGridFooter from "./pos/PosGridFooter.vue";
 import PosPaymentPanel from "./pos/PosPaymentPanel.vue";
 import PosRecallModal from "./pos/PosRecallModal.vue";

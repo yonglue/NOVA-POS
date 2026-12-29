@@ -2,14 +2,56 @@
 import logging
 
 logger = logging.getLogger(__name__)
+import hashlib
 import re
+import tempfile
+import threading
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 from curl_cffi import requests as crequests
 from app.config import (
     BCV_API_TIMEOUT, BCV_API_URL, BCV_SCRAPE_TIMEOUT, BCV_SCRAPE_URL, DEFAULT_BCV_RATE,
 )
+
+# BCV 服务器只发了旧的中级证书，证书链不完整（openssl：unable to verify the first
+# certificate）。用 AIA 的 crt.sectigo.com 补上当前中级证书，与 certifi 根库合成
+# 校验用 bundle；不再关闭 TLS 校验。证书随包带在 app/services/assets。
+_BCV_INTERMEDIATE_CERT = (
+    Path(__file__).resolve().parent
+    / "assets"
+    / "sectigo_public_server_authentication_ca_ov_r36.pem"
+)
+_BCV_CA_BUNDLE: str | None = None
+_BCV_CA_LOCK = threading.Lock()
+
+
+def _verified_bcv_ca_bundle() -> str | None:
+    """返回 certifi 根库 + BCV 缺失中级证书的临时合并 bundle（不可得则 None）。"""
+    global _BCV_CA_BUNDLE
+    if _BCV_CA_BUNDLE:
+        return _BCV_CA_BUNDLE
+    with _BCV_CA_LOCK:
+        if _BCV_CA_BUNDLE:
+            return _BCV_CA_BUNDLE
+        try:
+            import certifi
+
+            raw = (
+                Path(certifi.where()).read_bytes()
+                + b"\n"
+                + _BCV_INTERMEDIATE_CERT.read_bytes()
+            )
+            path = Path(tempfile.gettempdir()) / (
+                "nova-bcv-ca-" + hashlib.sha256(raw).hexdigest()[:16] + ".pem"
+            )
+            if not path.is_file() or path.stat().st_size != len(raw):
+                path.write_bytes(raw)
+            _BCV_CA_BUNDLE = str(path)
+        except OSError as e:
+            logger.warning(f"BCV 证书合并失败，将使用默认根库: {e}")
+        return _BCV_CA_BUNDLE
 
 def _rate4(value) -> float:
     """BCV 官网给到 8 位小数；业务统一保留 4 位，四舍五入。"""
@@ -51,7 +93,10 @@ def scrape_bcv_rate() -> dict:
     """实时抓取 BCV 官网汇率。"""
     try:
         response = crequests.get(
-            BCV_SCRAPE_URL, timeout=BCV_SCRAPE_TIMEOUT, impersonate="chrome110", verify=False,
+            BCV_SCRAPE_URL,
+            timeout=BCV_SCRAPE_TIMEOUT,
+            impersonate="chrome110",
+            verify=_verified_bcv_ca_bundle() or True,
         )
         if response.status_code == 200:
             soup = BeautifulSoup(response.text, "html.parser")

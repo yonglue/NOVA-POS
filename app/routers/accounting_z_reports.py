@@ -135,7 +135,7 @@ def create_z_report(
 
 
 @router.post("/api/accounting/z-reports/import")
-async def import_z_report_file(
+def import_z_report_file(
     file: UploadFile = File(...),
     terminal_id: Optional[int] = Form(None),
     terminal_code: Optional[str] = Form(None),
@@ -144,7 +144,7 @@ async def import_z_report_file(
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
-    content = await file.read(MAX_Z_IMPORT_BYTES + 1)
+    content = file.file.read(MAX_Z_IMPORT_BYTES + 1)
     if len(content) > MAX_Z_IMPORT_BYTES:
         raise HTTPException(
             status_code=413,

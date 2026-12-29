@@ -1,7 +1,8 @@
-import { createApp } from "vue";
+import { createApp, h } from "vue";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import "./style.css";
 import App from "./App.vue";
+import AppErrorBoundary from "./components/AppErrorBoundary.vue";
 import { localize, getLanguage, loadPhrasebook } from "./composables/useI18n";
 import { useLicense } from "./composables/useLicense";
 import { useNotifications } from "./composables/useNotifications";
@@ -28,7 +29,15 @@ if (isDisplay) {
 
 function mountMainApp() {
   document.title = "NOVA POS";
-  const app = createApp(App);
+  // 以错误边界作为根节点：任何子树渲染异常都显示可恢复的兜底页，而不是白屏。
+  const Root = {
+    name: "AppRoot",
+    render: () => h(AppErrorBoundary, null, { default: () => h(App) }),
+  };
+  const app = createApp(Root);
+  app.config.errorHandler = (err, _instance, info) => {
+    console.error("[Vue errorHandler]", info, err);
+  };
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {

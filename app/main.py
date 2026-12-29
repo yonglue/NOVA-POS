@@ -43,6 +43,7 @@ from app.mirror import include_router as include_mirror_router
 from app.mirror import is_mirror_path_allowed
 from app.paths import setup_marker
 from app.database import get_session, init_db
+from app.auth_database import get_auth_session
 from app.db_migrate import make_alembic_config, upgrade_to_head
 from app.deps import get_current_actor, has_permission
 from app.models import AdminUser, Product
@@ -131,7 +132,6 @@ def bootstrap() -> None:
 
     warnings = config_warnings()
     advisories = config_advisories()
-    weak_admin_pwd = ""
 
     with Session(database.engine) as session:
         # 安装器随机下发的救场账号。只在缺失时创建，已存在不覆盖——
@@ -178,24 +178,6 @@ def bootstrap() -> None:
                 session.add(admin_user)
                 session.commit()
                 logger.info(f"已按 .env 创建超级管理员 {DEFAULT_ADMIN_USERNAME!r}。")
-
-        if admin_user is not None:
-            if (
-                ADMIN_PASSWORD_IS_EXPLICIT
-                and DEFAULT_ADMIN_PASSWORD != weak_admin_pwd
-                and verify_password(weak_admin_pwd, admin_user.password_hash)
-            ):
-                admin_user.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
-                session.add(admin_user)
-                session.commit()
-                logger.info("管理员密码已从出厂默认值替换为 TK_ADMIN_PASSWORD 所设的值。")
-
-            if verify_password(weak_admin_pwd, admin_user.password_hash):
-                warnings.append(
-                    f"管理员账号 {DEFAULT_ADMIN_USERNAME!r} 仍在使用出厂默认密码 {weak_admin_pwd!r}。"
-                    "请在 .env 设置 TK_ADMIN_PASSWORD 后重启，或执行 "
-                    ".venv/bin/python scripts/set_admin_password.py"
-                )
 
     cleanup_old_backups(retention_days=30)
     report(warnings, advisories)
@@ -335,6 +317,23 @@ async def restore_maintenance_guard(request: Request, call_next):
             content={"detail": "RESTORE_IN_PROGRESS", "message": "系统正在恢复数据，请稍候。"},
         )
     return await call_next(request)
+
+@app.middleware("http")
+async def catch_exceptions_middleware(request: Request, call_next):
+    try:
+        return await call_next(request)
+    except Exception:
+        logger.exception("=== 后端捕获到未处理异常 ===")
+        headers = {}
+        origin = request.headers.get("origin")
+        if origin and origin in CORS_ORIGINS:
+            headers["Access-Control-Allow-Origin"] = origin
+            headers["Access-Control-Allow-Credentials"] = "true"
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": t("INTERNAL_ERROR"), "code": "INTERNAL_ERROR"},
+            headers=headers,
+        )
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
@@ -489,13 +488,18 @@ def serve_upload(
     filename: str,
     authorization: str = Header(default=""),
     session: Session = Depends(get_session),
+    auth_session: Session | None = Depends(get_auth_session),
 ):
     """上传文件读取：图片公开，其余（PDF/压缩包等）必须登录后访问。"""
     if not filename or Path(filename).name != filename:
         raise HTTPException(status_code=404, detail="Not Found")
     extension = Path(filename).suffix.lower()
     if extension not in PUBLIC_UPLOAD_EXTENSIONS:
-        actor = get_current_actor(authorization=authorization, session=session)
+        actor = get_current_actor(
+            authorization=authorization,
+            session=session,
+            auth_session=auth_session,
+        )
         required = _required_upload_permissions(filename)
         if not required:
             # 默认拒绝：未登记前缀的非图片文件不因“已登录”就放行。
@@ -574,23 +578,6 @@ def read_root():
     return {"message": "NOVA POS API is running", "version": __version__}
 
 
-@app.middleware("http")
-async def catch_exceptions_middleware(request: Request, call_next):
-    try:
-        return await call_next(request)
-    except Exception as e:
-        logger.exception("=== 后端捕获到未处理异常 ===")
-        headers = {}
-        origin = request.headers.get("origin")
-        if origin and origin in CORS_ORIGINS:
-            headers["Access-Control-Allow-Origin"] = origin
-            headers["Access-Control-Allow-Credentials"] = "true"
-        return JSONResponse(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            content={"detail": t("INTERNAL_ERROR"), "code": "INTERNAL_ERROR"},
-            headers=headers,
-        )
-
 # ====== 🌟 Phase 2.1 语言上下文中间件 ======
 from app.i18n import normalize_lang, set_lang, reset_lang, t
 
@@ -610,17 +597,31 @@ else:
 
 frontend_dist = os.path.join(base_dir, "frontend", "dist")
 
+
+def _safe_spa_file(full_path: str, root_dir: str | Path | None = None) -> Path | None:
+    """只允许读取 frontend_dist 内的真实文件，编码后的 ../ 或前导 / 一律拒绝。"""
+    root = Path(root_dir or frontend_dist).resolve()
+    try:
+        candidate = (root / full_path.lstrip("/")).resolve()
+    except (OSError, ValueError):
+        return None
+    if candidate.is_relative_to(root) and candidate.is_file():
+        return candidate
+    return None
+
+
 if os.path.exists(os.path.join(frontend_dist, "assets")):
     app.mount("/assets", StaticFiles(directory=os.path.join(frontend_dist, "assets")), name="assets")
 
     @app.get("/{full_path:path}")
     async def serve_spa(full_path: str):
-        if full_path.startswith("api/") or full_path.startswith("uploads/"):
+        normalized = full_path.lstrip("/")
+        if normalized.startswith("api/") or normalized.startswith("uploads/"):
             # 未注册的 API 路径必须真 404；返回 200+JSON 会被前端当成 PDF 打开
             raise HTTPException(status_code=404, detail="Not Found")
-        
-        file_path = os.path.join(frontend_dist, full_path)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
+
+        file_path = _safe_spa_file(full_path)
+        if file_path is not None:
             return FileResponse(file_path)
             
         return FileResponse(

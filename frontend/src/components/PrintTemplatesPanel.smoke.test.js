@@ -135,7 +135,9 @@ describe("PrintTemplatesPanel smoke", () => {
       expect(bridgeCtx[key], key).toBeDefined();
     }
     expect(bridgeMock.onPreviewLoad).toBeDefined();
-    const modal = wrapper.findComponent(TemplateEditorModal);
+    // TemplateEditorModal 现在是 defineAsyncComponent；按 stub 的 DOM 标记查找，
+    // 不能再用 findComponent(原始 SFC 对象)（异步包装器不按 === 匹配）。
+    const modal = wrapper.findComponent('[data-testid="editor-modal-stub"]');
     expect(modal.exists()).toBe(true);
     expect(modal.props("editor")).toBeDefined();
     expect(modal.props("editor").editorOpen).toBeDefined();

@@ -10,7 +10,7 @@
     COMPLETED，必须按退款明细冲减 base / IVA / IGTF，否则净销售额虚高。
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -365,8 +365,17 @@ def get_recent_collections(
         .limit(limit)
     ).all()
 
+    def _to_ve_aware(value: Optional[datetime], naive_tz) -> Optional[datetime]:
+        """把 naive 时间按其存储口径补上时区，再统一成委内瑞拉时间。"""
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=naive_tz)
+        return value.astimezone(_VENEZUELA_TZ)
+
     rows = []
     for order in orders:
+        created_at = _to_ve_aware(order.created_at, _VENEZUELA_TZ)
         rows.append({
             "id": f"pos-{order.id}",
             "source": "POS",
@@ -374,10 +383,11 @@ def get_recent_collections(
             "amount_usd": float(order.paid_at_sale_usd or 0.0),
             "payment_method": order.payment_method or "",
             "reference_no": order.payment_reference or order.order_no,
-            "timestamp": order.created_at,
-            "_ts": order.created_at,
+            "timestamp": created_at,
+            "_ts": created_at,
         })
     for payment in payments:
+        paid_at = _to_ve_aware(payment.timestamp, timezone.utc)
         rows.append({
             "id": f"cobro-{payment.id}",
             "source": "COBRO",
@@ -385,8 +395,8 @@ def get_recent_collections(
             "amount_usd": float(payment.amount_usd or 0.0),
             "payment_method": payment.payment_method or "",
             "reference_no": payment.reference_no or "",
-            "timestamp": payment.timestamp,
-            "_ts": payment.timestamp,
+            "timestamp": paid_at,
+            "_ts": paid_at,
         })
 
     rows.sort(key=lambda row: row["_ts"], reverse=True)

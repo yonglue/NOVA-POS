@@ -157,28 +157,12 @@ def create_pos_order(
         else payload.sale_mode
     )
 
+    consumed_held = None
+    salesperson = actor.username
+
     # 税控口径 v5：Detal / Mayor 只是内部销售，不再因 fiscal_mode_enabled 被拦截；
     # 税控票只在 Facturación（document_kind=FISCAL_INVOICE）出。
     try:
-        # 0. 若从挂单结账：先锁定并确认挂单存在，避免并发双出单，并锁定录单人业绩归属
-        consumed_held = None
-        salesperson = actor.username
-        if payload.held_order_id is not None:
-            consumed_held = session.exec(
-                select(HeldOrder)
-                .where(HeldOrder.id == payload.held_order_id)
-                .with_for_update()
-            ).first()
-            if consumed_held is None:
-                raise HTTPException(
-                    status_code=409,
-                    detail={
-                        "code": "HELD_ORDER_ALREADY_USED",
-                        "message": "El pedido en espera ya fue tomado o eliminado.",
-                    },
-                )
-            salesperson = (consumed_held.created_by or "").strip() or actor.username
-
         # 1. 查客户
         client, client_name = pos_checkout.resolve_client(session, payload)
         # 税控正单必须落到建档客户：散客（Consumidor final）不再允许开税务单。
@@ -227,20 +211,23 @@ def create_pos_order(
             discount_percent=discount_percent,
         )
 
-        # 3. 处理明细（扣库存、按客户折扣算净额/税费、生成流水）
-        total_base, total_tax, total_gross, total_discount, items_to_create = (
-            pos_checkout.prepare_order_items(
-                session,
-                deduped_items,
-                client_name,
-                actor.username,
-                discount_percent=discount_percent,
-                client_type=client_type,
-                sale_mode=sale_mode,
-                price_approver=manual_price_approver,
-                price_override_reason=manual_price_reason,
-            )
+        # 3. 校验并定价明细（只读，不扣库存；扣库存放到汇率/总额/班次校验之后）
+        prepared_items = pos_checkout.quote_order_items(
+            session,
+            deduped_items,
+            client_name,
+            actor.username,
+            discount_percent=discount_percent,
+            client_type=client_type,
+            sale_mode=sale_mode,
+            price_approver=manual_price_approver,
+            price_override_reason=manual_price_reason,
         )
+        total_base = prepared_items.total_base
+        total_tax = prepared_items.total_tax
+        total_gross = prepared_items.total_gross
+        total_discount = prepared_items.total_discount
+        items_to_create = prepared_items.items
 
         # 4. 计算总额；IGTF 仅适用于税控财政发票，内部销售/送货单不计。
         # 规则本体在 app/services/pos_order_calculation.compute_order_totals，
@@ -301,6 +288,28 @@ def create_pos_order(
                     status_code=409,
                     detail="Hay una caja abierta de un día anterior. Realice el cierre de esa caja antes de vender hoy.",
                 )
+
+        # 7.1 所有只读校验和汇率外呼都通过后，才锁挂单并扣库存。
+        if payload.held_order_id is not None:
+            consumed_held = session.exec(
+                select(HeldOrder)
+                .where(HeldOrder.id == payload.held_order_id)
+                .with_for_update()
+            ).first()
+            if consumed_held is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "HELD_ORDER_ALREADY_USED",
+                        "message": "El pedido en espera ya fue tomado o eliminado.",
+                    },
+                )
+            salesperson = (consumed_held.created_by or "").strip() or actor.username
+
+        pos_checkout.apply_order_stock(
+            session, prepared_items, client_name, actor.username
+        )
+
         order_no = make_order_no(
             session,
             sale_mode,

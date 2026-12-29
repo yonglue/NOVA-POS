@@ -171,14 +171,14 @@ def _safe_filename(name: Optional[str]) -> str:
 
 
 @router.post("/api/accounting/withholdings/import")
-async def import_withholding_file(
+def import_withholding_file(
     file: UploadFile = File(...),
     direction: Optional[str] = Form(None),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
 ):
     _require(actor, "accounting:manage")
-    content = await file.read(_MAX_WITHHOLDING_UPLOAD_BYTES + 1)
+    content = file.file.read(_MAX_WITHHOLDING_UPLOAD_BYTES + 1)
     if len(content) > _MAX_WITHHOLDING_UPLOAD_BYTES:
         raise HTTPException(
             status_code=413,

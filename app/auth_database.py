@@ -23,7 +23,7 @@ from app.config import AUTH_DATABASE_URL
 
 def _connect_args() -> dict:
     if AUTH_DATABASE_URL.startswith("sqlite"):
-        return {"check_same_thread": False}
+        return {"check_same_thread": False, "timeout": 30}
     return {}
 
 
@@ -36,6 +36,7 @@ if AUTH_DATABASE_URL.startswith("sqlite"):
     def _sqlite_auth_pragmas(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=30000")
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
 

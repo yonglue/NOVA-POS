@@ -41,6 +41,8 @@ _HARD_CURRENCIES = {"USD", "USDT"}
 _BS_CURRENCIES = {"BS", "VES"}
 
 _lock = threading.Lock()
+# 串行化真正的官网抓取；`_lock` 只保护内存变量，不能覆盖带网络 I/O 的区间。
+_fetch_lock = threading.Lock()
 _cached: "RateSnapshot | None" = None
 _cached_at: float = 0.0
 _last_good: "RateSnapshot | None" = None
@@ -408,19 +410,23 @@ def _refresh_future_rate(
         return snap
     if not force_refresh and not _should_check_future(day, future_day, snap):
         return snap
-    _mark_future_checked(day, future_day)
-    latest = fetch_official_rate()
-    if latest is None or float(latest) <= 0:
-        return snap
-    rate = _quantize(latest)
-    if session is not None and not IS_MIRROR:
-        _persist_daily_row(session, future_day, rate, "official", "sistema")
-    return replace(
-        snap,
-        reference_rate=rate,
-        reference_at=now,
-        reference_effective_date=future_day,
-    )
+    with _fetch_lock:
+        # 等锁期间可能已有别的线程完成刷新；再判一次，避免惊群重复抓。
+        if not force_refresh and not _should_check_future(day, future_day, snap):
+            return snap
+        _mark_future_checked(day, future_day)
+        latest = fetch_official_rate()
+        if latest is None or float(latest) <= 0:
+            return snap
+        rate = _quantize(latest)
+        if session is not None and not IS_MIRROR:
+            _persist_daily_row(session, future_day, rate, "official", "sistema")
+        return replace(
+            snap,
+            reference_rate=rate,
+            reference_at=now,
+            reference_effective_date=future_day,
+        )
 
 
 def get_effective_rate(
@@ -520,21 +526,32 @@ def get_effective_rate(
         return _remember(snap)
 
     # 工作日 16:00 前（或没有任何历史行的首次启动兜底）抓官网并锁定。
-    official = fetch_official_rate()
-    if official is not None and float(official) > 0:
-        rate = _quantize(official)
-        snap = _snapshot(rate, "official", now)
-        can_lock = session is not None and not IS_MIRROR
-        snap = replace(snap, locked=can_lock, lock_date=day if can_lock else None)
-        if can_lock:
-            _persist_daily_row(session, day, rate, "official", "sistema")
-            future_day = _future_effective_day(now, day)
-            # 没有任何历史行的周末首次兜底：同时保存下一生效日，避免周一丢失本次发布值。
-            if future_day is not None:
-                _persist_daily_row(session, future_day, rate, "official", "sistema")
-            _remember_daily(snap)
-        _last_good = snap
-        return _remember(snap)
+    # 同一进程内只让一个线程真正打官网；等锁者拿到结果后直接复用。
+    with _fetch_lock:
+        if session is not None and not IS_MIRROR:
+            locked_after_wait = _locked_snapshot(session, day)
+            if locked_after_wait is not None:
+                _last_good = locked_after_wait
+                return _remember(locked_after_wait)
+        elif not force_refresh and (session is None or IS_MIRROR):
+            cached_after_wait = _cached_value(False)
+            if cached_after_wait is not None:
+                return cached_after_wait
+        official = fetch_official_rate()
+        if official is not None and float(official) > 0:
+            rate = _quantize(official)
+            snap = _snapshot(rate, "official", now)
+            can_lock = session is not None and not IS_MIRROR
+            snap = replace(snap, locked=can_lock, lock_date=day if can_lock else None)
+            if can_lock:
+                _persist_daily_row(session, day, rate, "official", "sistema")
+                future_day = _future_effective_day(now, day)
+                # 没有任何历史行的周末首次兜底：同时保存下一生效日，避免周一丢失本次发布值。
+                if future_day is not None:
+                    _persist_daily_row(session, future_day, rate, "official", "sistema")
+                _remember_daily(snap)
+            _last_good = snap
+            return _remember(snap)
 
     fallback = _last_good_value()
     if fallback is not None:

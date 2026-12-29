@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from datetime import datetime, timedelta
 import json
 from typing import List, Optional, Tuple
+from dataclasses import dataclass
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import case, func, cast, Numeric, Float
 from sqlmodel import Session, select, update
@@ -46,6 +47,18 @@ def is_debt_payment(payment_method: str) -> bool:
 
 def money(value) -> Decimal:
     return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+@dataclass
+class PreparedOrderItems:
+    """已校验、已定价但尚未扣库存的订单明细。"""
+
+    total_base: Decimal
+    total_tax: Decimal
+    total_gross: Decimal
+    total_discount: Decimal
+    items: list[dict]
+    stock_lines: list[dict]
 
 
 def resolve_discount_percent(actor, client, override=None, sale_mode=None) -> Decimal:
@@ -467,7 +480,7 @@ def assert_price_redlines(
     return approver
 
 
-def prepare_order_items(
+def quote_order_items(
     session: Session,
     deduped_items: List,
     client_name: str,
@@ -477,10 +490,12 @@ def prepare_order_items(
     sale_mode: Optional[str] = None,
     price_approver: Optional[str] = None,
     price_override_reason: Optional[str] = None,
-) -> Tuple[Decimal, Decimal, Decimal, Decimal, List[dict]]:
+) -> PreparedOrderItems:
     """
-    处理每个商品：扣减库存、生成库存流水、计算税费。
-    ⚠️ 注意：这里包含数据库更新操作，但绝不在此处 commit。
+    解析商品、校验并定价，但不写库存。调用方完成汇率/总额/班次校验后
+    再调用 apply_order_stock() 扣减库存。
+
+    ⚠️ 注意：这里只读数据库，绝不 commit，也不改库存。
     """
     total_base_amount = Decimal("0.00")
     total_tax_amount = Decimal("0.00")
@@ -488,6 +503,7 @@ def prepare_order_items(
     total_discount_amount = Decimal("0.00")
     disc = normalize_discount_percent(discount_percent)
     order_items_to_create = []
+    stock_lines = []
 
     # 先一次性解析全部商品与换算数量（避免改价校验与扣库存重复查库），
     # 并按 part_id 统一锁序（审计批次2 G8）：防止两笔并发订单死锁。
@@ -534,17 +550,6 @@ def prepare_order_items(
             / Decimal(item.quantity)
         )
 
-        # 原子扣库存
-        result = session.exec(
-            update(Product)
-            .where(Product.id == part_id, Product.stock >= base_qty)
-            .values(stock=Product.stock - base_qty)
-        )
-        if result.rowcount != 1:
-            current = session.get(Product, part_id)
-            available = current.stock if current else 0
-            raise HTTPException(status_code=400, detail=t("INSUFFICIENT_STOCK", part_name=part_name, available=available))
-
         d_price = Decimal(str(item.price))
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=item.code))
@@ -563,9 +568,6 @@ def prepare_order_items(
         )
         base_unit_price = line_total / Decimal(base_qty)
 
-        # 生成库存流水
-        current_part = session.get(Product, part_id)
-        balance = current_part.stock if current_part else 0
         unit_label = (
             part.packaging_unit
             if item.unit_code
@@ -578,20 +580,16 @@ def prepare_order_items(
         )
         
         tx_reason = f"POS: {item.quantity} {unit_label}"
-        session.add(InventoryTransaction(
-            part_id=part_id,
-            part_code=item.code,
-            part_name=item.name,
-            type="OUT",
-            kind=classify_inventory_kind("OUT", client_name, None, tx_reason),
-            quantity=base_qty,
-            balance_after=balance,
-            unit_price=float(base_unit_price),
-            total_amount=float(line_total),
-            customer_or_supplier=client_name,
-            operator=operator,
-            reason=tx_reason,
-        ))
+        stock_lines.append({
+            "part_id": part_id,
+            "part_name": part_name,
+            "part_code": item.code,
+            "part_name_for_tx": item.name,
+            "base_qty": base_qty,
+            "unit_price": float(base_unit_price),
+            "total_amount": float(line_total),
+            "tx_reason": tx_reason,
+        })
 
         # 算税。入口（parts 创建/更新/导入）已把税率统一成 0–1 小数；
         # 4.12 #17 用户拍板：严格只收 0–1 —— 历史脏值（16 表示 16%）不再
@@ -646,12 +644,81 @@ def prepare_order_items(
             ),
         })
 
+    return PreparedOrderItems(
+        total_base=total_base_amount,
+        total_tax=total_tax_amount,
+        total_gross=total_gross_amount,
+        total_discount=total_discount_amount,
+        items=order_items_to_create,
+        stock_lines=stock_lines,
+    )
+
+
+def apply_order_stock(
+    session: Session,
+    prepared: PreparedOrderItems,
+    client_name: str,
+    operator: Optional[str] = None,
+) -> None:
+    """在汇率/总额/班次校验全部通过后，按已排序的 part_id 原子扣库存并写流水。"""
+    for line in prepared.stock_lines:
+        part_id = line["part_id"]
+        base_qty = line["base_qty"]
+        result = session.exec(
+            update(Product)
+            .where(Product.id == part_id, Product.stock >= base_qty)
+            .values(stock=Product.stock - base_qty)
+        )
+        if result.rowcount != 1:
+            current = session.get(Product, part_id)
+            available = current.stock if current else 0
+            raise HTTPException(
+                status_code=400,
+                detail=t("INSUFFICIENT_STOCK", part_name=line["part_name"], available=available),
+            )
+        current_part = session.get(Product, part_id)
+        balance = current_part.stock if current_part else 0
+        session.add(InventoryTransaction(
+            part_id=part_id,
+            part_code=line["part_code"],
+            part_name=line["part_name_for_tx"],
+            type="OUT",
+            kind=classify_inventory_kind("OUT", client_name, None, line["tx_reason"]),
+            quantity=base_qty,
+            balance_after=balance,
+            unit_price=line["unit_price"],
+            total_amount=line["total_amount"],
+            customer_or_supplier=client_name,
+            operator=operator,
+            reason=line["tx_reason"],
+        ))
+
+
+def prepare_order_items(
+    session: Session,
+    deduped_items: List,
+    client_name: str,
+    operator: Optional[str] = None,
+    discount_percent=None,
+    client_type: Optional[str] = None,
+    sale_mode: Optional[str] = None,
+    price_approver: Optional[str] = None,
+    price_override_reason: Optional[str] = None,
+) -> Tuple[Decimal, Decimal, Decimal, Decimal, List[dict]]:
+    """兼容入口：报价 + 扣库存一次完成。路由结账走 quote_order_items/apply_order_stock。"""
+    prepared = quote_order_items(
+        session, deduped_items, client_name, operator,
+        discount_percent=discount_percent, client_type=client_type,
+        sale_mode=sale_mode, price_approver=price_approver,
+        price_override_reason=price_override_reason,
+    )
+    apply_order_stock(session, prepared, client_name, operator)
     return (
-        total_base_amount,
-        total_tax_amount,
-        total_gross_amount,
-        total_discount_amount,
-        order_items_to_create,
+        prepared.total_base,
+        prepared.total_tax,
+        prepared.total_gross,
+        prepared.total_discount,
+        prepared.items,
     )
 
 

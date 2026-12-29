@@ -184,8 +184,9 @@ def _resolve_rate(payload: MobilePaymentPayload, currency: str, session: Session
         snapshot = fx.get_effective_rate(session=session)
         if snapshot.rate and snapshot.rate > 0:
             return Decimal(str(snapshot.rate))
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(f"mobile_payments 参考汇率获取失败，回退为 1: {exc}")
     return Decimal("1")
 
 

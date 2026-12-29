@@ -678,7 +678,7 @@ def export_client_movements(
 
 
 @router.post("/api/import/parts", dependencies=[Depends(RequirePermission("parts:import"))])
-async def import_parts_csv(
+def import_parts_csv(
     file: UploadFile = File(...),
     update_stock: bool = Query(False, description="按差额同步库存并生成流水；默认只更新主数据"),
     dry_run: bool = Query(False, description="仅预览，不写库"),
@@ -691,7 +691,7 @@ async def import_parts_csv(
     update_stock=true：按“目标库存 - 当前库存”的差额写 IN/OUT 流水，再改库存。
     新建商品允许带初始库存，并写一条 IN / Carga inicial (importación)。
     """
-    contents = await file.read(_MAX_IMPORT_PARTS_BYTES + 1)
+    contents = file.file.read(_MAX_IMPORT_PARTS_BYTES + 1)
     if len(contents) > _MAX_IMPORT_PARTS_BYTES:
         raise HTTPException(status_code=413, detail="El archivo supera el límite de 10 MB")
     rows = parse_parts_file(contents, file.filename or "")

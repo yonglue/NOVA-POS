@@ -29,9 +29,10 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import TemplateListSidebar from "./print/TemplateListSidebar.vue";
 import TemplateQuickGuide from "./print/TemplateQuickGuide.vue";
-import TemplateEditorModal from "./print/TemplateEditorModal.vue";
+const TemplateEditorModal = defineAsyncComponent(() => import("./print/TemplateEditorModal.vue"));
 import { usePrintTemplateEditor } from "../composables/usePrintTemplateEditor";
 
 const editor = usePrintTemplateEditor();

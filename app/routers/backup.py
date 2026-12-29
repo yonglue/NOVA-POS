@@ -87,7 +87,7 @@ def download_backup(filename: str):
 
 
 @router.post("/api/backup/upload-restore", dependencies=[Depends(RequirePermission("db:maintenance"))])
-async def upload_restore_backup(
+def upload_restore_backup(
     file: UploadFile = File(...),
     actor: Actor = Depends(get_current_actor),
     session: Session = Depends(get_session),
@@ -102,7 +102,7 @@ async def upload_restore_backup(
     try:
         total = 0
         with open(temp_filepath, "wb") as buffer:
-            while chunk := await file.read(_RESTORE_READ_CHUNK):
+            while chunk := file.file.read(_RESTORE_READ_CHUNK):
                 total += len(chunk)
                 if total > MAX_RESTORE_UPLOAD_BYTES:
                     raise HTTPException(

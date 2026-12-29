@@ -19,6 +19,13 @@ const SW_PRECACHE_EXCLUDE_SUBSTRINGS = [
   '/BackupView-',
   '/ProcurementCenterView-',
   '/MobileBarcodeScanner-',
+  '/PartsView-',
+  '/ClientsView-',
+  '/ContabilidadView-',
+  '/ReportsView-',
+  '/PayrollView-',
+  '/CashRegisterView-',
+  '/PosDailyFlowModal-',
 ]
 const SW_PRECACHE_EXCLUDE_FILES = new Set([
   '/locales/phrasebook-en.json',
@@ -136,11 +143,18 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('echarts') || id.includes('zrender')) return 'vendor-echarts'
-            if (id.includes('vue') || id.includes('pinia')) return 'vendor-vue'
+            const mod = id.replace(/\\/g, '/')
+            if (mod.includes('echarts') || mod.includes('zrender')) return 'vendor-echarts'
+            // 精确按包名匹配，避免 id.includes('vue') 把 lucide-vue-next 也塞进来。
+            if (/\/node_modules\/(?:vue|@vue|pinia)\//.test(mod)) return 'vendor-vue'
             // 只被懒加载子树（MobileLayout）引用的重依赖，不强制归入 vendor，
             // 由打包器按引用关系分到对应 chunk，避免首屏预加载。
-            if (id.includes('@zxing') || id.includes('html-to-image')) return undefined
+            if (
+              mod.includes('/@zxing/') ||
+              mod.includes('/html-to-image/') ||
+              mod.includes('/jsbarcode/') ||
+              mod.includes('/qrcode-generator/')
+            ) return undefined
             return 'vendor'
           }
         }

@@ -15,20 +15,30 @@ from app.config import DATABASE_URL, SQLITE_ENFORCE_FK
 from app.services.money import is_money_column, quantize_change_usd, quantize_money
 
 # 全项目唯一引擎。SQLite 默认禁止跨线程复用连接，FastAPI 的线程池需要放开该限制。
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={},
-)
+_IS_SQLITE = DATABASE_URL.strip().lower().startswith("sqlite")
+_engine_options: dict = {}
+if _IS_SQLITE:
+    _engine_options["connect_args"] = {"check_same_thread": False, "timeout": 30}
+else:
+    _engine_options.update(pool_pre_ping=True, pool_recycle=1800)
+engine = create_engine(DATABASE_URL, **_engine_options)
 
-# SQLite 默认不校验外键（PRAGMA foreign_keys=OFF）。迁移里已经把外键建好了，
+# SQLite：默认不校验外键（PRAGMA foreign_keys=OFF）。迁移里已经把外键建好了，
 # 但只有打开这个 PRAGMA 才会真正生效。默认关闭以保持既有行为。
-if engine.dialect.name == "sqlite" and SQLITE_ENFORCE_FK:
-
+if engine.dialect.name == "sqlite":
     @event.listens_for(engine, "connect")
-    def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+    def _configure_sqlite(dbapi_connection, _connection_record):
         cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+        try:
+            # 多连接写入时减少 database is locked；WAL 让读不阻塞写。
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA busy_timeout=30000")
+            if SQLITE_ENFORCE_FK:
+                cursor.execute("PRAGMA foreign_keys=ON")
+        except Exception as exc:
+            logger.warning(f"SQLite PRAGMA 配置失败（继续使用默认值）: {exc}")
+        finally:
+            cursor.close()
 
 SessionLocal = Session
 

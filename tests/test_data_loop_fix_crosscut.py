@@ -134,7 +134,7 @@ def _make_shift(session: Session, operator: str = "alice") -> int:
 
 
 def _upload_actor(monkeypatch, actor: Actor):
-    def fake_get_current_actor(authorization: str = "", session=None):
+    def fake_get_current_actor(authorization: str = "", session=None, auth_session=None):
         return actor
 
     monkeypatch.setattr(main_module, "get_current_actor", fake_get_current_actor)

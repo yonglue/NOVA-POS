@@ -15,6 +15,7 @@ frontend/test-results/
 *.pem
 !keys/license_public.pem
 !keys/license_public_legacy.pem
+!app/services/assets/sectigo_public_server_authentication_ca_ov_r36.pem
 *.key
 
 # 本地数据库/日志

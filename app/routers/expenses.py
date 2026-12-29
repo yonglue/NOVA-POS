@@ -14,6 +14,7 @@ from app.config import UPLOAD_DIR
 from app.database import get_session
 from app.deps import Actor, RequirePermission, RequirePermissionOrRole
 from app.models import Expense, _VENEZUELA_TZ
+from app.routers.settings import _matches_logo_magic
 from app.services.audit import audit_detail, diff_fields, log_action
 import app.services.shifts as shifts
 
@@ -109,7 +110,7 @@ def _normalize_receipt_url(raw: Optional[str]) -> str:
 
 
 @router.post("/api/expenses/receipt")
-async def upload_expense_receipt(
+def upload_expense_receipt(
     file: UploadFile = File(...),
     actor: Actor = Depends(expense_write_guard),
 ):
@@ -121,15 +122,20 @@ async def upload_expense_receipt(
     stored_name = f"expense_{uuid4().hex}{ext}"
     path = UPLOAD_DIR / stored_name
     size = 0
+    header = b""
     try:
         with open(path, "wb") as buffer:
-            while chunk := await file.read(512 * 1024):
+            while chunk := file.file.read(512 * 1024):
+                if len(header) < 16:
+                    header += chunk[: 16 - len(header)]
                 size += len(chunk)
                 if size > EXPENSE_RECEIPT_MAX_BYTES:
                     raise HTTPException(status_code=400, detail="El comprobante supera 5MB")
                 buffer.write(chunk)
         if size == 0:
             raise HTTPException(status_code=400, detail="El comprobante está vacío")
+        if not _matches_logo_magic(ext, header):
+            raise HTTPException(status_code=400, detail="El comprobante debe ser una imagen JPG, PNG o WebP válida")
     except Exception:
         path.unlink(missing_ok=True)
         raise

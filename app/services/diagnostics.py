@@ -29,7 +29,8 @@ MAX_LOG_FILES = 20                         # 最多收 20 个日志
 MAX_TOTAL_LOG_BYTES = 15 * 1024 * 1024     # 所有日志总量上限 15 MB
 
 _SENSITIVE_KEY_RE = re.compile(
-    r"(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|API_KEY|_KEY$|^KEY$)", re.IGNORECASE
+    r"(SECRET|PASSWORD|PASSWD|TOKEN|PRIVATE|API_KEY|_KEY$|^KEY$|(?:^|_)PIN(?:_|$)|PIN$)",
+    re.IGNORECASE,
 )
 
 
@@ -72,6 +73,26 @@ def redact_env(text: str) -> str:
         else:
             out.append(raw)
     return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
+def redact_json(text: str) -> str:
+    """JSON 配置里的敏感键（如 pin/token/password）递归打码，解析失败则原样返回。"""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return text
+
+    def _walk(value):
+        if isinstance(value, dict):
+            return {
+                key: "***" if is_sensitive_key(str(key)) else _walk(item)
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [_walk(item) for item in value]
+        return value
+
+    return json.dumps(_walk(data), ensure_ascii=False, indent=2)
 
 
 def _tail_bytes(path: Path, limit: int) -> tuple[bytes, bool]:
@@ -165,7 +186,8 @@ def build_diagnostics_zip(
             src = base_dir / rel
             if src.is_file():
                 try:
-                    zf.writestr(arc, src.read_bytes())
+                    raw = src.read_text(encoding="utf-8")
+                    zf.writestr(arc, redact_json(raw) if arc.endswith(".json") else raw)
                 except OSError:
                     pass
 

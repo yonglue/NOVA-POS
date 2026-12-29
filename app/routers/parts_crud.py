@@ -474,12 +474,12 @@ def download_bulk_parts_template(
 
 
 @router.post("/api/parts/bulk/parse")
-async def parse_bulk_parts_file(
+def parse_bulk_parts_file(
     file: UploadFile = File(...),
     actor: Actor = Depends(RequirePermission("parts:manage")),
 ):
     """解析批量建档 Excel/CSV，只返回归一化行，不写数据库。"""
-    contents = await file.read(5 * 1024 * 1024 + 1)
+    contents = file.file.read(5 * 1024 * 1024 + 1)
     if len(contents) > 5 * 1024 * 1024:
         raise HTTPException(status_code=400, detail="El archivo supera 5 MB")
     rows = parse_parts_file(contents, file.filename or "")

@@ -128,12 +128,12 @@ def _canonical_row(raw: dict[str, Any], header_map: dict[str, str]) -> dict[str,
     return row
 
 
-async def _read_upload_limited(file: UploadFile) -> bytes:
-    """流式读取上传内容并限制体积，避免 await file.read() 把内存打满。"""
+def _read_upload_limited(file: UploadFile) -> bytes:
+    """流式读取上传内容并限制体积，避免一次 read() 把内存打满。"""
     chunks: list[bytes] = []
     total = 0
     while True:
-        chunk = await file.read(_IMPORT_READ_CHUNK_BYTES)
+        chunk = file.file.read(_IMPORT_READ_CHUNK_BYTES)
         if not chunk:
             break
         total += len(chunk)
@@ -372,7 +372,7 @@ def suppliers_template(actor: Actor = Depends(RequirePermission("procurement:sup
 
 
 @router.post("/api/import/clients")
-async def import_clients(
+def import_clients(
     file: UploadFile = File(...),
     dry_run: bool = Query(False),
     update_existing: bool = Query(False),
@@ -380,7 +380,7 @@ async def import_clients(
     actor: Actor = Depends(RequirePermission("clients:manage")),
     session: Session = Depends(get_session),
 ):
-    rows = _read_rows(await _read_upload_limited(file), file.filename or "", _CLIENT_HEADER_MAP)
+    rows = _read_rows(_read_upload_limited(file), file.filename or "", _CLIENT_HEADER_MAP)
     errors: list[dict] = []
     created = updated = skipped = opening_count = 0
     seen: set[str] = set()
@@ -652,7 +652,7 @@ async def import_clients(
 
 
 @router.post("/api/import/suppliers")
-async def import_suppliers(
+def import_suppliers(
     file: UploadFile = File(...),
     dry_run: bool = Query(False),
     update_existing: bool = Query(False),
@@ -660,7 +660,7 @@ async def import_suppliers(
     actor: Actor = Depends(RequirePermission("procurement:suppliers")),
     session: Session = Depends(get_session),
 ):
-    rows = _read_rows(await _read_upload_limited(file), file.filename or "", _SUPPLIER_HEADER_MAP)
+    rows = _read_rows(_read_upload_limited(file), file.filename or "", _SUPPLIER_HEADER_MAP)
     errors: list[dict] = []
     created = updated = skipped = opening_count = 0
     seen: set[str] = set()

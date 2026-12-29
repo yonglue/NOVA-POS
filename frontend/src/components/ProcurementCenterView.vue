@@ -452,7 +452,7 @@ import { useProcurementDialogs } from "../composables/useProcurementDialogs";
 import ProcurementModals from "./procurement/ProcurementModals.vue";
 import { usePurchaseOrderActions } from "../composables/usePurchaseOrderActions";
 import { useProcurementLists } from "../composables/useProcurementLists";
-import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
+import { ref, onMounted, onUnmounted, computed, watch, nextTick, defineAsyncComponent } from "vue";
 import {
   XCircle,
   Plus,
@@ -466,7 +466,7 @@ import { useInventory } from "../composables/useInventory";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
-import SuppliersView from "./SuppliersView.vue";
+const SuppliersView = defineAsyncComponent(() => import("./SuppliersView.vue"));
 import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import ActionButton from "./ui/ActionButton.vue";
@@ -477,7 +477,7 @@ import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
 import { formatMoney } from "../utils/money";
 import { formatQty, qtyStep } from "../utils/quantity";
 import ProcurementSuggestions from "./procurement/ProcurementSuggestions.vue";
-import BulkCreateProductsModal from "./parts/BulkCreateProductsModal.vue";
+const BulkCreateProductsModal = defineAsyncComponent(() => import("./parts/BulkCreateProductsModal.vue"));
 import SupplierPaymentModal from "./procurement/SupplierPaymentModal.vue";
 import PurchaseOrderDetailModal from "./procurement/PurchaseOrderDetailModal.vue";
 import PurchaseSuggestionDetailModal from "./procurement/PurchaseSuggestionDetailModal.vue";

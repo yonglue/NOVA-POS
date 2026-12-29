@@ -22,11 +22,20 @@ let reconnectTimer = null;
 let heartTimer = null;
 let currentResolve = null;
 let currentReject = null;
+let currentTimeoutId = null;
+let jobQueue = Promise.resolve();
 let statusWaiters = [];
 
 const WS_URL = "ws://127.0.0.1:8899";
 
 const { t } = useI18n();
+
+const clearJobTimeout = () => {
+  if (currentTimeoutId) {
+    clearTimeout(currentTimeoutId);
+    currentTimeoutId = null;
+  }
+};
 
 const applyStatus = (msg) => {
   agentStatus.value = msg;
@@ -85,6 +94,7 @@ const connect = ({ reconnect = false } = {}) => {
       }
       if (msg.type === "print_result") {
         isPrinting.value = false;
+        clearJobTimeout();
         if (currentResolve && currentReject) {
           // 成功必须回传 true：调用方用 `if (printed)` 判断是否已出纸，
           // 返回 undefined 会让它误判失败并再走一次 iframe 打印（同一单出两张）。
@@ -106,6 +116,14 @@ const connect = ({ reconnect = false } = {}) => {
     isConnected.value = false;
     resetStatus();
     if (heartTimer) clearInterval(heartTimer);
+    clearJobTimeout();
+    if (currentReject) {
+      const reject = currentReject;
+      currentResolve = null;
+      currentReject = null;
+      isPrinting.value = false;
+      reject(new Error(t.value.common_ext.printAgentOffline));
+    }
     if (reconnect) reconnectTimer = setTimeout(() => connect({ reconnect: true }), 5000);
   };
 };
@@ -186,7 +204,7 @@ const stopPrintAgentMonitor = () => {
 export function usePrintAgent() {
   // 不在页面加载时主动连 127.0.0.1:8899：代理没启动会持续产生红色
   // WebSocket 连接失败记录。改成第一次真正打印时再按需连接。
-  const sendJob = async (type, data, timeout = 10000) => {
+  const runSendJob = async (type, data, timeout = 10000) => {
     if (!PRINT_ENABLED) {
       return { success: false, disabled: true }; // resolve 避免 unhandled rejection
     }
@@ -202,8 +220,17 @@ export function usePrintAgent() {
       isPrinting.value = true;
       currentResolve = resolve;
       currentReject = reject;
-      ws.send(JSON.stringify({ type, data }));
-      setTimeout(() => {
+      try {
+        ws.send(JSON.stringify({ type, data }));
+      } catch (err) {
+        isPrinting.value = false;
+        currentResolve = null;
+        currentReject = null;
+        reject(err);
+        return;
+      }
+      currentTimeoutId = setTimeout(() => {
+        currentTimeoutId = null;
         if (isPrinting.value) {
           isPrinting.value = false;
           reject(new Error(t.value.common_ext.printTimeout));
@@ -212,6 +239,13 @@ export function usePrintAgent() {
         }
       }, timeout);
     });
+  };
+
+  // 串行化任务：上一单没有结果/超时前，新任务不会覆盖 currentResolve/currentReject。
+  const sendJob = (type, data, timeout = 10000) => {
+    const job = jobQueue.then(() => runSendJob(type, data, timeout));
+    jobQueue = job.catch(() => {});
+    return job;
   };
 
   const printReceipt = (orderData) => sendJob("print", orderData);
