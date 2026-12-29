@@ -32,8 +32,6 @@
       class="relative z-30 shrink-0 bg-surface-raised empty:hidden"
     ></div>
 
-    <MobileStoreSwitcher />
-
     <!-- 核心内容区 -->
     <main class="flex-1 relative overflow-hidden">
       <!-- 数据由页面进入/回到前台时自动加载，不提供手动刷新按钮 -->
@@ -47,9 +45,9 @@
         <div v-if="allStoresMode && activeTab !== 'home'" class="px-4 py-10 text-center" data-testid="mobile-all-stores-gate">
           <div class="mx-auto max-w-xs rounded-xl border border-line bg-surface p-5 shadow-sm">
             <p class="text-sm font-bold text-primary">{{ $tv("Vista consolidada de casa matriz") }}</p>
-            <p class="mt-1 text-xs leading-relaxed text-muted">{{ $tv("Selecciona una tienda para operar esta sección") }}</p>
-            <MobileButton variant="primary" size="md" class="mt-3" block @click="openStoreSwitcher">
-              {{ $tv("Cambiar tienda") }}
+            <p class="mt-1 text-xs leading-relaxed text-muted">{{ $tv("Selecciona una tienda en Inicio para operar esta sección") }}</p>
+            <MobileButton variant="primary" size="md" class="mt-3" block @click="goHomeToPickStore">
+              {{ $tv("Ir a Inicio") }}
             </MobileButton>
           </div>
         </div>
@@ -141,7 +139,6 @@ const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsVi
 const MobileOrderHistoryView = defineAsyncComponent(() => import("./MobileOrderHistoryView.vue"));
 const MobileClientsView = defineAsyncComponent(() => import("./MobileClientsView.vue"));
 const MobileSettingsView = defineAsyncComponent(() => import("./MobileSettingsView.vue"));
-const MobileStoreSwitcher = defineAsyncComponent(() => import("./MobileStoreSwitcher.vue"));
 const MobileOfflineSheet = defineAsyncComponent(() => import("./MobileOfflineSheet.vue"));
 import {
   mobileOfflineState,
@@ -364,8 +361,8 @@ const handleStoreChanged = () => {
   if (allStoresMode.value && activeTab.value !== "home") activeTab.value = "home";
   storeEpoch.value += 1;
 };
-const openStoreSwitcher = () => {
-  window.dispatchEvent(new CustomEvent("mobile-store-open"));
+const goHomeToPickStore = () => {
+  activeTab.value = "home";
 };
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）

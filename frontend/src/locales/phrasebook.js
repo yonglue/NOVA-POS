@@ -5556,5 +5556,7 @@ Object.assign(PHRASEBOOK, {
   "Sin generar": { zh: "未生成", en: "Not generated" },
   "Sin períodos fiscales disponibles": { zh: "暂无税务期间", en: "No tax periods available" },
   "Motivo de reemisión": { zh: "重发原因", en: "Reissue reason" },
+  "Selecciona una tienda en Inicio para operar esta sección": { zh: "请先在首页选择具体门店后再操作此模块", en: "Select a store on Home to use this section" },
+  "Ir a Inicio": { zh: "回到首页", en: "Go to Home" },
   "Traslados": { zh: "调拨", en: "Transfers" },
 });
