@@ -22,6 +22,19 @@
 
   <p class="mb-4 shrink-0 text-xs leading-5 text-muted">{{ tExt.receiveSubtitle }}</p>
 
+  <div v-if="receiveWarehouses.length" class="mb-4 flex flex-wrap items-center gap-2">
+    <label class="text-xs font-bold text-secondary">{{ localize("Almacén destino") }}</label>
+    <select
+      v-model="receiveWarehouseId"
+      class="h-9 min-w-[220px] rounded-lg border border-line bg-surface px-2 text-xs font-medium text-primary"
+    >
+      <option v-if="!receiveWarehouseId" value="">{{ localize("Seleccionar almacén") }}</option>
+      <option v-for="w in receiveWarehouses" :key="w.id" :value="w.id">
+        {{ w.code }} · {{ w.name }}
+      </option>
+    </select>
+  </div>
+
   <BaseTable
     fill
     embedded
@@ -105,6 +118,10 @@ import AppButton from "../ui/AppButton.vue";
 import { qtyStep } from "../../utils/quantity";
 
 const visible = defineModel("visible", { type: Boolean, default: false });
+const receiveWarehouseId = defineModel("receiveWarehouseId", {
+  type: [String, Number],
+  default: "",
+});
 
 defineProps({
   tExt: { type: Object, required: true },
@@ -112,6 +129,7 @@ defineProps({
   receiveOrderRef: { type: Object, default: null },
   receiveColumns: { type: Array, default: () => [] },
   receiveLines: { type: Array, default: () => [] },
+  receiveWarehouses: { type: Array, default: () => [] },
   receiveAmount: { type: [Number, String], default: 0 },
   receiveQtyTotal: { type: [Number, String], default: 0 },
   receivePendingTotal: { type: [Number, String], default: 0 },

@@ -33,6 +33,7 @@ export const PHRASEBOOK = {
   "Regional": { zh: "区域仓", en: "Regional" },
   "En tránsito": { zh: "在途仓", en: "In transit" },
   "Almacén destino": { zh: "目标仓", en: "Destination warehouse" },
+  "Seleccionar almacén": { zh: "选择仓库", en: "Select warehouse" },
   "Seleccione...": { zh: "请选择...", en: "Select..." },
   "Guardar almacén": { zh: "保存仓库", en: "Save warehouse" },
   "Su licencia no permite agregar más almacenes.": { zh: "当前授权不允许新增更多仓库。", en: "Your license does not allow more warehouses." },
