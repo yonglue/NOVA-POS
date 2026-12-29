@@ -495,6 +495,7 @@
 
 <script setup>
 import { computed, onDeactivated, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import {
   ChevronLeft,
   FileText,
@@ -605,11 +606,7 @@ const sourceKind = ref("product");
 
 const selectedParts = ref([]);
 const searchQuery = ref("");
-const searchResults = ref([]);
-const searchLoading = ref(false);
-const searchError = ref("");
-const searchLoaded = ref(false);
-let searchRequestId = 0;
+const debouncedSearchQuery = ref("");
 let searchTimeout = null;
 let openSession = 0;
 
@@ -781,11 +778,7 @@ function resetState() {
   sourceKind.value = "product";
   selectedParts.value = [];
   searchQuery.value = "";
-  searchResults.value = [];
-  searchLoading.value = false;
-  searchError.value = "";
-  searchLoaded.value = false;
-  searchRequestId += 1;
+  debouncedSearchQuery.value = "";
   if (fileInput.value) fileInput.value.value = "";
   importing.value = false;
   importedName.value = "";
@@ -810,42 +803,56 @@ function resetState() {
   showPriceType.value = true;
 }
 
-async function loadSearchResults(query) {
-  const requestId = ++searchRequestId;
-  searchLoading.value = true;
-  searchError.value = "";
-  try {
+const searchQueryObj = useQuery({
+  queryKey: computed(() => [
+    "mobile",
+    "label-product-search",
+    debouncedSearchQuery.value.trim(),
+  ]),
+  enabled: computed(() => props.open && view.value === "select" && pickerMode.value === "product"),
+  queryFn: async () => {
     const params = new URLSearchParams({ page: "1", page_size: "20" });
-    const q = String(query || "").trim();
+    const q = debouncedSearchQuery.value.trim();
     if (q) params.set("q", q);
     const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`, { timeoutMs: 8000 });
     if (!res.ok) {
       throw new Error(res.response ? await readApiError(res.response) : "");
     }
-    if (requestId !== searchRequestId) return;
-    searchResults.value = (Array.isArray(res.data?.items) ? res.data.items : []).slice(0, 20);
-    searchLoaded.value = true;
-  } catch (error) {
-    if (requestId !== searchRequestId) return;
-    searchError.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudieron cargar los datos.");
-  } finally {
-    if (requestId === searchRequestId) searchLoading.value = false;
+    return (Array.isArray(res.data?.items) ? res.data.items : []).slice(0, 20);
+  },
+});
+
+const searchResults = computed(() => searchQueryObj.data.value || []);
+const searchLoaded = computed(() => searchQueryObj.data.value !== undefined);
+const searchLoading = computed(() => searchQueryObj.isFetching.value);
+const searchError = computed(() => {
+  if (!searchQueryObj.isError.value) return "";
+  const err = searchQueryObj.error.value;
+  return typeof err?.message === "string" && err.message
+    ? err.message
+    : localize("No se pudieron cargar los datos.");
+});
+
+function loadSearchResults(query) {
+  const next = String(query ?? "");
+  if (debouncedSearchQuery.value !== next) {
+    debouncedSearchQuery.value = next;
+    return;
   }
+  return searchQueryObj.refetch();
 }
 
 function handleSearchInput() {
   clearSearchTimer();
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
-    loadSearchResults(searchQuery.value);
+    debouncedSearchQuery.value = searchQuery.value;
   }, 350);
 }
 
 function clearSearch() {
   clearSearchTimer();
-  loadSearchResults("");
+  debouncedSearchQuery.value = "";
 }
 
 function setPickerMode(nextMode) {
@@ -853,8 +860,6 @@ function setPickerMode(nextMode) {
   pickerMode.value = nextMode;
   if (nextMode === "list") {
     loadCatalog();
-  } else if (!searchLoaded.value) {
-    loadSearchResults(searchQuery.value);
   }
 }
 
@@ -984,8 +989,6 @@ function goBackToSelect() {
   pickerMode.value = sourceKind.value;
   if (sourceKind.value === "list") {
     loadCatalog();
-  } else if (!searchLoaded.value) {
-    loadSearchResults(searchQuery.value);
   }
 }
 
@@ -1055,8 +1058,6 @@ watch(
       selectedParts.value = [{ ...props.initialPart }];
       sourceKind.value = "product";
       view.value = "options";
-    } else {
-      loadSearchResults("");
     }
   },
   { immediate: true },
