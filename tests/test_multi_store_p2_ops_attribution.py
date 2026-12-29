@@ -5,7 +5,21 @@ from sqlmodel import select
 from app.deps import Actor, get_current_actor
 import json
 
-from app.models import AdminUser, Expense, InventoryTransaction, Product, PurchaseOrder, Store, Supplier, Warehouse
+import json
+
+from app.models import (
+    AdminUser,
+    Expense,
+    InventoryTransaction,
+    Product,
+    PurchaseOrder,
+    StaffStoreAccess,
+    StaffUser,
+    Store,
+    Supplier,
+    Warehouse,
+)
+from app.security import create_access_token
 from app.services.inventory_balance import ensure_default_context
 
 
@@ -72,3 +86,50 @@ def test_purchase_receive_uses_selected_warehouse_and_ledger(client, session):
     assert po_db.ledger_id == hq_ledger.id
     tx = session.exec(select(InventoryTransaction).where(InventoryTransaction.part_code == part.code)).first()
     assert tx is not None and tx.warehouse_id == hq_wh.id
+
+
+def test_staff_store_permissions_override_by_store(real_auth_client, session):
+    default_store, _wh, _ledger = ensure_default_context(session)
+    store2 = Store(code="S02", name="Sucursal Dos", is_active=True)
+    staff = StaffUser(
+        username="cajero_multi",
+        password_hash="x",
+        role="cashier",
+        permissions_json=json.dumps(["pos:checkout"]),
+    )
+    session.add_all([store2, staff])
+    session.commit()
+    session.refresh(store2)
+    session.refresh(staff)
+    session.add_all([
+        StaffStoreAccess(
+            staff_id=staff.id,
+            store_id=default_store.id,
+            role="manager",
+            permissions_json=json.dumps(["financial:view"]),
+            is_active=True,
+        ),
+        StaffStoreAccess(
+            staff_id=staff.id,
+            store_id=store2.id,
+            role="cashier",
+            permissions_json=json.dumps(["pos:checkout"]),
+            is_active=True,
+        ),
+    ])
+    session.commit()
+    token = create_access_token("cajero_multi", "cashier", token_version=0)
+
+    ok = real_auth_client.get("/api/expenses", headers={"Authorization": f"Bearer {token}"})
+    assert ok.status_code == 200, ok.text
+    denied = real_auth_client.get(
+        "/api/expenses",
+        headers={"Authorization": f"Bearer {token}", "X-Store-Id": "S02"},
+    )
+    assert denied.status_code == 403
+
+    resp = real_auth_client.get(
+        f"/api/expenses?store_id={store2.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resp.status_code == 200

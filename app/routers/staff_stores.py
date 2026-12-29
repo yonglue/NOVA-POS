@@ -16,8 +16,15 @@ from app.services.audit import audit_detail, log_action
 router = APIRouter(tags=["staff-store-access"])
 
 
+class StaffStoreGrant(BaseModel):
+    store_id: int
+    role: str | None = None
+    permissions: List[str] | None = None
+
+
 class StaffStoresPayload(BaseModel):
     store_ids: List[int] = Field(default_factory=list)
+    stores: List[StaffStoreGrant] | None = None
 
 
 @router.get("/api/employees/{employee_id}/stores")
@@ -36,7 +43,12 @@ def put_employee_stores(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("users:manage")),
 ):
-    data = staff_stores.set_staff_store_access(session, employee_id, payload.store_ids)
+    data = staff_stores.set_staff_store_access(
+        session,
+        employee_id,
+        payload.store_ids,
+        grants=[g.model_dump() for g in payload.stores] if payload.stores is not None else None,
+    )
     log_action(
         session,
         username=actor.username,

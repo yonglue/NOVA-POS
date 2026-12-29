@@ -72,6 +72,7 @@ class Actor:
 
 def get_current_actor(
     authorization: str = Header(default=""),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
     session: Session = Depends(get_session),
     auth_session: Session = Depends(get_auth_session),
 ) -> Actor:
@@ -138,9 +139,46 @@ def get_current_actor(
             headers={"WWW-Authenticate": "Bearer"},
         )
     # 员工账号永远不能通过 role="admin" 绕过权限；admin 只存在于 AdminUser 表。
-    staff_role = staff.role if staff.role in {
-        "staff", "cashier", "warehouse", "manager", "accountant"
-    } else "staff"
+    allowed_staff_roles = {"staff", "cashier", "warehouse", "manager", "accountant"}
+    staff_role = staff.role if staff.role in allowed_staff_roles else "staff"
+
+    # 多门店：若当前门店（X-Store-Id 或默认 S01）在 staff_store_access 中有
+    # 明确授权行，则使用该门店单独授予的角色与权限；无授权行沿用账号全局权限。
+    try:
+        from app.models import Store, StaffStoreAccess
+
+        target_store = None
+        raw_store = (x_store_id or "").strip() if isinstance(x_store_id, str) else ""
+        if raw_store:
+            if raw_store.isdigit():
+                target_store = db.get(Store, int(raw_store))
+            else:
+                target_store = db.exec(
+                    select(Store).where(Store.code == raw_store.upper())
+                ).first()
+        if target_store is None:
+            target_store = db.exec(select(Store).where(Store.code == "S01")).first()
+        if target_store is not None:
+            access = db.exec(
+                select(StaffStoreAccess).where(
+                    StaffStoreAccess.staff_id == staff.id,
+                    StaffStoreAccess.store_id == target_store.id,
+                    StaffStoreAccess.is_active == True,  # noqa: E712
+                )
+            ).first()
+            if access is not None:
+                if access.permissions_json is not None:
+                    try:
+                        store_permissions = json.loads(access.permissions_json)
+                        if isinstance(store_permissions, list):
+                            permissions = store_permissions
+                    except Exception:
+                        pass
+                if access.role and access.role in allowed_staff_roles:
+                    staff_role = access.role
+    except Exception as e:
+        logger.debug("解析员工门店权限失败（回退账号全局权限）: %s", e)
+
     return Actor(username=staff.username, role=staff_role, permissions=permissions)
 
 
