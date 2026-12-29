@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 import hashlib
+import logging
 import os
 import shutil
 import subprocess
@@ -12,6 +13,8 @@ import sys
 import platform
 import uuid
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 SEP = "\x1f"
 FALLBACK_SALT = "TOS-ERP-FALLBACK-2026"
@@ -75,8 +78,8 @@ def _collect_machine_guid() -> str | None:
             v, _ = winreg.QueryValueEx(key, "MachineGuid")
             if v:
                 return str(v)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("读取 Windows MachineGuid 失败: %s", exc)
     elif sys.platform == "darwin":
         try:
             out = subprocess.check_output(
@@ -87,16 +90,16 @@ def _collect_machine_guid() -> str | None:
             for line in out.splitlines():
                 if marker in line:
                     return line.split(marker, 1)[1].split('"', 1)[0]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("读取 macOS IOPlatformUUID 失败: %s", exc)
     else:
         for path in ("/etc/machine-id", "/var/lib/dbus/machine-id"):
             try:
                 raw = Path(path).read_text(encoding="utf-8").strip()
                 if raw:
                     return raw
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.debug("读取 %s 失败: %s", path, exc)
     try:
         mac = uuid.getnode()
         node = platform.node()

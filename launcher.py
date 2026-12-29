@@ -159,8 +159,8 @@ def _wait_server_ready(host: str, port: int, timeout: int = 60) -> bool:
             with urllib.request.urlopen(url, timeout=2) as resp:
                 if resp.status == 200:
                     return True
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger("tos.launcher").debug("健康检查暂未就绪 (%s): %s", url, exc)
         time.sleep(0.5)
     return False
 
@@ -172,8 +172,8 @@ def _show_error(msg: str):
             import ctypes
             ctypes.windll.user32.MessageBoxW(0, msg, "NOVA POS - Error", 0x10)
             return
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger("tos.launcher").warning("Win32 错误弹窗显示失败: %s", exc)
     print(f"[TOS ERP] {msg}", file=sys.stderr)
 
 
@@ -292,8 +292,8 @@ def _read_webview2_version(reg_module=None) -> str:
             if key is not None:
                 try:
                     reg_module.CloseKey(key)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logging.getLogger("tos.launcher").debug("关闭 WebView2 注册表句柄失败: %s", exc)
         pv = str(pv or "").strip()
         if pv and pv != "0.0.0.0":
             return pv
@@ -429,8 +429,8 @@ def _desktop_token(win, timeout: float = 1.0) -> str:
                 "||localStorage.getItem('tostiyk_token')||'';}catch(e){return '';}})()"
             )
             holder["token"] = str(value or "").strip()
-        except Exception:
-            pass
+        except Exception as exc:
+            logging.getLogger("tos.launcher").debug("读取桌面端登录态 token 失败: %s", exc)
 
     t = threading.Thread(target=_read, daemon=True)
     t.start()
@@ -676,8 +676,8 @@ def main():
                     try:
                         exists.show()
                         exists.restore()
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.debug("激活已有客显窗口失败: %s", exc)
                     return True
 
                 url = f"http://{HOST}:{PORT}/?display=1"

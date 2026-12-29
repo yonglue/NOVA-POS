@@ -1297,10 +1297,16 @@ def issue_real_invoice(
                     restore_flag,
                     exc,
                 )
-        try:
-            driver.close()
-        except Exception:
-            pass
+        if driver is not None:
+            try:
+                driver.close()
+            except Exception as exc:
+                logger.debug(
+                    "Failed to close fiscal driver after invoice (terminal_id=%s, order_id=%s): %s",
+                    terminal.id,
+                    order.id,
+                    exc,
+                )
 
     if not result.success or not result.invoice_no:
         doc.status = FISCAL_STATUS_UNKNOWN
@@ -1863,10 +1869,16 @@ def issue_credit_note(
                     restore_flag,
                     exc,
                 )
-        try:
-            driver.close()
-        except Exception:
-            pass
+        if driver is not None:
+            try:
+                driver.close()
+            except Exception as exc:
+                logger.debug(
+                    "Failed to close fiscal driver after credit note (terminal_id=%s, document_id=%s): %s",
+                    terminal.id,
+                    doc.id,
+                    exc,
+                )
 
     if not result.success or not result.invoice_no:
         doc.status = FISCAL_STATUS_UNKNOWN
