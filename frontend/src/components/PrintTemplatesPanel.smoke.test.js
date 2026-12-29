@@ -26,7 +26,6 @@ vi.mock("../composables/usePreviewIframeBridge", () => ({
 }));
 
 import PrintTemplatesPanel from "./PrintTemplatesPanel.vue";
-import TemplateEditorModal from "./print/TemplateEditorModal.vue";
 
 describe("PrintTemplatesPanel smoke", () => {
   it("mounts with the split composables and loads the first template", async () => {

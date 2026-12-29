@@ -133,6 +133,8 @@ test('挂单池：Detal 与 Mayor 互不可见、互不可取', async ({ page, r
       (req) => req.url().includes('/api/held-orders') && req.url().includes('sale_mode=mayor'),
     )
     await page.getByTestId('pos-mode-switch').locator('button').filter({ hasText: 'Mayor' }).click()
+    // WholesaleOrderView 已改为异步组件：等 Mayor 视图挂载后 F8 才有监听器
+    await expect(page.getByTestId('pos-wholesale-view')).toBeVisible()
     await mayorRequest
     await page.keyboard.press('F8')
     await expect(page.getByText(mayorName)).toBeVisible()
