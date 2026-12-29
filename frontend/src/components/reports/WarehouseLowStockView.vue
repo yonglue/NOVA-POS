@@ -113,7 +113,8 @@ async function loadWarehouses() {
   try {
     const res = await apiFetch("/api/warehouses", { silent: true });
     if (!res.ok) return;
-    warehouses.value = await res.json();
+    const data = await res.json();
+    warehouses.value = Array.isArray(data) ? data : (data.items || []);
   } catch {
     warehouses.value = [];
   }
