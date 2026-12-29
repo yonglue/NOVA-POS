@@ -107,15 +107,15 @@ def test_control_interno_18_rows_single_page_only_variable_layer(tmp_path):
     assert "16%" in text
     assert "OBSERVACIONES:" in text
     assert "Subtotal USD" in text
-    assert "USD 15,001.73" in text
+    assert "USD 15.001,73" in text
     assert "IVA 16%" in text
-    assert "USD 2,400.27" in text
+    assert "USD 2.400,27" in text
     assert "Total USD" in text
-    assert "USD 17,402.00" in text
+    assert "USD 17.402,00" in text
     assert "Tasa de cambio BCV" in text
-    assert "947.4028 Bs/USD" in text
+    assert "947,4028 Bs/USD" in text
     assert "Total Bs" in text
-    assert "Bs 16,486,703.53" in text
+    assert "Bs 16.486.703,53" in text
 
     # 预印层/旧字段一律不打印
     for forbidden in (
@@ -317,7 +317,7 @@ def test_mayor_download_uses_control_interno_and_ignores_copies(client: TestClie
     assert "04126772879" in text
     assert "DIRECCIÓN:" in text
     assert "Caja" in text
-    assert "1,248.00" in text
+    assert "1.248,00" in text
     assert "IVA 16%" in text
     assert "Total USD" in text
     assert "Tasa de cambio BCV" in text
@@ -635,9 +635,9 @@ def test_control_interno_prints_bare_total_above_observaciones_on_last_page(tmp_
 
         page0_spans = spans(doc[0])
         page1_spans = spans(doc[1])
-        assert not any(t == "17,402.00" for t, _ in page0_spans)
+        assert not any(t == "17.402,00" for t, _ in page0_spans)
 
-        bare = [bbox for t, bbox in page1_spans if t == "17,402.00"]
+        bare = [bbox for t, bbox in page1_spans if t == "17.402,00"]
         assert len(bare) == 1
         obs = [bbox for t, bbox in page1_spans if t == "OBSERVACIONES:"]
         assert len(obs) == 1
@@ -646,8 +646,8 @@ def test_control_interno_prints_bare_total_above_observaciones_on_last_page(tmp_
         assert bare_bottom < obs_top, (bare_bottom, obs_top)
         # 在左侧 OBSERVACIONES 区域，且不带头部 USD 文本
         assert bare[0][0] * scale < 80.0
-        assert any(t == "USD 17,402.00" for t, _ in page1_spans)
-        assert not any(t == "15,001.73" for t, _ in page1_spans)
+        assert any(t == "USD 17.402,00" for t, _ in page1_spans)
+        assert not any(t == "15.001,73" for t, _ in page1_spans)
     finally:
         doc.close()
 
