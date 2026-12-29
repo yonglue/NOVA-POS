@@ -45,17 +45,14 @@ SY = PAGE_H / DESIGN_H
 
 MAX_ROWS_PER_PAGE = 18
 
-# 复刻预印纸底图：仅用于屏幕预览（preview），实际打印路径默认不加载。
+# 预印纸底图（按客户实际 Carta 预印纸实测位置校准）：仅用于屏幕预览，实际打印默认不加载。
+# 底图已擦除固定公司抬头，预览时按系统设置动态重绘公司名称 / RIF / 地址。
 PREPRINT_IMAGE_PATH = Path(__file__).parent / "assets" / "control_interno_preprint.png"
 
-# 复刻底图里固定的公司抬头区域（按 794×1123 设计坐标）：
-# 预览时用系统设置里的公司名称 / RIF / 地址动态重绘覆盖，避免写死成某一家公司。
-PREPRINT_HEADER_CENTER_X = 226.0
-PREPRINT_HEADER_PATCH_RIGHT = 480.0
-PREPRINT_HEADER_PATCH_BOTTOM = 112.0
-PREPRINT_HEADER_RULE_Y = 55.5
-PREPRINT_HEADER_RULE_X0 = 6.0
-PREPRINT_HEADER_RULE_X1 = 442.0
+PREPRINT_HEADER_CENTER_X = 255.0
+PREPRINT_HEADER_RULE_Y = 85.0
+PREPRINT_HEADER_RULE_X0 = 53.0
+PREPRINT_HEADER_RULE_X1 = 458.0
 DEFAULT_PREPRINT_COMPANY_NAME = "COMERCIAL 88BQTO, C.A."
 DEFAULT_PREPRINT_RIF = "J-41054164-4"
 DEFAULT_PREPRINT_ADDRESS = (
@@ -72,20 +69,20 @@ BOLD = f"{FONT_FAMILY}-Bold"
 
 # 定稿版式坐标（均按 794×1123 设计画布、左上角为原点）。
 ORDER_NO_RIGHT = 766.0
-ORDER_NO_TOP = 51.0
-ORDER_NO_FONT = 19.5
-ORDER_NO_LINE_H = 22.425
+ORDER_NO_TOP = 81.0
+ORDER_NO_FONT = 16.5
+ORDER_NO_LINE_H = 18.975
 
 ORDER_DATE_RIGHT = 766.0
-ORDER_DATE_TOP = 75.42
-ORDER_DATE_FONT = 15.2
-ORDER_DATE_LINE_H = 19.76
+ORDER_DATE_TOP = 99.0
+ORDER_DATE_FONT = 12.0
+ORDER_DATE_LINE_H = 14.16
 
 SELLER_RIGHT = 766.0
-SELLER_TOP = 99.17
-SELLER_FONT = 14.0
-SELLER_LABEL_FONT = 9.8
-SELLER_GAP = 6.0
+SELLER_TOP = 112.5
+SELLER_FONT = 10.5
+SELLER_LABEL_FONT = 8.5
+SELLER_GAP = 5.0
 
 INFO_X = 28.0
 INFO_VALUE_X = 98.0
@@ -191,13 +188,17 @@ HEADER_LINE_H = 11.27
 TABLE_FONT = 12.0
 FONT_SCALE_MAP = {"small": 0.88, "normal": 1.0, "large": 1.16}
 
-# 预印纸底部联次区（红字「COPIA · Sin derecho a Crédito Fiscal」）约从
-# design y=998 开始；套打的可变内容整体上移 30px，最低墨迹停在 y≈985（约 3mm 余量），
-# 避免 OBSERVACIONES / 合计区压在预印底栏上。
-BOTTOM_BLOCK_LIFT = 30.0
+# 客户预印纸实测为 Carta（216×279mm），打印机按 A4 PDF 1:1 出纸：
+# 预印红字「COPIA · Sin derecho a Crédito Fiscal」约在 design y=968-981，
+# 预印底栏框从 y≈988 开始。套打的可变内容整体上移 75px，最低墨迹停在
+# y≈940（约 247mm），在红字上方留出约 7mm 安全间距。
+BOTTOM_BLOCK_LIFT = 75.0
 
 NOTES_X = 28.0
 NOTES_RIGHT = 428.0
+# 客户要求：在 OBSERVACIONES 上方只打印税前 Subtotal USD 的数字（不带标签、不带 USD）。
+NOTES_SUBTOTAL_BASELINE = 873.0
+NOTES_SUBTOTAL_FONT = 16.0
 NOTES_TITLE_TOP = 964.81 - BOTTOM_BLOCK_LIFT
 NOTES_TITLE_LINE_H = 16.2
 NOTES_TITLE_FONT = 10.8
@@ -344,23 +345,13 @@ def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
     rif = str(getattr(settings, "rif", "") or "").strip() or DEFAULT_PREPRINT_RIF
     address = str(getattr(settings, "address", "") or "").strip() or DEFAULT_PREPRINT_ADDRESS
 
-    # 用白色盖掉底图里固定的原公司抬头，再按当前设置重画。
-    c.setFillColorRGB(1, 1, 1)
-    c.rect(
-        0,
-        _y(PREPRINT_HEADER_PATCH_BOTTOM),
-        _x(PREPRINT_HEADER_PATCH_RIGHT),
-        _y(0) - _y(PREPRINT_HEADER_PATCH_BOTTOM),
-        stroke=0,
-        fill=1,
-    )
-
+    # 预印底图已擦除固定公司抬头，这里直接按当前系统设置重画，不再铺白色补丁。
     # 公司名称：大号粗体居中，过长自动缩小/截断，避免压到右侧红色控制号。
     _draw_fitted(
         c,
         name,
         PREPRINT_HEADER_CENTER_X,
-        37.5,
+        58.0,
         font=BOLD,
         size_px=36.0,
         max_w=450.0,
@@ -374,7 +365,7 @@ def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
         c,
         f"RIF.: {rif}",
         PREPRINT_HEADER_CENTER_X,
-        51.0,
+        83.0,
         font=BOLD,
         size_px=13.0,
         max_w=430.0,
@@ -397,11 +388,11 @@ def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
     lines = _preprint_address_lines(
         address,
         font=BOLD,
-        size_px=12.5,
-        max_w=410.0,
+        size_px=12.0,
+        max_w=400.0,
         max_lines=2,
     )
-    baselines = (84.0,) if len(lines) <= 1 else (78.5, 95.5)
+    baselines = (100.0,) if len(lines) <= 1 else (99.0, 112.5)
     for line, baseline in zip(lines, baselines):
         _draw_fitted(
             c,
@@ -409,8 +400,8 @@ def _draw_preprint_company_header(c: _canvas.Canvas, settings=None) -> None:
             PREPRINT_HEADER_CENTER_X,
             baseline,
             font=BOLD,
-            size_px=12.5,
-            max_w=430.0,
+            size_px=12.0,
+            max_w=400.0,
             color=INK,
             align="center",
             min_size_px=8.0,
@@ -719,11 +710,23 @@ def _draw_item_row(
 
 def _draw_preprint_footer_note(c: _canvas.Canvas) -> None:
     """仅预览：补画预印纸底栏上方那行红字，便于核对套打内容与预印底栏的间距。"""
-    to = c.beginText(_x(26.0), _y(1014.0))
+    to = c.beginText(_x(66.0), _y(977.0))
     to.setFont(BOLD, _fs(12.6))
     to.setFillColorRGB(0.72, 0.13, 0.15)
     to.textOut("COPIA  ·  Sin derecho a Crédito Fiscal")
     c.drawText(to)
+
+
+def _draw_notes_subtotal(c: _canvas.Canvas, subtotal_text: str) -> None:
+    """客户要求：在 OBSERVACIONES 上方只打印税前 Subtotal USD 的数字。"""
+    _draw_text(
+        c,
+        subtotal_text,
+        NOTES_X,
+        NOTES_SUBTOTAL_BASELINE,
+        font=BOLD,
+        size_px=NOTES_SUBTOTAL_FONT,
+    )
 
 
 def _draw_notes(c: _canvas.Canvas) -> None:
@@ -1073,6 +1076,8 @@ def build_control_interno_pdf(
                 table_font_px=table_font_px,
             )
 
+        if show_notes and page_index == pages - 1:
+            _draw_notes_subtotal(c, subtotal_text=_fmt_money(subtotal_dec))
         if show_notes:
             _draw_notes(c)
         if page_index == pages - 1 and show_totals_block:
