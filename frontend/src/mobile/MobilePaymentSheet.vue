@@ -140,7 +140,8 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onUnmounted } from "vue";
+import { computed, ref, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import { HandCoins, Loader2, WifiOff } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, parseMoneyInput } from "../utils/money";
@@ -207,11 +208,48 @@ const { showToast } = useNotifications();
 const isOnline = isMobileOnline;
 const submitting = ref(false);
 const errorMessage = ref("");
-const contextError = ref("");
-const openOrders = ref([]);
-const rateDefault = ref(0);
 const form = ref(emptyForm());
-let contextRequestId = 0;
+
+const contextQuery = useQuery({
+  queryKey: computed(() => ["mobile", "payment-context", props.client?.id || null]),
+  enabled: computed(() => props.open && Boolean(props.client?.id)),
+  queryFn: async () => {
+    const [ordersResult, rateResult] = await Promise.allSettled([
+      (async () => {
+        const res = await fetchMobileCached(`/api/clients/${props.client.id}/open-orders`, {
+          timeoutMs: 6000,
+        });
+        if (!res.ok) throw new Error("open-orders");
+        return res.data?.orders || [];
+      })(),
+      (async () => {
+        const res = await fetchMobileCached("/api/settings/bcv-rate", { timeoutMs: 6000 });
+        if (!res.ok) throw new Error("bcv-rate");
+        return Number(res.data?.rate || 0);
+      })(),
+    ]);
+    return {
+      orders: ordersResult.status === "fulfilled" ? ordersResult.value : [],
+      rate: rateResult.status === "fulfilled" ? rateResult.value : 0,
+      hasError: ordersResult.status === "rejected" || rateResult.status === "rejected",
+    };
+  },
+});
+
+const openOrders = computed(() => contextQuery.data.value?.orders || []);
+const rateDefault = computed(() => contextQuery.data.value?.rate || 0);
+const contextError = computed(() => {
+  if (contextQuery.isError.value || contextQuery.data.value?.hasError) {
+    return localize("No se pudieron cargar los datos.");
+  }
+  return "";
+});
+
+watch(rateDefault, (rate) => {
+  if (props.open && form.value.currency === "BS" && !parsedRate.value && rate > 0) {
+    form.value.bcv_rate = formatRateInput(rate);
+  }
+});
 
 function emptyForm() {
   return {
@@ -269,36 +307,9 @@ function newRequestId() {
   return `mp${Date.now()}${Math.random().toString(16).slice(2, 10)}`;
 }
 
-async function loadContext() {
-  const requestId = ++contextRequestId;
-  openOrders.value = [];
-  rateDefault.value = 0;
-  contextError.value = "";
-  if (!props.client?.id) return;
-  const tasks = [
-    (async () => {
-      const res = await fetchMobileCached(`/api/clients/${props.client.id}/open-orders`, {
-        timeoutMs: 6000,
-      });
-      if (!res.ok) throw new Error("open-orders");
-      return res.data?.orders || [];
-    })(),
-    (async () => {
-      const res = await fetchMobileCached("/api/settings/bcv-rate", { timeoutMs: 6000 });
-      if (!res.ok) throw new Error("bcv-rate");
-      return Number(res.data?.rate || 0);
-    })(),
-  ];
-  const [ordersResult, rateResult] = await Promise.allSettled(tasks);
-  if (requestId !== contextRequestId) return;
-  if (ordersResult.status === "fulfilled") openOrders.value = ordersResult.value;
-  if (rateResult.status === "fulfilled") rateDefault.value = rateResult.value;
-  if (ordersResult.status === "rejected" || rateResult.status === "rejected") {
-    contextError.value = localize("No se pudieron cargar los datos.");
-  }
-  if (form.value.currency === "BS" && !parsedRate.value && rateDefault.value > 0) {
-    form.value.bcv_rate = formatRateInput(rateDefault.value);
-  }
+function loadContext() {
+  if (!props.client?.id) return Promise.resolve();
+  return contextQuery.refetch();
 }
 
 async function submit() {
@@ -393,19 +404,10 @@ async function submit() {
 watch(
   () => props.open,
   (open) => {
-    if (!open) {
-      contextRequestId += 1;
-      return;
-    }
+    if (!open) return;
     errorMessage.value = "";
-    contextError.value = "";
     form.value = emptyForm();
-    loadContext();
   },
   { immediate: true },
 );
-
-onUnmounted(() => {
-  contextRequestId += 1;
-});
 </script>
