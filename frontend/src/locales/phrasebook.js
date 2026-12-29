@@ -2,6 +2,12 @@
 // 视图级词条表：以组件内 tExt 的西班牙语源文案为 key，集中维护中文/英文译文。
 // 仅用于 useI18n.localize()，未收录的文案会安全回退为原文（如文件名、CSV 表头、枚举值）。
 export const PHRASEBOOK = {
+  "Buscar por código, código interno o nombre...": { zh: "按编码、内部编码或名称搜索...", en: "Search by code, internal code or name..." },
+  "Copiar precios desde": { zh: "复制价目来源", en: "Copy prices from" },
+  "Seleccione una tienda...": { zh: "请选择门店...", en: "Select a store..." },
+  "Solo productos sin precio propio": { zh: "仅复制暂无分店价的产品", en: "Only products without a store price" },
+  "Precio base": { zh: "基准价", en: "Base price" },
+  "Los cambios solo afectan a esta tienda.": { zh: "改动仅影响当前门店。", en: "Changes apply only to this store." },
   "Tiendas autorizadas": { zh: "授权门店", en: "Authorized stores" },
   "Vincule una cuenta de sistema para asignar tiendas autorizadas.": { zh: "请先关联系统账号，再分配授权门店。", en: "Link a system account to assign authorized stores." },
   "Sin tiendas marcadas, el usuario solo podrá operar la tienda principal S01.": { zh: "不勾选门店时，该用户只能操作主店 S01。", en: "With no stores selected, the user can only operate the main store S01." },

@@ -84,8 +84,11 @@
                 </span>
               </td>
               <td class="py-2.5 text-right">
-                <span v-if="activeStoreId === String(store.id)" class="rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">{{ $tv("En uso") }}</span>
-                <AppButton v-else-if="store.is_active" variant="ghost" size="sm" @click="useStore(store)">{{ $tv("Usar tienda") }}</AppButton>
+                <div class="flex items-center justify-end gap-1">
+                  <AppButton variant="secondary" size="sm" @click="openPrices(store)">{{ $tv("Precios") }}</AppButton>
+                  <span v-if="activeStoreId === String(store.id)" class="rounded-md bg-accent/10 px-2 py-0.5 text-[11px] font-bold text-accent">{{ $tv("En uso") }}</span>
+                  <AppButton v-else-if="store.is_active" variant="ghost" size="sm" @click="useStore(store)">{{ $tv("Usar tienda") }}</AppButton>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -177,6 +180,13 @@
         </table>
       </div>
     </section>
+
+    <StorePricesModal
+      :visible="priceModalVisible"
+      :store="priceStore"
+      :stores="stores"
+      @close="priceModalVisible = false"
+    />
   </div>
 </template>
 
@@ -184,6 +194,7 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { Building2, Store, Warehouse } from "lucide-vue-next";
 import AppButton from "../ui/AppButton.vue";
+import StorePricesModal from "./StorePricesModal.vue";
 import { apiFetch, readApiError, getActiveStoreId, setActiveStoreId } from "../../utils/api";
 import { useLicense } from "../../composables/useLicense";
 
@@ -196,6 +207,8 @@ const errorMessage = ref("");
 const successMessage = ref("");
 const showStoreForm = ref(false);
 const activeStoreId = ref(getActiveStoreId());
+const priceModalVisible = ref(false);
+const priceStore = ref(null);
 const showWarehouseForm = ref(false);
 const storeForm = reactive({ code: "", name: "", rif: "", address: "", phone: "" });
 const warehouseForm = reactive({ code: "", name: "", kind: "HQ", transit_target_warehouse_id: null });
@@ -248,6 +261,11 @@ const loadAll = async () => {
   } catch (error) {
     errorMessage.value = error?.message || String(error);
   }
+};
+
+const openPrices = (store) => {
+  priceStore.value = store;
+  priceModalVisible.value = true;
 };
 
 const useStore = (store) => {
