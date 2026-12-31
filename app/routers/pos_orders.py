@@ -32,6 +32,12 @@ from app.schemas import POSOrderCreatePayload
 from app.services.audit import audit_detail, log_action
 from app.services.idempotency import payload_fingerprint
 from app.services.numbering import make_order_no
+from app.services.pago_movil import (
+    is_pago_movil_method,
+    normalize_pago_movil_reference,
+    validate_pago_movil_reference,
+)
+from app.services.payment_channels import resolve_custom_payment_channels
 from app.services.pos_order_calculation import compute_order_totals
 from app.services.receivables import business_today
 from app.terminal import current_terminal_id
@@ -104,6 +110,21 @@ def _order_success_response(
         "client_rif": order.client_rif,
         "operator": order.operator,
         "salesperson": order.salesperson or order.operator,
+        "payment_reference": order.payment_reference,
+        "pago_movil_reference": order.pago_movil_reference_norm,
+        "pago_movil_amount_bs": float(order.pago_movil_amount_bs or 0),
+        "pago_movil_verified": bool(order.pago_movil_verified),
+        "pago_movil_verified_by": order.pago_movil_verified_by,
+        "pago_movil_verified_at": (
+            order.pago_movil_verified_at.strftime("%Y-%m-%d %H:%M:%S")
+            if order.pago_movil_verified_at
+            else None
+        ),
+        "custom_payment_channels": (
+            json.loads(order.custom_payment_labels)
+            if order.custom_payment_labels
+            else {}
+        ),
         "shift_id": order.shift_id,
         "shift_opened_automatically": bool(shift.opened_automatically) if shift else False,
         "shift_opening_float_pending": bool(shift.opening_float_pending) if shift else False,
@@ -137,6 +158,74 @@ def _idempotent_response(
     return _order_success_response(session, existing, idempotent=True)
 
 
+def _pago_movil_duplicate_detail(existing: Order) -> dict:
+    return {
+        "code": "PAGO_MOVIL_REFERENCE_DUPLICATE",
+        "message": t("PAGO_MOVIL_REFERENCE_DUPLICATE", order_no=existing.order_no),
+        "order_no": existing.order_no,
+        "order_id": existing.id,
+    }
+
+
+@router.get("/api/pos/pago-movil/check-reference")
+def check_pago_movil_reference(
+    reference: str = "",
+    actor: Actor = Depends(RequirePermission("pos:checkout")),
+    session: Session = Depends(get_session),
+):
+    """Pago Móvil 参考号预检（只读）：格式校验 + 本地防重。
+
+    NOVA POS 不接银行接口，因此这里只能确认参考号是否已被本机订单使用；
+    银行到账仍需收银员在银行 App 里人工核对。
+    """
+    raw, normalized = "", ""
+    try:
+        raw, normalized = validate_pago_movil_reference(reference)
+    except HTTPException as exc:
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        return {
+            "valid": False,
+            "normalized": normalize_pago_movil_reference(reference),
+            "duplicate": False,
+            "code": detail.get("code") or "PAGO_MOVIL_REFERENCE_INVALID",
+            "message": detail.get("message") or str(exc.detail),
+            "order": None,
+        }
+
+    existing = session.exec(
+        select(Order).where(Order.pago_movil_reference_norm == normalized)
+    ).first()
+    if existing is None:
+        return {
+            "valid": True,
+            "normalized": normalized,
+            "duplicate": False,
+            "code": None,
+            "message": None,
+            "order": None,
+        }
+    return {
+        "valid": True,
+        "normalized": normalized,
+        "duplicate": True,
+        "code": "PAGO_MOVIL_REFERENCE_DUPLICATE",
+        "message": t("PAGO_MOVIL_REFERENCE_DUPLICATE", order_no=existing.order_no),
+        "order": {
+            "id": existing.id,
+            "order_no": existing.order_no,
+            "created_at": (
+                existing.created_at.strftime("%Y-%m-%d %H:%M:%S")
+                if existing.created_at
+                else None
+            ),
+            "operator": existing.operator,
+            "status": existing.status,
+            "payment_status": existing.payment_status,
+            "pago_movil_verified": bool(existing.pago_movil_verified),
+        },
+    }
+
+
 @router.post("/api/pos/orders")
 def create_pos_order(
     payload: POSOrderCreatePayload,
@@ -159,6 +248,14 @@ def create_pos_order(
 
     consumed_held = None
     salesperson = actor.username
+    payment_reference_value = str(payload.payment_reference or "").strip() or None
+    pago_movil_reference_norm: Optional[str] = None
+    pago_movil_amount_bs = 0.0
+    pago_movil_verified = False
+    pago_movil_verified_by: Optional[str] = None
+    pago_movil_verified_at = None
+    custom_payment_labels: dict[str, str] = {}
+    custom_reference_required = False
 
     # 税控口径 v5：Detal / Mayor 只是内部销售，不再因 fiscal_mode_enabled 被拦截；
     # 税控票只在 Facturación（document_kind=FISCAL_INVOICE）出。
@@ -264,6 +361,57 @@ def create_pos_order(
         normalized_splits = totals.normalized_splits
         terms_days = totals.terms_days
         payment_status = totals.payment_status
+
+        # 6.5 Pago Móvil 本地防重与人工核验：只对实际走 Pago Móvil 渠道的订单生效。
+        # 不接银行接口，核验是收银员对照银行 App 后的手动确认；其他支付方式
+        # 仍保持"参考号选填"，不影响旧客户端与既有测试口径。
+        pago_movil_split_bs = float(
+            (normalized_splits or {}).get("pagoMovil", 0) or 0
+        )
+        uses_pago_movil = (
+            pago_movil_split_bs > 0.005
+            or is_pago_movil_method(payload.payment_method)
+        )
+        # 6.4 自定义支付渠道（Cashea 等）：键 custom_<id>，按 Bs 计入实收；
+        # 未知渠道 id 直接拒绝；渠道要求参考号时参考号必填（与 Pago Móvil 互不影响）。
+        custom_payment_labels, custom_reference_required = (
+            resolve_custom_payment_channels(session, normalized_splits)
+        )
+        if custom_reference_required and not payment_reference_value:
+            raise HTTPException(
+                status_code=400,
+                detail={
+                    "code": "PAYMENT_CHANNEL_REFERENCE_REQUIRED",
+                    "message": t("PAYMENT_CHANNEL_REFERENCE_REQUIRED"),
+                },
+            )
+
+        if uses_pago_movil:
+            payment_reference_value, pago_movil_reference_norm = (
+                validate_pago_movil_reference(payload.payment_reference)
+            )
+            existing_pm = session.exec(
+                select(Order).where(
+                    Order.pago_movil_reference_norm == pago_movil_reference_norm
+                )
+            ).first()
+            if existing_pm is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=_pago_movil_duplicate_detail(existing_pm),
+                )
+            if not payload.pago_movil_verified:
+                raise HTTPException(
+                    status_code=400,
+                    detail={
+                        "code": "PAGO_MOVIL_VERIFICATION_REQUIRED",
+                        "message": t("PAGO_MOVIL_VERIFICATION_REQUIRED"),
+                    },
+                )
+            pago_movil_amount_bs = pago_movil_split_bs
+            pago_movil_verified = True
+            pago_movil_verified_by = actor.username
+            pago_movil_verified_at = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
 
 
         # 7. 生成订单头（内控 strict 模式必须先开班；极简 simple 模式允许无班次）
@@ -387,13 +535,26 @@ def create_pos_order(
             # 付款方式按实际净拆分推导，不照抄客户端标签：
             # Mayor 单原来恒写 Pago_Mixto，纯现金/纯 Bs/纯赊销的统计全都失真。
             payment_method=pos_checkout.derive_payment_method(
-                normalized_splits, d_bcv_rate, payload.payment_method
+                normalized_splits,
+                d_bcv_rate,
+                payload.payment_method,
+                custom_names=custom_payment_labels,
             ),
             sale_mode=sale_mode,
             sales_channel=sales_channel,
             document_kind=document_kind,
             billing_status=billing_status,
-            payment_reference=(str(payload.payment_reference or "").strip() or None),
+            payment_reference=payment_reference_value,
+            pago_movil_reference_norm=pago_movil_reference_norm,
+            pago_movil_amount_bs=pago_movil_amount_bs,
+            pago_movil_verified=pago_movil_verified,
+            pago_movil_verified_by=pago_movil_verified_by,
+            pago_movil_verified_at=pago_movil_verified_at,
+            custom_payment_labels=(
+                json.dumps(custom_payment_labels, ensure_ascii=False)
+                if custom_payment_labels
+                else None
+            ),
             # 落库的是扣掉找零后的净渠道金额，报表按渠道汇总不会虚增现金
             payment_splits=(
                 json.dumps(normalized_splits, ensure_ascii=False)
@@ -465,6 +626,17 @@ def create_pos_order(
                 total_usd=format_money_ve(total_usd),
             )
         )
+        if pago_movil_reference_norm:
+            log_action(
+                session, actor.username, actor.role, "POS_PAGO_MOVIL_VERIFIED",
+                audit_detail(
+                    'Pago Móvil verificado manualmente, N°: {order_no}, Ref: {reference}, Monto Bs: {amount_bs}, verificado por: {verified_by}',
+                    order_no=order_no,
+                    reference=pago_movil_reference_norm,
+                    amount_bs=format_money_ve(pago_movil_amount_bs),
+                    verified_by=pago_movil_verified_by or actor.username,
+                )
+            )
         if price_approver:
             log_action(
                 session, actor.username, actor.role, "POS_BELOW_COST_APPROVED",
@@ -500,6 +672,18 @@ def create_pos_order(
         cached = _idempotent_response(session, request_id, request_fingerprint)
         if cached is not None:
             return cached
+        # 并发结账撞上 pago_movil_reference_norm 唯一索引时，同样回友好的重复参考号错误。
+        if pago_movil_reference_norm:
+            existing_pm = session.exec(
+                select(Order).where(
+                    Order.pago_movil_reference_norm == pago_movil_reference_norm
+                )
+            ).first()
+            if existing_pm is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=_pago_movil_duplicate_detail(existing_pm),
+                )
         raise HTTPException(status_code=409, detail=t("ORDER_CREATE_CONFLICT"))
     except HTTPException:
         session.rollback()

@@ -127,7 +127,6 @@ export function useMobileProductSelection({
           else deleted += 1;
           removedIds.add(part.id);
         } catch (error) {
-          console.error(error);
           failed += 1;
         }
       }

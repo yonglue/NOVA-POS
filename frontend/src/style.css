@@ -94,6 +94,7 @@
   --mobile-z-quick-menu: 43;
   --mobile-z-detail-sheet: 100;
   --mobile-z-bottom-sheet: 120;
+  --mobile-z-toast: 130;
   --mobile-z-image-zoom: 180;
   --mobile-z-confirm: 200;
 }
@@ -1027,6 +1028,40 @@ html:not(.dark) .pos-soft {
     -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
   }
+}
+
+/* 移动端禁止页面缩放：保留正常单指滚动/横向滚动，禁用双指捏合与双击放大。
+   由 main.js 的 installMobileZoomLock() 在移动布局（isMobileLayout）挂类。 */
+html.mobile-zoom-lock,
+html.mobile-zoom-lock body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  touch-action: pan-x pan-y;
+}
+
+html.mobile-zoom-lock button,
+html.mobile-zoom-lock a,
+html.mobile-zoom-lock [role="button"],
+html.mobile-zoom-lock input,
+html.mobile-zoom-lock select,
+html.mobile-zoom-lock textarea,
+html.mobile-zoom-lock [contenteditable="true"] {
+  touch-action: pan-x pan-y;
+}
+
+/* iOS Safari 在输入框字号 <16px 时聚焦会自动放大整页。
+   移动端路由激活时由 MobileLayout 给 <html> 挂上 .mobile-client，启动时
+   installMobileZoomLock 挂 .mobile-zoom-lock（登录页也生效，禁用聚焦缩放）；
+   金额/汇率等刻意使用 text-lg/xl/2xl 的大号控件保留原字号。 */
+html.mobile-client input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+html.mobile-zoom-lock input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.text-lg):not(.text-xl):not(.text-2xl):not(.text-3xl),
+html.mobile-client textarea,
+html.mobile-zoom-lock textarea,
+html.mobile-client select,
+html.mobile-zoom-lock select,
+html.mobile-client [contenteditable="true"],
+html.mobile-zoom-lock [contenteditable="true"] {
+  font-size: 16px;
 }
 
 @keyframes mobile-loading-slide {

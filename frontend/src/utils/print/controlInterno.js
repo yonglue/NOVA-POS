@@ -1,6 +1,7 @@
 // @ts-check
 import { apiFetch, readApiError } from "../api";
 import { saveBlob } from "./pdf";
+import { quotationPdfUrl } from "./documentLinks";
 
 /** 历史/订单对象是否属于 Mayor（Control Interno 预印纸套打）。 */
 export const isMayorControlInternoRecord = (record) => {
@@ -29,7 +30,7 @@ export const fetchControlInternoPreviewPages = async (orderId) => {
 /** 下载实际打印用 PDF（仅可变数据，不含预印背景）。 */
 export const downloadControlInternoPdf = async (orderId, filename = "documento.pdf") => {
   const id = Number(orderId);
-  const res = await apiFetch(`/api/quotations/download/${id}?source=order`);
+  const res = await apiFetch(quotationPdfUrl(id, { source: "order" }));
   if (!res.ok) throw new Error(await readApiError(res));
   await saveBlob(await res.blob(), filename);
 };

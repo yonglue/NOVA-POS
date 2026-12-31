@@ -147,6 +147,22 @@ def _load_fiscal_docs_by_order(
     return fiscal_by_order
 
 
+def _custom_channel_labels_map(orders) -> dict[int, dict]:
+    """每单的自定义支付渠道名称快照：{order_id: {"custom_3": "Cashea"}}。"""
+    result: dict[int, dict] = {}
+    for order in orders:
+        raw = getattr(order, "custom_payment_labels", None)
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(data, dict) and data:
+            result[order.id] = {str(k): str(v) for k, v in data.items()}
+    return result
+
+
 def _scope_pos_orders(stmt, actor: Actor):
     if _can_view_all_sales(actor):
         return stmt
@@ -221,6 +237,7 @@ def get_pos_orders(
     fiscal_by_order = _load_fiscal_docs_by_order(session, orders)
 
     items_by_order = _serialize_order_items(session, orders, actor)
+    custom_labels_by_order = _custom_channel_labels_map(orders)
     can_view_pii = _can_view_client_pii(actor)
     result = []
     for o in orders:
@@ -245,7 +262,17 @@ def get_pos_orders(
             "document_kind": o.document_kind,
             "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
+            "pagoMovilReference": o.pago_movil_reference_norm,
+            "pagoMovilAmountBs": float(o.pago_movil_amount_bs or 0),
+            "pagoMovilVerified": bool(o.pago_movil_verified),
+            "pagoMovilVerifiedBy": o.pago_movil_verified_by,
+            "pagoMovilVerifiedAt": (
+                o.pago_movil_verified_at.strftime("%Y-%m-%d %H:%M:%S")
+                if o.pago_movil_verified_at
+                else None
+            ),
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
+            "customPaymentChannels": custom_labels_by_order.get(o.id, {}),
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,
@@ -357,6 +384,7 @@ def get_pos_orders_paginated(
         "PAID": _count_orders(
             Order.payment_status == "PAID", Order.status != "REFUNDED"
         ),
+        "REFUNDED": _count_orders(Order.status == "REFUNDED"),
     }
 
     if status == "PARTIAL":
@@ -365,6 +393,8 @@ def get_pos_orders_paginated(
         base = base.where(Order.payment_status == "UNPAID", Order.status != "REFUNDED")
     elif status == "PAID":
         base = base.where(Order.payment_status == "PAID", Order.status != "REFUNDED")
+    elif status == "REFUNDED":
+        base = base.where(Order.status == "REFUNDED")
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
@@ -443,6 +473,7 @@ def get_pos_orders_paginated(
 
     fiscal_by_order = _load_fiscal_docs_by_order(session, orders)
     items_by_order = _serialize_order_items(session, orders, actor)
+    custom_labels_by_order = _custom_channel_labels_map(orders)
     today_ve = business_today()
     result = []
     for o in orders:
@@ -495,7 +526,17 @@ def get_pos_orders_paginated(
             "document_kind": o.document_kind,
             "billing_status": o.billing_status,
             "paymentReference": o.payment_reference,
+            "pagoMovilReference": o.pago_movil_reference_norm,
+            "pagoMovilAmountBs": float(o.pago_movil_amount_bs or 0),
+            "pagoMovilVerified": bool(o.pago_movil_verified),
+            "pagoMovilVerifiedBy": o.pago_movil_verified_by,
+            "pagoMovilVerifiedAt": (
+                o.pago_movil_verified_at.strftime("%Y-%m-%d %H:%M:%S")
+                if o.pago_movil_verified_at
+                else None
+            ),
             "paymentSplits": json.loads(o.payment_splits) if o.payment_splits else None,
+            "customPaymentChannels": custom_labels_by_order.get(o.id, {}),
             "bcvRate": o.bcv_rate,
             "status": o.status,
             "payment_status": o.payment_status,

@@ -2,8 +2,9 @@
   <MobileDetailSheet
     :open="open"
     :title="sheetTitle"
-    body-class="px-4 pb-4 pt-3"
-    @close="requestClose"
+    body-class="p-4"
+    :before-close="guardClose"
+    @close="emit('close')"
   >
     <div class="space-y-3">
       <p
@@ -62,7 +63,7 @@
               v-model="form.category"
               class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-sm font-semibold text-primary outline-none"
             >
-              <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
+              <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ displayProductCategory(cat, $tv("General")) }}</option>
             </select>
           </div>
         </div>
@@ -81,88 +82,18 @@
       </section>
 
       <!-- Precios -->
-      <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-        <MobileSectionTitle :title="labels.pricesSection" />
-        <div v-if="canViewCost">
-          <label for="mobile-edit-cost" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.cost }}</label>
-          <input
-            id="mobile-edit-cost"
-            v-model="form.cost_price"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-            :class="fieldErrors.cost_price ? 'border-danger' : 'border-line'"
-            data-testid="edit-product-cost"
-          />
-          <p v-if="fieldErrors.cost_price" class="mt-1 text-[11px] font-semibold text-danger">{{ fieldErrors.cost_price }}</p>
-        </div>
-        <div>
-          <label for="mobile-edit-price" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.price }} *</label>
-          <input
-            id="mobile-edit-price"
-            v-model="form.price"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-base font-black tabular-nums text-primary outline-none focus:border-accent"
-            :class="fieldErrors.price ? 'border-danger' : 'border-line'"
-            data-testid="edit-product-price"
-          />
-          <p v-if="fieldErrors.price" class="mt-1 text-[11px] font-semibold text-danger">{{ fieldErrors.price }}</p>
-        </div>
-        <p v-if="belowCost" class="flex items-center gap-1.5 rounded-lg bg-danger/10 px-2.5 py-2 text-[11px] font-bold text-danger" data-testid="edit-product-below-cost">
-          <AlertTriangle :size="14" class="shrink-0" />
-          {{ labels.belowCost }}
-        </p>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="mobile-edit-mayor" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.mayor }}</label>
-            <input
-              id="mobile-edit-mayor"
-              v-model="form.mayorista_price"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-              :class="fieldErrors.mayorista_price ? 'border-danger' : 'border-line'"
-            />
-          </div>
-          <div>
-            <label for="mobile-edit-mayor2" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.mayor2 }}</label>
-            <input
-              id="mobile-edit-mayor2"
-              v-model="form.mayor2_price"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-              :class="fieldErrors.mayor2_price ? 'border-danger' : 'border-line'"
-            />
-          </div>
-          <div>
-            <label for="mobile-edit-mayor3" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.mayor3 }}</label>
-            <input
-              id="mobile-edit-mayor3"
-              v-model="form.mayor3_price"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-              :class="fieldErrors.mayor3_price ? 'border-danger' : 'border-line'"
-            />
-          </div>
-          <div v-if="canViewCost" class="flex flex-col justify-end rounded-xl border border-line bg-surface-raised px-3 py-2">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.margin }}</span>
-            <span class="mt-0.5 font-mono text-sm font-black tabular-nums" :class="marginPct != null && marginPct < 0 ? 'text-danger' : 'text-success'">
-              {{ marginPct == null ? "—" : `${marginPct.toFixed(1)}%` }}
-            </span>
-          </div>
-        </div>
-        <p v-if="fieldErrors.mayorista_price || fieldErrors.mayor2_price || fieldErrors.mayor3_price" class="text-[11px] font-semibold text-danger">
-          {{ fieldErrors.mayorista_price || fieldErrors.mayor2_price || fieldErrors.mayor3_price }}
-        </p>
-      </section>
+      <MobileProductEditPricesSection
+        v-model:cost-price="form.cost_price"
+        v-model:price="form.price"
+        v-model:mayorista-price="form.mayorista_price"
+        v-model:mayor2-price="form.mayor2_price"
+        v-model:mayor3-price="form.mayor3_price"
+        :can-view-cost="canViewCost"
+        :below-cost="belowCost"
+        :margin-pct="marginPct"
+        :field-errors="fieldErrors"
+        :labels="labels"
+      />
 
       <!-- Inventario -->
       <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
@@ -250,7 +181,7 @@
                 class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-sm font-semibold text-primary outline-none"
                 @change="onBaseUnitChange"
               >
-                <option v-for="unit in baseUnitOptions" :key="unit" :value="unit">{{ unit }}</option>
+                <option v-for="unit in baseUnitOptions" :key="unit" :value="unit">{{ formatStockUnit(unit) }}</option>
               </select>
             </div>
             <div>
@@ -262,7 +193,7 @@
                 @change="onPackagingChange($event.target.value)"
               >
                 <option value="">{{ labels.noPackaging }}</option>
-                <option v-for="unit in packagingUnitOptions" :key="unit" :value="unit">{{ unit }}</option>
+                <option v-for="unit in packagingUnitOptions" :key="unit" :value="unit">{{ formatStockUnit(unit) }}</option>
               </select>
             </div>
           </div>
@@ -283,45 +214,14 @@
       </section>
 
       <!-- Imágenes -->
-      <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-        <div class="flex items-center justify-between gap-2">
-          <MobileSectionTitle :title="labels.images" />
-          <span class="text-[10px] font-semibold text-muted">{{ displayImages.length }}/{{ MAX_IMAGES }}</span>
-        </div>
-        <div class="grid grid-cols-3 gap-2">
-          <div
-            v-for="image in displayImages"
-            :key="image.key"
-            class="group relative aspect-square overflow-hidden rounded-xl border border-line bg-surface-muted"
-          >
-            <img :src="image.src" alt="" class="h-full w-full object-cover" />
-            <span
-              v-if="image.kind === 'new'"
-              class="absolute left-1 top-1 rounded-md bg-accent px-1.5 py-0.5 text-[9px] font-black uppercase text-white"
-            >{{ labels.newImage }}</span>
-            <button
-              type="button"
-              :aria-label="image.kind === 'new' ? labels.removeNewImage : labels.removeImage"
-              class="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-danger text-white shadow-md active:scale-90"
-              @click="removeImage(image)"
-            >
-              <Trash2 :size="13" />
-            </button>
-          </div>
-          <button
-            v-if="displayImages.length < MAX_IMAGES"
-            type="button"
-            class="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-line bg-surface-raised text-muted transition-colors active:bg-surface-muted"
-            data-testid="edit-product-add-image"
-            @click="fileInput?.click()"
-          >
-            <Camera :size="22" />
-            <span class="text-[10px] font-bold">{{ labels.addImage }}</span>
-          </button>
-        </div>
-        <p class="text-[10px] text-muted">{{ maxImagesLabel }}</p>
-        <input ref="fileInput" type="file" accept="image/*" multiple class="hidden" @change="onFilesSelected" />
-      </section>
+      <MobileProductEditImagesSection
+        :display-images="displayImages"
+        :max-images="MAX_IMAGES"
+        :max-images-label="maxImagesLabel"
+        :labels="labels"
+        @remove="removeImage"
+        @files-selected="onFilesSelected"
+      />
 
       <p v-if="errorMessage" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold leading-relaxed text-danger">
         {{ errorMessage }}
@@ -350,16 +250,27 @@
       @cancel="confirmBelowCost = false"
       @confirm="confirmSave"
     />
+    <MobileConfirmDialog
+      :visible="confirmDiscard"
+      :title="labels.discardTitle"
+      :message="labels.discardMessage"
+      :cancel-text="labels.cancel"
+      :confirm-text="labels.discardConfirm"
+      @cancel="confirmDiscard = false"
+      @confirm="confirmDiscardClose"
+    />
   </MobileDetailSheet>
 </template>
 
 <script setup>
 import { computed, onDeactivated, onUnmounted, reactive, ref, watch } from "vue";
-import { AlertTriangle, Camera, Check, Loader2, Trash2, WifiOff } from "lucide-vue-next";
+import { Check, Loader2, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileProductEditPricesSection from "./MobileProductEditPricesSection.vue";
+import MobileProductEditImagesSection from "./MobileProductEditImagesSection.vue";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -372,8 +283,10 @@ import {
   getEffectivePackQty,
   getEffectivePackUnit,
   getFmcgPackUnit,
+  formatStockUnit,
 } from "../utils/packaging";
 import { isMobileOnline } from "./offline";
+import { displayProductCategory } from "../utils/productDisplay";
 import { useMobileCatalogMeta } from "./useMobileCatalogMeta";
 
 const props = defineProps({
@@ -440,6 +353,9 @@ const labels = localizeReactive({
   belowCostTitle: "Precio bajo el costo",
   belowCostConfirm: "El precio de venta es menor que el costo. ¿Desea guardar de todos modos?",
   saveAnyway: "Guardar igual",
+  discardTitle: "Cambios sin guardar",
+  discardMessage: "Hay cambios sin guardar. ¿Descartar?",
+  discardConfirm: "Descartar",
 });
 
 const sheetTitle = computed(() => (isCreate.value ? labels.newProduct : labels.editProduct));
@@ -453,7 +369,8 @@ const {
 const submitting = ref(false);
 const errorMessage = ref("");
 const confirmBelowCost = ref(false);
-const fileInput = ref(null);
+const confirmDiscard = ref(false);
+const initialSnapshot = ref("");
 const keptImages = ref([]);
 const newImages = ref([]);
 
@@ -504,8 +421,8 @@ const stockQty = computed(() => {
   return Math.max(0, Number(props.part?.stock) || 0);
 });
 const hasFmcgPackaging = computed(() => Boolean(getFmcgPackUnit(props.part)));
-const fmcgBaseLabel = computed(() => getEffectiveBaseUnit(props.part));
-const fmcgPackLabel = computed(() => getEffectivePackUnit(props.part));
+const fmcgBaseLabel = computed(() => formatStockUnit(getEffectiveBaseUnit(props.part)));
+const fmcgPackLabel = computed(() => formatStockUnit(getEffectivePackUnit(props.part)));
 const fmcgPackQty = computed(() => getEffectivePackQty(props.part));
 
 const categoryOptions = computed(() => {
@@ -641,7 +558,19 @@ function resetForm(part) {
   }
   keptImages.value = part ? parseImages(part.image_url) : [];
   confirmBelowCost.value = false;
+  confirmDiscard.value = false;
+  initialSnapshot.value = formSnapshot();
 }
+
+function formSnapshot() {
+  return JSON.stringify({
+    form: { ...form },
+    kept: keptImages.value,
+    newImages: newImages.value.map((item) => item.id),
+  });
+}
+
+const isDirty = computed(() => Boolean(initialSnapshot.value) && formSnapshot() !== initialSnapshot.value);
 
 function onBaseUnitChange() {
   if (hasFmcgPackaging.value) return;
@@ -724,8 +653,23 @@ function removeImage(image) {
   }
 }
 
+function guardClose() {
+  if (submitting.value) return false;
+  if (isDirty.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
 function requestClose() {
-  if (submitting.value) return;
+  if (!guardClose()) return;
+  emit("close");
+}
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
+  initialSnapshot.value = "";
   emit("close");
 }
 

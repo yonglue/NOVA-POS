@@ -1,12 +1,12 @@
 <template>
-  <div class="relative pb-2">
+  <div class="relative">
     <Transition name="cost-toast">
       <div
         v-if="showCostToast && costIncomplete"
         data-testid="cost-incomplete-banner"
         role="status"
         aria-live="polite"
-        class="fixed left-4 right-4 z-[60] flex items-start gap-2 rounded-xl border border-warning/50 bg-surface px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning shadow-2xl"
+        class="fixed left-4 right-4 z-[var(--mobile-z-toast)] flex items-start gap-2 rounded-xl border border-warning/50 bg-surface px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning shadow-2xl"
         :style="{ top: 'calc(env(safe-area-inset-top) + 10px)' }"
       >
         <TriangleAlert :size="15" class="mt-0.5 shrink-0" />
@@ -16,7 +16,7 @@
         <button
           type="button"
           :aria-label="$tv('Cerrar')"
-          class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-warning/80 transition-colors active:bg-warning/15"
+          class="-my-1.5 -mr-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-warning/80 transition-colors active:bg-warning/15"
           @click="hideCostToast"
         >
           <X :size="14" />
@@ -24,15 +24,56 @@
       </div>
     </Transition>
 
-    <section v-if="canViewFinancial" class="px-3 pt-2.5">
-      <MobilePeriodPicker
-        :preset="activePreset"
-        :start-date="startDate"
-        :end-date="endDate"
-        :show-range-label="false"
-        @change="onPeriodChange"
-      />
+    <section v-if="canViewFinancial" class="flex items-center gap-1.5 px-3 pt-2.5">
+      <div class="min-w-0 flex-1">
+        <MobilePeriodPicker
+          :preset="activePreset"
+          :start-date="startDate"
+          :end-date="endDate"
+          :show-range-label="false"
+          @change="onPeriodChange"
+        />
+      </div>
+      <MobileIconButton
+        v-if="canViewReportCenter"
+        :aria-label="$tv('Centro de reportes')"
+        :title="$tv('Centro de reportes')"
+        data-testid="btn-mobile-report-center"
+        tone="outline"
+        class="!h-9 !w-9"
+        @click="reportCenterOpen = true"
+      >
+        <BarChart3 :size="18" />
+      </MobileIconButton>
+      <MobileIconButton
+        v-if="canExportSummary"
+        :aria-label="$tv('Exportar Reporte')"
+        :title="$tv('Exportar Reporte')"
+        :disabled="isLoading || isRefreshing"
+        data-testid="btn-mobile-report-export"
+        tone="outline"
+        class="!h-9 !w-9"
+        @click="exportSheetOpen = true"
+      >
+        <Download :size="18" />
+      </MobileIconButton>
     </section>
+
+    <div
+      v-if="staleError"
+      data-testid="report-stale-error"
+      role="status"
+      class="mx-3 mt-2 flex items-center justify-between gap-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[11px] font-semibold text-danger"
+    >
+      <span class="min-w-0 flex-1">{{ staleError }}</span>
+      <button
+        type="button"
+        class="shrink-0 rounded-lg px-2 py-1 font-bold underline underline-offset-2 active:opacity-70"
+        @click="loadReport()"
+      >
+        {{ $tv("Reintentar") }}
+      </button>
+    </div>
 
     <div v-if="isLoading" class="space-y-2 px-3 py-2.5">
       <div class="h-24 animate-pulse rounded-xl bg-surface-muted"></div>
@@ -43,7 +84,7 @@
       </div>
     </div>
 
-    <div v-else-if="loadError" class="px-4 py-10 text-center">
+    <div v-else-if="loadError" class="px-3 py-10 text-center">
       <p class="text-xs font-semibold text-danger">{{ loadError }}</p>
       <MobileButton variant="secondary" size="sm" class="mt-3" @click="loadReport">
         {{ $tv("Reintentar") }}
@@ -97,7 +138,7 @@
                   v-if="showBillingRate"
                   data-testid="billing-rate-chip"
                   :title="labels.appliedRateHint"
-                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75 backdrop-blur"
+                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75"
                 >
                   {{ labels.today }} <span class="font-bold text-white">{{ formatNumber(billingRate) }}</span>
                 </div>
@@ -105,7 +146,7 @@
                   v-if="showReferenceRate"
                   data-testid="reference-rate-chip"
                   :title="labels.referenceRateHint"
-                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75 backdrop-blur"
+                  class="whitespace-nowrap rounded-md border border-white/10 bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums text-white/75"
                 >
                   {{ referenceRateLabel }} <span class="font-bold text-white">{{ formatNumber(referenceRate) }}</span>
                 </div>
@@ -116,7 +157,7 @@
       </section>
 
       <!-- 快捷卡 2×2：应收、低库存、净利、库存价值，一眼看完老板最关心的 4 个数字 -->
-      <section class="grid gap-2 px-3 pt-2" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
+      <section class="grid gap-2 px-3 pt-3" :class="canViewFinancial ? 'grid-cols-2' : 'grid-cols-1'">
         <MobileStatCard
           v-if="canViewFinancial"
           :label="labels.receivable"
@@ -163,28 +204,55 @@
     </template>
 
     <MobileCollectionsSheet
+      v-if="openedSheets.collections"
       :open="collectionsOpen"
       @close="collectionsOpen = false"
+    />
+
+    <MobileReportCenterSheet
+      v-if="openedSheets.reportCenter"
+      :open="reportCenterOpen"
+      :start-date="startDate"
+      :end-date="endDate"
+      :active-preset="activePreset"
+      @close="reportCenterOpen = false"
+    />
+
+    <MobileExportSheet
+      v-if="openedSheets.export"
+      :open="exportSheetOpen"
+      :title="$tv('Exportar Reporte')"
+      :default-lang="currentLang"
+      :allowed-formats="['xlsx', 'csv', 'pdf']"
+      @cancel="exportSheetOpen = false"
+      @confirm="handleReportExportConfirm"
     />
   </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onDeactivated, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onDeactivated, reactive, ref, watch } from "vue";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-import { CalendarDays, TriangleAlert, X } from "lucide-vue-next";
+import { BarChart3, CalendarDays, Download, TriangleAlert, X } from "lucide-vue-next";
 import { fetchMobileCached } from "./offline";
 import { formatCompactMoney, formatMoney, formatNumber } from "../utils/money";
 import { formatMarkupPct } from "../utils/margin";
 import { localize, localizeReactive, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
+import { useNotifications } from "../composables/useNotifications";
+import { useExports } from "../composables/useExports";
 import { useClientsChanged } from "../composables/useClientsSync";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobilePeriodPicker from "./ui/MobilePeriodPicker.vue";
 
 import MobileStatCard from "./ui/MobileStatCard.vue";
-import MobileCollectionsSheet from "./MobileCollectionsSheet.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
+import { defineMobileAsyncSheet } from "./ui/asyncSheet";
+
+const MobileCollectionsSheet = defineMobileAsyncSheet(() => import("./MobileCollectionsSheet.vue"));
+const MobileReportCenterSheet = defineMobileAsyncSheet(() => import("./MobileReportCenterSheet.vue"));
+const MobileExportSheet = defineMobileAsyncSheet(() => import("./ui/MobileExportSheet.vue"));
 import {
   veAddDays,
   veDateKey,
@@ -233,8 +301,52 @@ const emit = defineEmits(["top-products"]);
 
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
+const { showToast } = useNotifications();
+const { exportReportes } = useExports();
 const canViewFinancial = computed(() => hasPermission("financial:view"));
 const canViewInventory = computed(() => hasPermission("parts:view"));
+const canExportSummary = computed(
+  () =>
+    canViewFinancial.value &&
+    hasPermission("data:cost_view") &&
+    hasPermission("data:profit_view"),
+);
+const canViewReportCenter = computed(() =>
+  ["financial:view", "procurement:view", "clients:view"].some((permission) => hasPermission(permission)),
+);
+const exportSheetOpen = ref(false);
+const collectionsOpen = ref(false);
+const reportCenterOpen = ref(false);
+
+const openedSheets = reactive({});
+const lazySheetMap = [
+  ["collections", collectionsOpen],
+  ["export", exportSheetOpen],
+  ["reportCenter", reportCenterOpen],
+];
+for (const [key, stateRef] of lazySheetMap) {
+  watch(stateRef, (isOpen) => {
+    if (isOpen && !openedSheets[key]) openedSheets[key] = true;
+  });
+}
+
+const handleReportExportConfirm = async ({ lang, format }) => {
+  exportSheetOpen.value = false;
+  try {
+    const ok = await exportReportes({
+      section: "summary",
+      lang,
+      format,
+      allTime: activePreset.value === "all",
+      startDate: startDate.value,
+      endDate: endDate.value,
+    });
+    if (ok) showToast(localize("Lista descargada"), "success");
+    else showToast(localize("Error de descarga"), "error");
+  } catch (error) {
+    showToast(localize("Error de descarga"), "error");
+  }
+};
 
 const presetRange = (key) => {
   const today = veDateKey();
@@ -312,6 +424,11 @@ const isRefreshing = computed(
 );
 const loadError = computed(() =>
   reportQuery.isError.value && !hasLoadedReport.value ? localize("No se pudo cargar el resumen.") : "",
+);
+const staleError = computed(() =>
+  reportQuery.isError.value && hasLoadedReport.value
+    ? localize("No se pudo actualizar. Mostrando datos anteriores.")
+    : "",
 );
 const summary = computed(() => reportQuery.data.value?.summary || {});
 const topProducts = computed(() => reportQuery.data.value?.top_products || []);
@@ -472,8 +589,6 @@ const loadReport = async (silent = false) => {
     silentRefresh.value = false;
   }
 };
-
-const collectionsOpen = ref(false);
 
 // 应收卡直接进催收工作台：按逾期天数排好、能一键 WhatsApp 和登记回款；
 // 客户档案仍从底部 Clientes tab 进。

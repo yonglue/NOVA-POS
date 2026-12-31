@@ -1,4 +1,4 @@
-import { onScopeDispose, watch } from "vue";
+import { nextTick, onScopeDispose, ref, watch } from "vue";
 
 // 移动端弹层共用的滚动锁：只锁 body，支持多个弹层叠加（详情上再开收款/历史/图片预览），
 // 按引用计数释放。
@@ -53,6 +53,156 @@ export function isTextEntryTarget(target) {
   if (field.tagName !== "INPUT") return true;
   const type = (field.getAttribute("type") || "text").toLowerCase();
   return !["button", "submit", "reset", "checkbox", "radio", "file", "range", "color", "hidden"].includes(type);
+}
+
+/**
+ * 让 fixed 全屏弹层跟随 visualViewport：iOS/Android 键盘弹起时 visual viewport
+ * 变矮并可能发生偏移，若仍按 layout viewport 的 inset-0 定位，底部按钮会被键盘遮住。
+ * 仅在视口确实被压缩/偏移且未双指缩放时返回内联 frame，平时返回空对象不干扰布局。
+ */
+export function useVisualViewportFrame() {
+  const frame = ref({});
+  let viewport = null;
+  let bound = false;
+  let rafId = null;
+
+  const applyUpdate = () => {
+    rafId = null;
+    if (!viewport || typeof window === "undefined") return;
+    const height = Math.round(viewport.height);
+    const offsetTop = Math.max(0, Math.round(viewport.offsetTop || 0));
+    const reduced = height < window.innerHeight - 1 || offsetTop > 0;
+    const zoomed = Number(viewport.scale || 1) > 1.01;
+    if (!reduced || zoomed) {
+      if (frame.value.height || frame.value.top) frame.value = {};
+      return;
+    }
+    const nextTop = `${offsetTop}px`;
+    const nextHeight = `${height}px`;
+    if (frame.value.top === nextTop && frame.value.height === nextHeight && frame.value.bottom === "auto") {
+      return;
+    }
+    frame.value = { top: nextTop, height: nextHeight, bottom: "auto" };
+  };
+
+  const update = () => {
+    if (rafId !== null) return;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(applyUpdate);
+    } else {
+      applyUpdate();
+    }
+  };
+
+  const bind = () => {
+    if (bound || typeof window === "undefined" || !window.visualViewport) return;
+    viewport = window.visualViewport;
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    bound = true;
+    applyUpdate();
+  };
+
+  bind();
+  onScopeDispose(() => {
+    if (rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    if (!viewport || !bound) return;
+    viewport.removeEventListener("resize", update);
+    viewport.removeEventListener("scroll", update);
+    bound = false;
+  });
+
+  return { frame, active: () => Boolean(frame.value.height) };
+}
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled]):not([type='hidden'])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+/**
+ * 弹层焦点陷阱与焦点归还：打开时记住触发元素，Tab 在弹层内循环，
+ * 关闭/卸载时把焦点还给触发元素，避免键盘用户丢失位置。
+ */
+export function useDialogFocusTrap(rootRef, isOpen) {
+  let previous = null;
+  let boundEl = null;
+
+  const onKeydown = (event) => {
+    if (event.key !== "Tab") return;
+    const root = rootRef.value;
+    if (!root) return;
+    const items = Array.from(root.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+      (el) => el.getClientRects().length > 0 && el.getAttribute("aria-hidden") !== "true",
+    );
+    if (!items.length) {
+      event.preventDefault();
+      root.focus?.({ preventScroll: true });
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    const outside = !active || !root.contains(active) || active === root;
+    if (event.shiftKey) {
+      if (outside || active === first) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (outside || active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  const unbind = () => {
+    if (!boundEl) return;
+    boundEl.removeEventListener("keydown", onKeydown);
+    boundEl = null;
+  };
+
+  const bind = () => {
+    const root = rootRef.value;
+    if (!root || boundEl === root) return;
+    unbind();
+    boundEl = root;
+    boundEl.addEventListener("keydown", onKeydown);
+  };
+
+  const restore = () => {
+    if (previous && previous.isConnected && typeof previous.focus === "function") {
+      previous.focus({ preventScroll: true });
+    }
+    previous = null;
+  };
+
+  watch(
+    isOpen,
+    (open, wasOpen) => {
+      if (open) {
+        if (!previous && typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+          previous = document.activeElement === document.body ? null : document.activeElement;
+        }
+        nextTick(bind);
+        return;
+      }
+      unbind();
+      if (wasOpen) restore();
+    },
+    { immediate: true },
+  );
+
+  onScopeDispose(() => {
+    unbind();
+    if (isOpen.value) restore();
+  });
 }
 
 // ===== 移动端返回键：每个弹层一条 history 标记 =====

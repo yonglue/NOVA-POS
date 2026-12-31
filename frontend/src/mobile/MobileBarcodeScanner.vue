@@ -110,7 +110,7 @@
         data-testid="barcode-continuous-status"
         aria-live="polite"
       >
-        <div class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/65 px-3.5 py-2 text-[11px] font-semibold text-white shadow-lg backdrop-blur-sm">
+        <div class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-black/80 px-3.5 py-2 text-[11px] font-semibold text-white shadow-lg">
           <ScanBarcode :size="14" class="shrink-0" />
           <span class="truncate">{{ feedback || labels.continuousHint }}</span>
         </div>

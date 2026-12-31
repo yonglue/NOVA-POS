@@ -42,6 +42,42 @@
           >
             {{ reclaiming ? $tv("Reclamando...") : $tv("Reclamar esta caja para este terminal") }}
           </button>
+          <template v-if="canManageDay">
+            <button
+              v-if="!takeoverOpen"
+              type="button"
+              class="mt-2 h-9 rounded-lg border border-warning/40 bg-surface px-3 text-[13px] font-black text-warning transition hover:bg-warning/10 disabled:opacity-50"
+              data-testid="takeover-open"
+              @click="startTakeover"
+            >
+              {{ $tv("Tomar esta caja (equipo averiado)") }}
+            </button>
+            <div v-else class="mt-2 max-w-[420px] space-y-2 rounded-lg border border-line bg-surface p-3" data-testid="takeover-form">
+              <p class="text-xs font-semibold text-secondary">
+                {{ $tv("Se hará un cierre parcial de la caja en") }} <b>{{ current.other_terminal.terminal_id }}</b>
+                {{ $tv("y se abrirá un nuevo turno en este terminal para el mismo cajero.") }}
+              </p>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="block">
+                  <span class="mb-1 block text-[11px] font-bold text-muted">{{ $tv("Fondo inicial USD") }}</span>
+                  <input v-model="takeoverUsd" data-testid="takeover-usd" type="text" inputmode="decimal" class="h-9 w-full rounded-lg border border-line bg-surface-raised px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent" placeholder="0,00" />
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-[11px] font-bold text-muted">{{ $tv("Fondo inicial Bs") }}</span>
+                  <input v-model="takeoverBs" data-testid="takeover-bs" type="text" inputmode="decimal" class="h-9 w-full rounded-lg border border-line bg-surface-raised px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent" placeholder="0,00" />
+                </label>
+              </div>
+              <label class="flex items-center gap-2 text-xs font-semibold text-primary">
+                <input v-model="takeoverEmpty" data-testid="takeover-empty" type="checkbox" class="accent-accent" />
+                {{ $tv("La caja está vacía") }}
+              </label>
+              <p v-if="takeoverError" class="text-xs font-bold text-danger" data-testid="takeover-error">{{ takeoverError }}</p>
+              <div class="flex gap-2">
+                <button type="button" class="h-9 rounded-lg border border-line bg-surface px-3 text-xs font-bold text-secondary" :disabled="takeoverBusy" @click="takeoverOpen = false">{{ $tv("Cancelar") }}</button>
+                <button type="button" data-testid="takeover-confirm" class="h-9 rounded-lg bg-accent px-3 text-xs font-black text-white disabled:opacity-50" :disabled="takeoverBusy" @click="submitTakeover">{{ $tv("Tomar caja") }}</button>
+              </div>
+            </div>
+          </template>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 md:px-5">
@@ -162,10 +198,13 @@
         v-else
         :current="current"
         :can-close-cash="props.canCloseCash"
+        :can-edit-movements="canManageDay"
+        movement-mode="proxy"
         :busy="closing"
         :fiscal-mode-enabled="props.fiscalModeEnabled"
         @close="handlePanelClose"
         @print="openSummaryPdf(current.shift.id)"
+        @movements-changed="fetchCurrent"
       />
     </div>
 
@@ -269,160 +308,8 @@
       </section>
     </div>
 
-    <!-- ==================== 历史 ==================== -->
-    <div v-if="activeTab === 'history'" class="rounded-xl border border-line bg-surface p-6 shadow-sm">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h3 class="erp-card-title">{{ $tv("Historial de cierres") }}</h3>
-          <p class="mt-1 text-xs text-muted">{{ $tv("Cada fila es un cierre; puede filtrar por cajero, nota o estado.") }}</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="w-[220px] shrink-0">
-            <BaseSearchInput
-              v-model="historyQuery"
-              :placeholder="$tv('Buscar cajero o nota')"
-            />
-          </div>
-          <select
-            v-model="historyStatus"
-            class="h-10 rounded-lg border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent"
-          >
-            <option value="">{{ $tv("Todos") }}</option>
-            <option value="CLOSED">{{ $tv("Cerrados") }}</option>
-            <option value="OPEN">{{ $tv("En curso") }}</option>
-          </select>
-          <BaseDateRange v-model:start-date="historyStartDate" v-model:end-date="historyEndDate" />
-          <AppButton variant="secondary" size="md" :icon="Search" @click="fetchHistory">
-            {{ $tv("Filtrar") }}
-          </AppButton>
-          <AppButton variant="secondary" size="md" :icon="Download" @click="exportHistory">
-            CSV
-          </AppButton>
-        </div>
-      </div>
-
-      <div v-if="historySummary" class="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4">
-        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
-          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Cierres") }}</p>
-          <p class="font-mono text-lg font-black text-primary">{{ historySummary.closed_count }}</p>
-        </div>
-        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
-          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Esperado USD") }}</p>
-          <p class="font-mono tabular-nums text-lg font-black text-primary">{{ formatMoney(historySummary.expected_usd) }}</p>
-        </div>
-        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
-          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Real USD") }}</p>
-          <p class="font-mono tabular-nums text-lg font-black text-primary">{{ formatMoney(historySummary.actual_usd) }}</p>
-        </div>
-        <div class="rounded-lg border border-line bg-surface-raised px-3 py-2">
-          <p class="text-[10px] font-black uppercase tracking-wide text-muted">{{ $tv("Diferencia") }}</p>
-          <p
-            class="font-mono text-lg font-black"
-            :class="Number(historySummary.difference_usd) < -0.01 ? 'text-danger' : 'text-success'"
-          >
-            {{ Number(historySummary.difference_usd) > 0 ? "+" : "" }}{{ formatMoney(historySummary.difference_usd) }}
-          </p>
-        </div>
-      </div>
-
-      <div class="mt-5 overflow-x-auto">
-        <BaseTable
-          :columns="historyColumns"
-          :data="historyRecords"
-          embedded
-          min-width="min-w-[960px]"
-          :empty-text="$tv('No hay cierres registrados')"
-          :empty-icon="ClipboardList"
-        >
-          <template #cell-closed_at="{ row }">
-            <span class="font-mono text-xs text-secondary">{{ (row.status === "OPEN" ? row.opened_at : row.closed_at) || "-" }}</span>
-          </template>
-          <template #cell-status="{ row }">
-            <span
-              class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-wide"
-              :class="row.status === 'OPEN' ? 'border-accent/40 bg-accent/10 text-accent' : row.status === 'CLOSING' ? 'border-warning/40 bg-warning/10 text-warning' : 'border-success/40 bg-success/10 text-success'"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
-              {{ row.status === "OPEN" ? $tv("En curso") : row.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
-            </span>
-          </template>
-          <template #cell-operator="{ row }">
-            <span class="font-bold text-primary">{{ row.operator || row.closed_by || "-" }}</span>
-          </template>
-          <template #cell-expected="{ row }">
-            <span class="font-mono tabular-nums text-secondary">{{ formatMoney(row.system_cash_usd) }}</span>
-          </template>
-          <template #cell-actual="{ row }">
-            <span class="font-mono tabular-nums font-bold text-primary">{{ row.status === "CLOSED" ? formatMoney(row.actual_cash_usd) : "—" }}</span>
-          </template>
-          <template #cell-diff="{ row }">
-            <span
-              v-if="row.status === 'CLOSED'"
-              class="font-mono font-bold"
-              :class="historyDiff(row) < -0.01 ? 'text-danger' : 'text-success'"
-            >
-              {{ historyDiff(row) > 0 ? "+" : "" }}{{ formatMoney(historyDiff(row)) }}
-            </span>
-            <span v-else class="text-muted">—</span>
-          </template>
-          <template #cell-notes="{ row }">
-            <span class="block max-w-[20rem] truncate text-xs text-muted" :title="row.notes">
-              {{ row.difference_reason || row.notes || "-" }}
-            </span>
-          </template>
-          <template #cell-actions="{ row }">
-            <div v-if="row.status !== 'OPEN'" class="flex items-center gap-1">
-              <AppButton
-                variant="secondary"
-                size="xs"
-                icon-only
-                data-testid="shift-audit-btn"
-                :icon="ShieldCheck"
-                :tooltip="$tv('Auditoría del turno')"
-                @click="openAudit(row.id)"
-              />
-              <AppButton
-                v-if="row.status === 'CLOSED'"
-                variant="secondary"
-                size="xs"
-                icon-only
-                :icon="FileText"
-                :tooltip="$tv('Ver PDF del cierre')"
-                @click="openPdf(row.id)"
-              />
-            </div>
-            <span v-else class="text-[11px] font-bold text-muted">{{ $tv("Pendiente") }}</span>
-          </template>
-        </BaseTable>
-      </div>
-
-      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-xs font-bold text-muted">
-          {{ $tv("Mostrando") }} {{ historyRecords.length }} / {{ historyTotal }}
-        </p>
-        <div class="flex items-center gap-2">
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :icon="ChevronLeft"
-            :disabled="historyPage <= 1"
-            @click="changeHistoryPage(historyPage - 1)"
-          >
-            {{ $tv("Anterior") }}
-          </AppButton>
-          <span class="font-mono text-xs font-bold text-secondary">{{ historyPage }}</span>
-          <AppButton
-            variant="secondary"
-            size="sm"
-            :icon="ChevronRight"
-            :disabled="historyPage * HISTORY_PAGE_SIZE >= historyTotal"
-            @click="changeHistoryPage(historyPage + 1)"
-          >
-            {{ $tv("Siguiente") }}
-          </AppButton>
-        </div>
-      </div>
-    </div>
+    <!-- ==================== 钱箱流水 ==================== -->
+    <CashLedgerPanel v-if="activeTab === 'ledger'" />
 
     <BaseModal
       :visible="authOpen"
@@ -468,8 +355,6 @@
       </template>
     </BaseModal>
 
-    <ShiftAuditModal v-model:visible="auditVisible" :shift-id="auditShiftId" />
-
     <PdfPreviewModal
       v-model:visible="pdfVisible"
       :src="pdfUrl"
@@ -481,30 +366,23 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
-import BaseDateRange from "./ui/BaseDateRange.vue";
 import BaseTable from "./ui/BaseTable.vue";
-import BaseSearchInput from "./ui/BaseSearchInput.vue";
 import AppButton from "./ui/AppButton.vue";
 import AppSegmented from "./ui/AppSegmented.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import PdfPreviewModal from "./ui/PdfPreviewModal.vue";
-import ShiftAuditModal from "./pos/ShiftAuditModal.vue";
 import ShiftClosePanel from "./pos/ShiftClosePanel.vue";
+import CashLedgerPanel from "./pos/CashLedgerPanel.vue";
 import DeviceSetupGate from "./pos/DeviceSetupGate.vue";
 import {
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
-  Download,
   FileText,
-  Search,
-  ShieldCheck,
 } from "lucide-vue-next";
 import { formatMoney, formatNumber, parseMoneyInput } from "../utils/money";
 import { apiFetch, readApiError } from "../utils/api";
 import { useNotifications } from "../composables/useNotifications";
 import { localize, getLanguage } from "../composables/useI18n";
-import { SHIFT_CHANNELS as CHANNEL_DEFS, round2, signedMoney } from "../composables/useShiftCount";
+import { SHIFT_CHANNELS as CHANNEL_DEFS, signedMoney } from "../composables/useShiftCount";
 import { usePermissions } from "../composables/usePermissions";
 import { useDeviceIdentity } from "../composables/useDeviceIdentity";
 import { useCashControlMode } from "../composables/useCashControlMode";
@@ -556,8 +434,8 @@ const previewChannels = computed(() =>
 
 const cashTabs = computed(() => [
   { value: "close", label: localize("Caja del día") },
+  ...(canViewShiftReports ? [{ value: "ledger", label: localize("Gaveta") }] : []),
   ...(canManageDay ? [{ value: "day", label: localize("Cierre del día") }] : []),
-  { value: "history", label: localize("Historial") },
 ]);
 
 // ---------- 日结 ----------
@@ -670,7 +548,6 @@ async function performClose(payload, auth = null) {
     authError.value = "";
     pendingClose.value = null;
     showToast(localize("Cierre de caja guardado"), "success");
-    await fetchHistory();
     if (activeTab.value === "day") await fetchDayClose();
   } catch (e) {
     if (auth) authError.value = e.message;
@@ -713,6 +590,52 @@ async function submitOpen() {
 }
 
 const reclaiming = ref(false);
+const takeoverOpen = ref(false);
+const takeoverUsd = ref("");
+const takeoverBs = ref("");
+const takeoverEmpty = ref(false);
+const takeoverBusy = ref(false);
+const takeoverError = ref("");
+
+function startTakeover() {
+  takeoverOpen.value = true;
+  takeoverUsd.value = "";
+  takeoverBs.value = "";
+  takeoverEmpty.value = false;
+  takeoverError.value = "";
+}
+
+async function submitTakeover() {
+  if (takeoverBusy.value) return;
+  const sourceId = current.value?.other_terminal?.shift_id;
+  if (!sourceId) return;
+  const usd = parseMoneyInput(takeoverUsd.value) || 0;
+  const bs = parseMoneyInput(takeoverBs.value) || 0;
+  if (!takeoverEmpty.value && usd <= 0 && bs <= 0) {
+    takeoverError.value = localize("Indique el fondo contado en este terminal o marque caja vacía.");
+    return;
+  }
+  takeoverBusy.value = true;
+  takeoverError.value = "";
+  try {
+    const res = await apiFetch(`/api/pos/shifts/${sourceId}/takeover`, {
+      method: "POST",
+      body: JSON.stringify({
+        opening_float_usd: takeoverEmpty.value ? 0 : usd,
+        opening_float_bs: takeoverEmpty.value ? 0 : bs,
+        opening_empty: takeoverEmpty.value,
+      }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    takeoverOpen.value = false;
+    showToast(localize("Caja tomada en este terminal"), "success");
+    await fetchCurrent();
+  } catch (e) {
+    takeoverError.value = e.message || localize("No se pudo tomar la caja");
+  } finally {
+    takeoverBusy.value = false;
+  }
+}
 
 async function reclaimTerminal() {
   if (reclaiming.value) return;
@@ -732,7 +655,6 @@ async function reclaimTerminal() {
 function handleDeviceClaimed() {
   // 设备刚领到 caja：之前的 /api/pos/* 都被 DEVICE_NOT_BOUND 拦住了，补拉一次。
   fetchCurrent();
-  fetchHistory();
   if (activeTab.value === "day") fetchDayClose();
 }
 
@@ -750,122 +672,11 @@ async function fetchCurrent() {
   }
 }
 
-// ---------- 历史 ----------
-const historyColumns = computed(() => [
-  { key: "closed_at", label: localize("Fecha / Hora"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "status", label: localize("Estado"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "operator", label: localize("Operador"), headerClass: "px-3", cellClass: "px-3" },
-  { key: "expected", label: localize("Esperado USD"), align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "actual", label: localize("Real USD"), align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "diff", label: localize("Diferencia"), align: "right", headerClass: "px-3", cellClass: "px-3" },
-  { key: "notes", label: localize("Notas"), headerClass: "px-3", cellClass: "px-3" },
-  { stickyRight: true, key: "actions", label: "", align: "center", headerClass: "px-3 w-16", cellClass: "px-3" },
-]);
-
-const HISTORY_PAGE_SIZE = 20;
-const historyRecords = ref([]);
-const historyStartDate = ref("");
-const historyEndDate = ref("");
-const historyQuery = ref("");
-const historyStatus = ref("");
-const historyPage = ref(1);
-const historyTotal = ref(0);
-const historySummary = ref(null);
+// ---------- 汇总 PDF ----------
 const pdfVisible = ref(false);
 const pdfUrl = ref("");
 const pdfTitle = ref("");
-const auditVisible = ref(false);
-const auditShiftId = ref(null);
 const pdfName = ref("");
-
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const isValidDateValue = (value) => {
-  if (!value) return true;
-  if (!DATE_RE.test(value)) return false;
-  return !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
-};
-
-let historyFilterTimer = null;
-watch([historyStartDate, historyEndDate, historyStatus, historyQuery], () => {
-  historyPage.value = 1;
-  if (historyFilterTimer) clearTimeout(historyFilterTimer);
-  historyFilterTimer = setTimeout(() => fetchHistory(), 300);
-});
-
-function buildHistoryParams(includePage = true) {
-  const params = new URLSearchParams();
-  if (historyStartDate.value) params.set("start_date", historyStartDate.value);
-  if (historyEndDate.value) params.set("end_date", historyEndDate.value);
-  if (historyStatus.value) params.set("status", historyStatus.value);
-  if (historyQuery.value.trim()) params.set("q", historyQuery.value.trim());
-  if (includePage) {
-    params.set("page", String(historyPage.value));
-    params.set("page_size", String(HISTORY_PAGE_SIZE));
-  }
-  return params;
-}
-
-async function fetchHistory() {
-  if (!isValidDateValue(historyStartDate.value) || !isValidDateValue(historyEndDate.value)) {
-    showToast(localize("Formato de fecha inválido"), "error");
-    return;
-  }
-  if (
-    historyStartDate.value &&
-    historyEndDate.value &&
-    historyStartDate.value > historyEndDate.value
-  ) {
-    showToast(localize("La fecha inicial no puede ser mayor que la final"), "error");
-    return;
-  }
-  try {
-    const res = await apiFetch(`/api/pos/shift-records?${buildHistoryParams().toString()}`);
-    if (!res.ok) throw new Error(await readApiError(res));
-    const data = await res.json();
-    historyRecords.value = data.items || [];
-    historyTotal.value = data.total || 0;
-    historySummary.value = data.summary || null;
-  } catch (e) {
-    historyRecords.value = [];
-    historyTotal.value = 0;
-    historySummary.value = null;
-    if (deviceBound.value) showToast(e.message || "No se pudo cargar el historial", "error");
-  }
-}
-
-function changeHistoryPage(page) {
-  const maxPage = Math.max(1, Math.ceil(historyTotal.value / HISTORY_PAGE_SIZE));
-  historyPage.value = Math.min(Math.max(1, page), maxPage);
-  fetchHistory();
-}
-
-async function exportHistory() {
-  try {
-    const res = await apiFetch(`/api/pos/shift-records/export?${buildHistoryParams(false).toString()}`);
-    if (!res.ok) throw new Error(await readApiError(res));
-    const blob = await res.blob();
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `cierres_${new Date().toISOString().slice(0, 10)}.csv`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
-  } catch (e) {
-    showToast(e.message || "No se pudo exportar el historial", "error");
-  }
-}
-
-function historyDiff(record) {
-  const recordRate = Number(record.bcv_rate_snapshot || 0) || 1;
-  return round2(
-    Number(record.actual_cash_usd || 0) - Number(record.system_cash_usd || 0)
-      + (Number(record.actual_cash_bs || 0) - Number(record.system_cash_bs || 0)) / recordRate,
-  );
-}
-
-function openAudit(recordId) {
-  auditShiftId.value = recordId;
-  auditVisible.value = true;
-}
 
 async function openSummaryPdf(recordId) {
   try {
@@ -882,24 +693,6 @@ async function openSummaryPdf(recordId) {
   }
 }
 
-async function openPdf(recordId) {
-  try {
-    const res = await apiFetch(`/api/pos/shift-records/${recordId}/pdf`);
-    if (!res.ok) throw new Error(await readApiError(res));
-    if (!(res.headers.get("content-type") || "").includes("pdf")) {
-      throw new Error("El cierre no se generó (respuesta no PDF).");
-    }
-    const blob = await res.blob();
-    if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value);
-    pdfUrl.value = URL.createObjectURL(blob);
-    pdfName.value = `cierre_caja_${recordId}.pdf`;
-    pdfTitle.value = `${localize("Cierre de caja")} Z-${recordId}`;
-    pdfVisible.value = true;
-  } catch (e) {
-    showToast(e.message || "No se pudo abrir el PDF", "error");
-  }
-}
-
 watch(activeTab, (tab) => {
   if (tab === "day") fetchDayClose();
 });
@@ -907,7 +700,6 @@ watch(activeTab, (tab) => {
 onMounted(() => {
   loadCashControlMode();
   fetchCurrent();
-  fetchHistory();
 });
 </script>
 

@@ -6,7 +6,6 @@ import { grossMarginPct } from "../utils/margin";
 import { isMobileOnline } from "./offline";
 import { localize, localizeTemplate } from "../composables/useI18n";
 import { notifyInventoryChanged } from "../composables/useInventorySync";
-import { useMobileBack } from "./ui/overlay";
 
 const DELETE_CONFIRM_MESSAGE =
   '¿Eliminar el producto "{name}"? Si tiene historial de ventas o movimientos, se archivará y ocultará sin borrar su historial. Esta acción no se puede deshacer.';
@@ -153,7 +152,6 @@ export function useMobileProductDetail({
       }
       await onRefreshAfterDelete?.();
     } catch (error) {
-      console.error(error);
       showToast(localize("No se pudo eliminar el producto"), "error");
     } finally {
       deleteBusy.value = false;
@@ -163,13 +161,6 @@ export function useMobileProductDetail({
   watch(selectedPart, () => {
     showImageZoom.value = false;
   });
-
-  useMobileBack(
-    () => showImageZoom.value,
-    () => {
-      showImageZoom.value = false;
-    },
-  );
 
   return {
     selectedPart,

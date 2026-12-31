@@ -7,7 +7,7 @@
   >
     <template #subtitle>
       <p class="mt-0.5 truncate text-xs text-muted">
-        {{ isOnline ? labels.online : labels.offline }}
+        {{ isOnline ? (dataStale ? labels.cached : labels.online) : labels.offline }}
         <span v-if="lastSyncLabel"> · {{ labels.lastSync }} {{ lastSyncLabel }}</span>
       </p>
     </template>
@@ -33,6 +33,15 @@
     >
       <WifiOff :size="16" class="mt-0.5 shrink-0" />
       <p class="min-w-0 leading-relaxed">{{ labels.offlineHint }}</p>
+    </div>
+
+    <div
+      v-else-if="dataStale"
+      data-testid="mobile-offline-stale"
+      class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-xs text-warning"
+    >
+      <CloudUpload :size="16" class="mt-0.5 shrink-0" />
+      <p class="min-w-0 leading-relaxed">{{ labels.cached }}</p>
     </div>
 
     <MobileSectionTitle :title="labels.queueTitle" />
@@ -129,6 +138,7 @@ import { useNotifications } from "../composables/useNotifications";
 import {
   mobileOfflineState,
   isMobileOnline,
+  isMobileDataStale,
   listPendingMobilePayments,
   refreshPendingMobileState,
   flushMobilePayments,
@@ -155,6 +165,7 @@ const labels = localizeReactive({
   title: "Sincronización",
   online: "En línea",
   offline: "Sin conexión",
+  cached: "Mostrando datos guardados",
   lastSync: "Última sync:",
   pending: "Por sincronizar",
   failed: "Con error",
@@ -179,6 +190,7 @@ const removeTarget = ref(null);
 const resultMessage = ref("");
 
 const isOnline = isMobileOnline;
+const dataStale = isMobileDataStale;
 const pendingCount = computed(() => payments.value.length);
 const failedCount = computed(() => payments.value.filter((item) => item.sync_error).length);
 const syncing = computed(() => mobileOfflineState.syncing);

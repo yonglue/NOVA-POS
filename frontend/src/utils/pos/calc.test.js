@@ -63,3 +63,18 @@ describe("settledIgtfUsd", () => {
     expect(settledIgtfUsd(100, { cashUsd: 200 }, 100, 0.03)).toBe(3)
   })
 })
+
+describe("自定义支付渠道（custom_<id>）", () => {
+  it("按 Bs 渠道计入已付 USD 与已付 Bs", () => {
+    expect(paidTotalUsd({ custom_7: 400, cashUsd: 0 }, 40)).toBe(10)
+    expect(paidTotalUsd({ custom_7: 400, cashUsd: 5 }, 40)).toBe(15)
+    expect(paidTotalBs({ custom_7: 400, cashBs: 50 }, 40)).toBe(450)
+  })
+
+  it("自定义 Bs 渠道按非现金渠道口径处理（不产生 IGTF，找零只由现金承担）", () => {
+    expect(settledIgtfUsd(10, { custom_7: 400 }, 40, 0.03)).toBe(0)
+    expect(settledIgtfUsd(100, { cashUsd: 100, custom_7: 2000 }, 100, 0.03)).toBe(
+      settledIgtfUsd(100, { cashUsd: 100, cardPos: 2000 }, 100, 0.03),
+    )
+  })
+})

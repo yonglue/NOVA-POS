@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { setLanguage } from "../composables/useI18n";
 import {
   formatBsAmount,
+  formatCompactMoney,
   formatMoney,
+  formatNumber,
   formatPlainNumber,
   parseMoneyInput,
   toMoney,
@@ -26,5 +28,21 @@ describe("public money utilities", () => {
   it("keeps machine-readable output independent from locale", () => {
     setLanguage("es");
     expect(formatPlainNumber(1234.56)).toBe("1234.56");
+  });
+
+  it("reuses cached formatters across locales without changing output", () => {
+    setLanguage("es");
+    expect(formatNumber(1234.5)).toBe("1.234,50");
+    expect(formatNumber(NaN)).toBe("0,00");
+    expect(formatCompactMoney(1500)).toBe("$1,50K");
+    expect(formatPlainNumber(1234.5, 2, { grouping: true })).toBe("1,234.50");
+
+    setLanguage("en");
+    expect(formatNumber(1234.5)).toBe("1,234.50");
+    expect(formatMoney(1234.5)).toBe("$1,234.50");
+
+    setLanguage("zh");
+    expect(formatNumber(1234.5)).toBe("1,234.50");
+    setLanguage("es");
   });
 });

@@ -52,6 +52,19 @@ describe("thermal template rendering", () => {
     }
   });
 
+  it("prints refund and net total rows in template mode", () => {
+    const html = renderThermalHtml(
+      { ...sampleData, refunded_amount_usd: 5 },
+      { template: allBlocks() },
+    );
+    expect(html).toContain("TOTAL BS:");
+    expect(html).toContain("Bs. 2.000,00");
+    expect(html).toContain("Devuelto:");
+    expect(html).toContain("-Bs. 500,00");
+    expect(html).toContain("TOTAL NETO BS:");
+    expect(html).toContain("Bs. 1.500,00");
+  });
+
   it("honours header, meta and item switches", () => {
     const html = renderThermalHtml(sampleData, {
       template: allBlocks({

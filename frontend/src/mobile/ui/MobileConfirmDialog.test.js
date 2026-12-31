@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./overlay", () => ({
   lockMobileScroll: vi.fn(() => vi.fn()),
   useMobileBack: vi.fn(),
+  useVisualViewportFrame: () => ({ frame: {}, active: () => false }),
+  useDialogFocusTrap: vi.fn(),
 }));
 
 import MobileConfirmDialog from "./MobileConfirmDialog.vue";

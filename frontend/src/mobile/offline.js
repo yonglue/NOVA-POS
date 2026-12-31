@@ -1,6 +1,6 @@
 /**
  * 移动端离线能力：
- * - 读：GET 请求成功时按账号写入 IndexedDB 快照；断网/超时时回退到最近一次快照。
+ * - 读：GET 请求成功时按账号写入 IndexedDB 快照；断网/超时/5xx 时回退到最近一次快照。
  * - 写：回款提交遇到网络异常时进入本地队列；使用同一个 request_id 自动补传，
  *   后端按 request_id 幂等，避免“请求已落库但响应丢失”造成重复收款。
  * - 不缓存 4xx 响应，也不把 API 响应交给 Service Worker 缓存，避免跨账号数据泄露。
@@ -28,6 +28,8 @@ const LAST_SYNC_META_KEY = "mobile_last_sync_at";
 
 export const mobileOfflineState = reactive({
   browserOnline: typeof navigator === "undefined" ? true : navigator.onLine !== false,
+  // 最近一次读取接口没有拿到有效响应（超时/断网/5xx）并已回退快照。
+  // 只表示“数据可能陈旧”，不用于判断设备是否在线或禁用写操作。
   networkDown: false,
   syncing: false,
   pendingCount: 0,
@@ -35,8 +37,12 @@ export const mobileOfflineState = reactive({
   lastSyncAt: "",
 });
 
-export const isMobileOnline = computed(
-  () => mobileOfflineState.browserOnline && !mobileOfflineState.networkDown,
+/** 设备级在线状态：只跟随浏览器网络事件，不因单次慢请求变 false。 */
+export const isMobileOnline = computed(() => mobileOfflineState.browserOnline);
+
+/** 当前展示的数据是否来自缓存/可能过期（设备离线，或最近一次读取回退快照）。 */
+export const isMobileDataStale = computed(
+  () => !mobileOfflineState.browserOnline || mobileOfflineState.networkDown,
 );
 
 let initialized = false;
@@ -49,11 +55,35 @@ function dispatchWindowEvent(name, detail) {
   window.dispatchEvent(new CustomEvent(name, { detail }));
 }
 
+// 记录最近一次发生“回退快照”的接口路径（去掉 query，避免搜索词变化残留）。
+// 其他接口成功不能清除它，否则并行请求成功会把刚出现的“数据可能过期”提示冲掉；
+// 只有同一接口重新请求成功、浏览器恢复在线或重新初始化时才清除。
+const staleReadPaths = new Set();
+
+function readPathOf(url) {
+  return String(url || "").split("?")[0];
+}
+
+function markReadPathStale(url) {
+  const path = readPathOf(url);
+  if (path) staleReadPaths.add(path);
+  mobileOfflineState.networkDown = true;
+}
+
+function markReadPathFresh(url) {
+  // 测试或外部直接重置 networkDown=false 时，顺手清空旧路径。
+  if (!mobileOfflineState.networkDown) staleReadPaths.clear();
+  const path = readPathOf(url);
+  if (path) staleReadPaths.delete(path);
+  if (staleReadPaths.size === 0) mobileOfflineState.networkDown = false;
+}
+
 export function markMobileNetworkDown() {
   mobileOfflineState.networkDown = true;
 }
 
 export function markMobileNetworkUp() {
+  staleReadPaths.clear();
   mobileOfflineState.networkDown = false;
 }
 
@@ -93,6 +123,21 @@ export async function fetchMobileCached(url, options = {}) {
     else signal.addEventListener("abort", abortFromCaller, { once: true });
   }
 
+  if (!mobileOfflineState.networkDown) staleReadPaths.clear();
+
+  const fallbackSnapshot = async () => {
+    const snapshot = await getMobileSnapshot(key).catch(() => null);
+    if (!snapshot) return null;
+    markReadPathStale(key);
+    return {
+      ok: true,
+      data: snapshot.data,
+      fromCache: true,
+      cachedAt: snapshot.updated_at || "",
+      status: 200,
+    };
+  };
+
   try {
     const res = await apiFetch(key, {
       ...fetchOptions,
@@ -100,28 +145,24 @@ export async function fetchMobileCached(url, options = {}) {
       silent: true,
     });
     if (!res.ok) {
+      // 5xx 属于服务端临时异常：有快照时继续展示缓存数据，4xx 不缓存也不回退。
+      if (res.status >= 500) {
+        const fallback = await fallbackSnapshot();
+        if (fallback) return { ...fallback, serverStatus: res.status };
+      }
       return { ok: false, status: res.status, response: res };
     }
     const data = await res.json();
     const now = markMobileSyncedNow();
-    mobileOfflineState.networkDown = false;
+    markReadPathFresh(key);
     // 快照写入 IndexedDB 不阻塞界面更新：Safari 的 IDB 事务可能排队数百毫秒，
     // 若 await 再返回，切回页面会先卡在请求里，列表和数字迟迟不渲染。
     void putMobileSnapshot(key, data).catch(() => {});
     return { ok: true, data, fromCache: false, cachedAt: now, status: res.status };
   } catch (error) {
     if (abortedByCaller) throw error;
-    const snapshot = await getMobileSnapshot(key).catch(() => null);
-    if (snapshot) {
-      mobileOfflineState.networkDown = true;
-      return {
-        ok: true,
-        data: snapshot.data,
-        fromCache: true,
-        cachedAt: snapshot.updated_at || "",
-        status: 200,
-      };
-    }
+    const fallback = await fallbackSnapshot();
+    if (fallback) return fallback;
     if (timedOut || error?.name === "AbortError" || error?.name === "TypeError") {
       mobileOfflineState.networkDown = true;
     }
@@ -231,7 +272,6 @@ export async function flushMobilePayments({ includeFailed = false } = {}) {
           }
           await deleteMobilePayment(item.request_id);
           synced += 1;
-          mobileOfflineState.networkDown = false;
           continue;
         }
         if (res.status >= 500) {
@@ -292,7 +332,7 @@ export function initMobileOffline() {
   mobileOfflineState.browserOnline = navigator.onLine !== false;
   lastOnlineHandler = () => {
     mobileOfflineState.browserOnline = true;
-    mobileOfflineState.networkDown = false;
+    markMobileNetworkUp();
     void flushMobilePayments().catch(() => {});
   };
   lastOfflineHandler = () => {

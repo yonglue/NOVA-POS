@@ -79,6 +79,60 @@ describe("receipt Bs change rendering", () => {
   });
 });
 
+describe("receipt refund rendering", () => {
+  const refundBase = {
+    order_no: "D-REF-1",
+    exchange_rate: 100,
+    items: [{ name: "Producto", quantity: 1, price: 100 }],
+    total_usd: 100,
+    total_bs: 10000,
+    paid_amount_usd: 100,
+  };
+
+  it("prints original total, refunded amount and net total for partial refunds", () => {
+    const html = renderThermalHtml({ ...refundBase, refunded_amount_usd: 30 });
+    expect(html).toContain("TOTAL BS:");
+    expect(html).toContain("Bs. 10.000,00");
+    expect(html).toContain("Devuelto:");
+    expect(html).toContain("-Bs. 3.000,00");
+    expect(html).toContain("TOTAL NETO BS:");
+    expect(html).toContain("Bs. 7.000,00");
+    expect(html).not.toContain("Saldo:");
+  });
+
+  it("prints zero net total for full refunds without showing a fake debt", () => {
+    const html = renderThermalHtml({
+      ...refundBase,
+      paid_amount_usd: 0,
+      refunded_amount_usd: 100,
+    });
+    expect(html).toContain("Devuelto:");
+    expect(html).toContain("-Bs. 10.000,00");
+    expect(html).toContain("TOTAL NETO BS:");
+    expect(html).toContain("Bs. 0,00");
+    expect(html).not.toContain("Abonado:");
+    expect(html).not.toContain("Saldo:");
+  });
+
+  it("computes pending balance after refund", () => {
+    const html = renderThermalHtml({
+      ...refundBase,
+      paid_amount_usd: 40,
+      refunded_amount_usd: 30,
+    });
+    expect(html).toContain("Abonado:");
+    expect(html).toContain("Bs. 4.000,00");
+    expect(html).toContain("Saldo:");
+    expect(html).toContain("Bs. 3.000,00");
+  });
+
+  it("keeps normal receipts free of refund rows", () => {
+    const html = renderThermalHtml(refundBase);
+    expect(html).not.toContain("Devuelto:");
+    expect(html).not.toContain("TOTAL NETO BS:");
+  });
+});
+
 describe("receipt parity with ESC/POS agent", () => {
   it("prints a prominent offline pending banner", () => {
     const html = renderThermalHtml({
@@ -148,5 +202,28 @@ describe("receipt parity with ESC/POS agent", () => {
     );
     expect(html).toContain("@page { size: 58mm auto; margin: 0; }");
     expect(html).toContain("width: 54mm;");
+  });
+
+  it("prints Pago Móvil verification marker only when reference is verified", () => {
+    const base = {
+      order_no: "PM-TEST",
+      exchange_rate: 40,
+      items: [{ name: "Producto", quantity: 1, price: 10 }],
+      total_usd: 10,
+      total_bs: 400,
+      reference: "PM-1234 5678",
+      payment: { pagoMovil: 400 },
+    };
+    const verified = renderThermalHtml({
+      ...base,
+      reference_verified: true,
+      reference_verified_by: "admin",
+    });
+    expect(verified).toContain("Verificación:");
+    expect(verified).toContain("Verificado por caja · admin");
+
+    const legacy = renderThermalHtml(base);
+    expect(legacy).toContain("Referencia:");
+    expect(legacy).not.toContain("Verificación:");
   });
 });

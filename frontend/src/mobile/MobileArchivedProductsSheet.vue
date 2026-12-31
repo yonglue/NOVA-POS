@@ -2,11 +2,12 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
+    body-class="p-4"
     @close="$emit('close')"
   >
     <template #actions>
       <MobileIconButton
+        tone="outline"
         :aria-label="$tv('Actualizar')"
         :disabled="loading"
         data-testid="btn-mobile-archived-refresh"
@@ -107,6 +108,7 @@
 
 <script setup>
 import { computed, onDeactivated, ref, watch } from "vue";
+import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { Loader2, RefreshCw, RotateCcw, WifiOff } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
@@ -149,12 +151,9 @@ const labels = localizeReactive({
   loadError: "No se pudo cargar la lista de archivados",
 });
 
-const archivedParts = ref([]);
-const loading = ref(false);
-const errorMessage = ref("");
+const queryClient = useQueryClient();
 const restoreTarget = ref(null);
 const restoringId = ref(null);
-let requestId = 0;
 
 const restoreMessage = computed(() =>
   localizeTemplate('¿Restaurar el producto "{name}"? Volverá al inventario y al catálogo.', {
@@ -162,25 +161,31 @@ const restoreMessage = computed(() =>
   }),
 );
 
-async function loadArchived() {
-  const currentRequest = ++requestId;
-  loading.value = true;
-  errorMessage.value = "";
-  try {
+const archivedQuery = useQuery({
+  queryKey: ["mobile", "archived-products"],
+  enabled: computed(() => props.open),
+  staleTime: 0,
+  queryFn: async () => {
     const res = await fetchMobileCached("/api/products/archived", { timeoutMs: 8000 });
     if (!res.ok) {
       throw new Error(res.response ? await readApiError(res.response) : "");
     }
-    if (currentRequest !== requestId) return;
-    archivedParts.value = Array.isArray(res.data) ? res.data : [];
-  } catch (error) {
-    if (currentRequest !== requestId) return;
-    errorMessage.value = typeof error?.message === "string" && error.message
-      ? error.message
-      : localize("No se pudo cargar la lista de archivados");
-  } finally {
-    if (currentRequest === requestId) loading.value = false;
-  }
+    return Array.isArray(res.data) ? res.data : [];
+  },
+});
+
+const archivedParts = computed(() => archivedQuery.data.value || []);
+const loading = computed(() => archivedQuery.isFetching.value);
+const errorMessage = computed(() => {
+  if (!archivedQuery.isError.value) return "";
+  const err = archivedQuery.error.value;
+  return typeof err?.message === "string" && err.message
+    ? err.message
+    : localize("No se pudo cargar la lista de archivados");
+});
+
+function loadArchived() {
+  return archivedQuery.refetch();
 }
 
 function askRestore(part) {
@@ -203,7 +208,9 @@ async function confirmRestore() {
       showToast(await readApiError(res), "error");
       return;
     }
-    archivedParts.value = archivedParts.value.filter((row) => row.id !== part.id);
+    queryClient.setQueryData(["mobile", "archived-products"], (old) =>
+      Array.isArray(old) ? old.filter((row) => row.id !== part.id) : [],
+    );
     showToast(localize("Producto restaurado"), "success");
     emit("restored", part);
   } catch {
@@ -221,8 +228,6 @@ watch(
       return;
     }
     restoreTarget.value = null;
-    errorMessage.value = "";
-    loadArchived();
   },
   { immediate: true },
 );

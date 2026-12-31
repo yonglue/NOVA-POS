@@ -3,7 +3,8 @@
     :open="open"
     :title="sheetTitle"
     body-class="space-y-3 p-4"
-    @close="requestClose"
+    :before-close="guardClose"
+    @close="finishClose"
   >
     <div
       v-if="!isMobileOnline"
@@ -57,13 +58,13 @@
         v-for="part in searchResults"
         :key="part.id"
         type="button"
-        class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left shadow-sm transition-all active:scale-[0.99]"
+        class="flex w-full items-center gap-3 rounded-xl border border-line bg-surface p-3 text-left shadow-sm transition-transform active:scale-[0.99]"
         data-testid="inventory-search-result"
         @click="pickPart(part)"
       >
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <MobileBadge tone="accent">{{ part.brand || labels.general }}</MobileBadge>
+            <MobileBadge tone="accent">{{ displayProductBrand(part.brand, labels.general) }}</MobileBadge>
             <span class="truncate font-mono text-[11px] text-muted">{{ part.code }}</span>
           </div>
           <p class="mt-1 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ part.name }}</p>
@@ -84,7 +85,7 @@
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <MobileBadge tone="accent">{{ lookupResult.brand || labels.general }}</MobileBadge>
+            <MobileBadge tone="accent">{{ displayProductBrand(lookupResult.brand, labels.general) }}</MobileBadge>
             <span class="truncate font-mono text-[11px] text-muted">{{ lookupResult.code }}</span>
           </div>
           <h3 class="mt-1.5 text-base font-black leading-tight text-primary">{{ lookupResult.name }}</h3>
@@ -118,144 +119,23 @@
       :text="labels.lookupEmpty"
     />
 
-    <!-- 入库 / 出库清单 -->
-    <template v-if="opsMode === 'in' || opsMode === 'out'">
-      <div class="flex items-center justify-between gap-2">
-        <MobileSectionTitle :title="opsMode === 'in' ? labels.inListTitle : labels.outListTitle" />
-        <MobileButton v-if="currentLines.length > 0" variant="ghost" size="sm" @click="clearCurrentLines">
-          {{ labels.clear }}
-        </MobileButton>
-      </div>
-      <div
-        v-if="currentLines.length === 0"
-        class="rounded-xl border border-dashed border-line bg-surface-muted px-4 py-8 text-center text-xs font-medium text-muted"
-      >
-        {{ opsMode === 'in' ? labels.inEmpty : labels.outEmpty }}
-      </div>
-      <div v-else class="space-y-2.5">
-        <div
-          v-for="line in currentLines"
-          :key="line.part.id"
-          class="rounded-xl border border-line bg-surface p-3 shadow-sm"
-          data-testid="inventory-op-line"
-        >
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-mono text-[10px] text-muted">{{ line.part.code }}</p>
-              <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ line.part.name }}</p>
-            </div>
-            <button
-              type="button"
-              class="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors active:bg-surface-muted active:text-danger"
-              :aria-label="$tv('Quitar producto')"
-              @click="removeLine(currentLines, line.part.id)"
-            >
-              <Trash2 :size="17" />
-            </button>
-          </div>
-          <div class="mt-2 flex items-end justify-between gap-3">
-            <div class="min-w-0 text-[11px] text-muted">
-              <p>
-                {{ labels.stock }}:
-                <span class="font-mono font-black text-primary">{{ formatStockBreakdown(line.part) }}</span>
-              </p>
-              <p class="mt-0.5 font-semibold" :class="stockAfter(line) < 0 ? 'text-danger' : 'text-success'">
-                {{ labels.after }}: <span class="font-mono font-black">{{ formatQty(stockAfter(line)) }} {{ unitLabel(line.part, stockAfter(line)) }}</span>
-              </p>
-            </div>
-            <div class="flex shrink-0 items-center gap-1.5">
-              <button
-                type="button"
-                class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface-raised text-primary transition-all active:scale-95 disabled:opacity-40"
-                :disabled="line.quantity <= 1"
-                :aria-label="$tv('Disminuir')"
-                @click="stepLine(line, -1)"
-              >
-                <Minus :size="16" />
-              </button>
-              <input
-                :value="formatQty(line.quantity)"
-                :inputmode="allowsDecimalQty(line.part) ? 'decimal' : 'numeric'"
-                class="h-10 w-16 rounded-xl border border-line bg-surface px-2 text-center font-mono text-sm font-black tabular-nums text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
-                :aria-label="$tv('Cantidad')"
-                @focus="$event.target.select()"
-                @change="setLineQuantity(line, $event.target.value)"
-              />
-              <button
-                type="button"
-                class="flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-surface-raised text-primary transition-all active:scale-95"
-                :aria-label="$tv('Aumentar')"
-                @click="stepLine(line, 1)"
-              >
-                <Plus :size="16" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
-
-    <!-- 盘点 -->
-    <template v-if="opsMode === 'count'">
-      <div class="flex items-center justify-between gap-2">
-        <MobileSectionTitle :title="labels.countTitle" />
-        <MobileButton v-if="countEntries.length > 0" variant="ghost" size="sm" @click="confirmClearOpen = true">
-          {{ labels.clear }}
-        </MobileButton>
-      </div>
-      <div
-        v-if="countEntries.length === 0"
-        class="rounded-xl border border-dashed border-line bg-surface-muted px-4 py-8 text-center text-xs font-medium text-muted"
-      >
-        {{ labels.countEmpty }}
-      </div>
-      <div v-else class="space-y-2.5">
-        <div
-          v-for="entry in countEntries"
-          :key="entry.part.id"
-          class="rounded-xl border border-line bg-surface p-3 shadow-sm"
-          data-testid="inventory-count-line"
-        >
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-mono text-[10px] text-muted">{{ entry.part.code }}</p>
-              <p class="mt-0.5 line-clamp-2 text-sm font-bold leading-tight text-primary">{{ entry.part.name }}</p>
-            </div>
-            <button
-              type="button"
-              class="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-muted transition-colors active:bg-surface-muted active:text-danger"
-              :aria-label="$tv('Quitar producto')"
-              @click="removeCountEntry(entry.part.id)"
-            >
-              <Trash2 :size="17" />
-            </button>
-          </div>
-          <div class="mt-2 flex items-end justify-between gap-3">
-            <div class="min-w-0 text-[11px] text-muted">
-              <p>
-                {{ labels.system }}:
-                <span class="font-mono font-black text-primary">{{ formatQty(entry.expected_stock) }} {{ unitLabel(entry.part, entry.expected_stock) }}</span>
-              </p>
-              <p class="mt-0.5 font-semibold" :class="auditLineDiff(entry) === 0 ? 'text-success' : 'text-warning-dark'">
-                {{ diffLabel(entry) }}
-              </p>
-            </div>
-            <div class="flex shrink-0 items-center gap-1.5">
-              <label class="sr-only" :for="`count-actual-${entry.part.id}`">{{ labels.counted }}</label>
-              <input
-                :id="`count-actual-${entry.part.id}`"
-                :value="formatQty(entry.actual_stock)"
-                :inputmode="allowsDecimalQty(entry.part) ? 'decimal' : 'numeric'"
-                class="h-10 w-16 rounded-xl border border-line bg-surface px-2 text-center font-mono text-sm font-black tabular-nums text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
-                @focus="$event.target.select()"
-                @change="setCountActual(entry, $event.target.value)"
-              />
-              <span class="shrink-0 whitespace-nowrap text-[10px] font-semibold text-muted">{{ unitLabel(entry.part, entry.actual_stock) }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </template>
+    <!-- 入库 / 出库 / 盘点明细 -->
+    <MobileInventoryOpLines
+      :ops-mode="opsMode"
+      :lines="currentLines"
+      :count-entries="countEntries"
+      :labels="labels"
+      :stock-after="stockAfter"
+      :unit-label="unitLabel"
+      :diff-label="diffLabel"
+      @clear-lines="clearCurrentLines"
+      @remove-line="(partId) => removeLine(currentLines, partId)"
+      @step-line="stepLine"
+      @set-line-qty="setLineQuantity"
+      @request-clear-count="confirmClearOpen = true"
+      @remove-count="removeCountEntry"
+      @set-count-actual="setCountActual"
+    />
 
     <template v-if="canAdjust && opsMode !== 'lookup'" #footer>
       <div class="flex items-center justify-between gap-3">
@@ -280,117 +160,23 @@
   />
 
   <!-- 提交确认 -->
-  <MobileBottomSheet
+  <MobileInventoryReviewSheet
+    v-model:reason="reviewReason"
+    v-model:reference="reviewReference"
+    v-model:note="reviewNote"
     :open="reviewOpen"
+    :ops-mode="opsMode"
     :title="reviewTitle"
-    :close-disabled="submitting"
+    :footer-summary="footerSummary"
+    :lines="reviewLines"
+    :has-audit-diff="hasAuditDiff"
+    :error="reviewError"
+    :submitting="submitting"
+    :online="isMobileOnline"
+    :labels="labels"
     @close="closeReview"
-  >
-    <div class="space-y-3" data-testid="inventory-review-panel">
-      <div class="rounded-xl border border-line bg-surface-raised p-3">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.summary }}</p>
-          <p class="text-xs font-black text-primary">{{ footerSummary }}</p>
-        </div>
-        <div class="mt-2 max-h-56 space-y-2 overflow-y-auto">
-          <div
-            v-for="line in reviewLines"
-            :key="line.key"
-            class="flex items-start justify-between gap-2 rounded-lg bg-surface px-2.5 py-2 text-xs"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-bold text-primary">{{ line.name }}</p>
-              <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ line.code }}</p>
-              <p v-if="line.extra" class="mt-0.5 text-[10px] font-semibold" :class="line.extraClass">{{ line.extra }}</p>
-            </div>
-            <span class="shrink-0 font-mono text-xs font-black tabular-nums" :class="line.valueClass">{{ line.value }}</span>
-          </div>
-        </div>
-      </div>
-
-      <template v-if="opsMode === 'out'">
-        <div>
-          <label for="inventory-out-reason" class="text-[10px] font-bold uppercase tracking-wider text-muted">
-            {{ labels.reasonOut }}
-          </label>
-          <input
-            id="inventory-out-reason"
-            v-model="reviewReason"
-            type="text"
-            maxlength="120"
-            :placeholder="$tv('Ej: Consumo interno')"
-            class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
-            data-testid="inventory-out-reason"
-          />
-        </div>
-        <div>
-          <label for="inventory-out-reference" class="text-[10px] font-bold uppercase tracking-wider text-muted">
-            {{ labels.reference }}
-          </label>
-          <input
-            id="inventory-out-reference"
-            v-model="reviewReference"
-            type="text"
-            maxlength="80"
-            :placeholder="$tv('Opcional')"
-            class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
-          />
-        </div>
-        <p class="text-[10px] leading-relaxed text-muted">{{ labels.outHint }}</p>
-      </template>
-
-      <template v-if="opsMode === 'count'">
-        <div>
-          <label for="inventory-count-reason" class="text-[10px] font-bold uppercase tracking-wider text-muted">
-            {{ hasAuditDiff ? labels.reasonRequired : labels.reasonOptional }}
-          </label>
-          <input
-            id="inventory-count-reason"
-            v-model="reviewReason"
-            type="text"
-            maxlength="120"
-            :placeholder="$tv('Ej: Mercancía dañada, error de conteo')"
-            class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
-            data-testid="inventory-count-reason"
-          />
-        </div>
-        <div>
-          <label for="inventory-count-note" class="text-[10px] font-bold uppercase tracking-wider text-muted">
-            {{ labels.note }}
-          </label>
-          <input
-            id="inventory-count-note"
-            v-model="reviewNote"
-            type="text"
-            maxlength="160"
-            :placeholder="$tv('Opcional')"
-            class="mt-1.5 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-primary outline-none placeholder:text-muted/70 focus:border-accent focus:ring-2 focus:ring-accent/20"
-          />
-        </div>
-      </template>
-
-      <p v-if="opsMode === 'in'" class="text-[10px] leading-relaxed text-muted">{{ labels.inHint }}</p>
-
-      <p v-if="reviewError" class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-danger" data-testid="inventory-review-error">
-        {{ reviewError }}
-      </p>
-      <p v-if="!isMobileOnline" class="rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning-dark">
-        {{ labels.offlineSubmitNote }}
-      </p>
-    </div>
-
-    <template #footer>
-      <div class="grid grid-cols-2 gap-2">
-        <MobileButton variant="secondary" block :disabled="submitting" @click="closeReview">
-          {{ labels.cancel }}
-        </MobileButton>
-        <MobileButton block :disabled="submitting || !isMobileOnline" @click="submitReview">
-          <Loader2 v-if="submitting" :size="16" class="animate-spin" />
-          {{ submitting ? labels.saving : labels.confirm }}
-        </MobileButton>
-      </div>
-    </template>
-  </MobileBottomSheet>
+    @submit="submitReview"
+  />
 
   <MobileConfirmDialog
     :visible="confirmClearOpen"
@@ -401,6 +187,16 @@
     danger
     @cancel="confirmClearOpen = false"
     @confirm="clearCount"
+  />
+
+  <MobileConfirmDialog
+    :visible="confirmDiscardOpen"
+    :title="$tv('Cambios sin guardar')"
+    :message="$tv('Hay cambios sin guardar. ¿Descartar?')"
+    :cancel-text="labels.cancel"
+    :confirm-text="$tv('Descartar')"
+    @cancel="confirmDiscardOpen = false"
+    @confirm="confirmDiscardClose"
   />
 </template>
 
@@ -413,14 +209,12 @@ import {
   ChevronRight,
   ClipboardList,
   Loader2,
-  Minus,
-  Plus,
-  Trash2,
   WifiOff,
 } from "lucide-vue-next";
+import { displayProductBrand } from "../utils/productDisplay";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatStockBreakdown, formatStockUnit } from "../utils/packaging";
-import { allowsDecimalQty, formatQty } from "../utils/quantity";
+import { formatQty } from "../utils/quantity";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
@@ -441,7 +235,6 @@ import {
 } from "./inventoryOps";
 import { searchByBarcode } from "./scanLookup";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
-import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
@@ -449,6 +242,8 @@ import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileInventoryOpLines from "./MobileInventoryOpLines.vue";
+import MobileInventoryReviewSheet from "./MobileInventoryReviewSheet.vue";
 import { defineMobileAsyncSheet } from "./ui/asyncSheet";
 
 const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
@@ -546,6 +341,7 @@ const outLines = ref([]);
 const countEntries = ref([]);
 const countDraftLoaded = ref(false);
 const confirmClearOpen = ref(false);
+const confirmDiscardOpen = ref(false);
 
 const reviewOpen = ref(false);
 const submitting = ref(false);
@@ -554,12 +350,18 @@ const reviewReason = ref("");
 const reviewReference = ref("");
 const reviewNote = ref("");
 let submitRequestId = "";
+let submitRequestKey = "";
+const operationSignature = () => {
+  if (opsMode.value === "in") return `in:${JSON.stringify(inLines.value)}`;
+  if (opsMode.value === "out") return `out:${JSON.stringify(outLines.value)}`;
+  return `count:${JSON.stringify(countEntries.value)}`;
+};
 
 let searchTimer = null;
 let searchToken = 0;
 let applyingInitial = false;
 let scanProcessing = false;
-let queuedScanCode = "";
+const queuedScanCodes = [];
 
 const isScanContinuous = computed(() => canAdjust.value && opsMode.value !== "lookup");
 
@@ -602,9 +404,12 @@ const activeItemCount = computed(() => {
 const footerSummary = computed(() => {
   if (opsMode.value === "count") {
     const diffCount = countEntries.value.filter((entry) => auditLineDiff(entry) !== 0).length;
-    return `${countEntries.value.length} · ${diffCount} con diferencia`;
+    return localizeTemplate("{count} · {diff} con diferencia", {
+      count: countEntries.value.length,
+      diff: diffCount,
+    });
   }
-  return `${activeItemCount.value} producto(s)`;
+  return localizeTemplate("{count} producto(s)", { count: activeItemCount.value });
 });
 const hasAuditDiff = computed(() => auditEntriesHaveDiff(countEntries.value));
 const reviewTitle = computed(() => {
@@ -804,7 +609,30 @@ function persistCountDraft() {
   }
 }
 
-watch(countEntries, persistCountDraft, { deep: true });
+let persistDraftTimer = null;
+
+function cancelPersistDraftTimer() {
+  if (persistDraftTimer) {
+    clearTimeout(persistDraftTimer);
+    persistDraftTimer = null;
+  }
+}
+
+function flushCountDraft() {
+  cancelPersistDraftTimer();
+  persistCountDraft();
+}
+
+function schedulePersistCountDraft() {
+  if (applyingInitial) return;
+  cancelPersistDraftTimer();
+  persistDraftTimer = setTimeout(() => {
+    persistDraftTimer = null;
+    persistCountDraft();
+  }, 350);
+}
+
+watch(countEntries, schedulePersistCountDraft, { deep: true });
 
 watch([reviewReason, reviewReference, reviewNote], () => {
   if (reviewError.value) reviewError.value = "";
@@ -1002,6 +830,7 @@ function openScanner() {
 
 function closeScanner() {
   scannerOpen.value = false;
+  queuedScanCodes.length = 0;
   scannerFeedback.value = "";
 }
 
@@ -1015,23 +844,22 @@ async function handleScanDetected(code) {
     void fetchProductSearch(clean, { fromScan: true });
     return;
   }
-  queuedScanCode = clean;
+  if (queuedScanCodes[queuedScanCodes.length - 1] !== clean) queuedScanCodes.push(clean);
   if (scanProcessing) return;
   scanProcessing = true;
   try {
-    while (queuedScanCode) {
-      const next = queuedScanCode;
-      queuedScanCode = "";
+    while (queuedScanCodes.length) {
+      const next = queuedScanCodes.shift();
       const part = await fetchProductSearch(next, { fromScan: true });
       if (!part) {
-        queuedScanCode = "";
+        queuedScanCodes.length = 0;
         closeScanner();
         break;
       }
     }
   } finally {
     scanProcessing = false;
-    if (!scannerOpen.value) queuedScanCode = "";
+    if (!scannerOpen.value) queuedScanCodes.length = 0;
   }
 }
 
@@ -1091,6 +919,7 @@ watch(
       reviewError.value = "";
       submitting.value = false;
       confirmClearOpen.value = false;
+      confirmDiscardOpen.value = false;
       scannerFeedback.value = "";
       initializeFromProps();
       return;
@@ -1098,6 +927,7 @@ watch(
     closeScanner();
     reviewOpen.value = false;
     confirmClearOpen.value = false;
+    confirmDiscardOpen.value = false;
     reviewError.value = "";
     submitting.value = false;
     clearPendingSearchTimer();
@@ -1105,11 +935,29 @@ watch(
   { immediate: true },
 );
 
-function requestClose() {
-  if (submitting.value) return;
+function hasUnsavedOperations() {
+  return inLines.value.length > 0 || outLines.value.length > 0 || countEntries.value.length > 0;
+}
+
+function guardClose() {
+  if (submitting.value) return false;
+  if (hasUnsavedOperations()) {
+    confirmDiscardOpen.value = true;
+    return false;
+  }
+  return true;
+}
+
+function finishClose() {
   closeScanner();
   reviewOpen.value = false;
   emit("close");
+}
+
+
+function confirmDiscardClose() {
+  confirmDiscardOpen.value = false;
+  finishClose();
 }
 
 // ====== 审核与提交 ======
@@ -1119,7 +967,11 @@ function openReview() {
   reviewReason.value = opsMode.value === "out" ? localize("Salida móvil") : "";
   reviewReference.value = "";
   reviewNote.value = "";
-  submitRequestId = newRequestId(`mobile-inv-${opsMode.value}`);
+  const signature = operationSignature();
+  if (!submitRequestId || submitRequestKey !== signature) {
+    submitRequestId = newRequestId(`mobile-inv-${opsMode.value}`);
+    submitRequestKey = signature;
+  }
   reviewOpen.value = true;
 }
 
@@ -1223,9 +1075,10 @@ async function submitReview() {
         unchanged,
       });
       countEntries.value = [];
-      persistCountDraft();
+      flushCountDraft();
     }
     submitRequestId = "";
+    submitRequestKey = "";
     showToast(successMessage, "success");
     emit("completed", { mode: prefix, data });
     emit("close");
@@ -1240,5 +1093,6 @@ async function submitReview() {
 
 onUnmounted(() => {
   clearPendingSearchTimer();
+  if (persistDraftTimer) flushCountDraft();
 });
 </script>

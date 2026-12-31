@@ -1,10 +1,20 @@
 import { ref } from "vue";
 import { apiFetch, formatApiError } from "../utils/api";
-import { localize } from "./useI18n";
+import { localize, localizeTemplate } from "./useI18n";
 import { localeDateTime } from "../utils/date";
 import { lineAmountCents } from "../utils/pos/calc";
 import { normalizeQty } from "../utils/quantity";
 import { formatMoney, toMoney } from "../utils/money";
+import {
+  checkPagoMovilReference,
+  hasLocalPagoMovilReference,
+  rememberLocalPagoMovilReference,
+  validatePagoMovilReference,
+} from "../utils/pagoMovil";
+import {
+  customChannelLabels,
+  selectedCustomReferenceChannel,
+} from "../utils/paymentChannels";
 
 /**
  * POS 结账确认流程：价格/低于成本授权校验、落单请求、税控开票、
@@ -51,8 +61,13 @@ export function usePosCheckoutConfirm({
   totalPaidUsd,
   totalTaxUsd,
   totalUsd,
+  customChannels = ref([]),
 }) {
 const printData = ref(null);
+const pagoMovilVerifyVisible = ref(false);
+const pagoMovilVerifyError = ref("");
+const pendingPagoMovilApproval = ref(null);
+const pagoMovilPrechecking = ref(false);
 const belowCostModalVisible = ref(false); // 低于成本价授权弹窗
 const belowCostApprovalError = ref("");
 const priceApprovalVisible = ref(false);
@@ -72,6 +87,23 @@ const handleBelowCostApproval = (approvalPin) => {
     skipBelowCostCheck: true,
     belowCostPin: approvalPin || null,
   });
+};
+
+const closePagoMovilVerify = () => {
+  if (isSubmitting.value) return;
+  pagoMovilVerifyVisible.value = false;
+  pagoMovilVerifyError.value = "";
+  pendingPagoMovilApproval.value = null;
+  checkoutError.value = "";
+};
+
+const confirmPagoMovilVerify = () => {
+  if (isSubmitting.value) return;
+  pagoMovilVerifyVisible.value = false;
+  pagoMovilVerifyError.value = "";
+  const pending = pendingPagoMovilApproval.value || {};
+  pendingPagoMovilApproval.value = null;
+  return confirmAndPrint({ ...pending, pagoMovilVerifyConfirmed: true });
 };
 
 const closePriceApproval = () => {
@@ -113,6 +145,9 @@ async function confirmAndPrint(approval = null) {
   const isApproval = Boolean(approval && approval.isApproval === true);
   const skipPriceCheck = isApproval && Boolean(approval.skipPriceCheck);
   const skipBelowCostCheck = isApproval && Boolean(approval.skipBelowCostCheck);
+  const pagoMovilVerifyConfirmed = Boolean(
+    approval && approval.pagoMovilVerifyConfirmed === true,
+  );
   const belowCostPin = isApproval ? (approval.belowCostPin || null) : null;
   const pricePin = isApproval ? (approval.pricePin || null) : null;
   const priceReason = isApproval ? (approval.priceReason || "") : "";
@@ -189,6 +224,68 @@ async function confirmAndPrint(approval = null) {
     return;
   }
 
+  // 自定义支付渠道要求参考号时，参考号必填（提交与离线队列同一口径）。
+  const customRefChannel = selectedCustomReferenceChannel(
+    customChannels.value,
+    paymentSplit.value,
+  );
+  if (customRefChannel && !String(paymentReference.value || "").trim()) {
+    const message = localize("Indique la referencia para el canal seleccionado.");
+    checkoutError.value = message;
+    showToast(message, "error");
+    return;
+  }
+
+  // Pago Móvil 专用门禁：必填参考号 → 本机离线防重 → 后端预检 → 人工核验确认。
+  // 其他支付方式完全不受影响（参考号仍可选）；核验只记录收银员确认，不接银行接口。
+  const pagoMovilAmountBs = Number(paymentSplit.value?.pagoMovil) || 0;
+  const usesPagoMovil = pagoMovilAmountBs > 0.005;
+  let pagoMovilNormalized = "";
+  if (usesPagoMovil) {
+    const refCheck = validatePagoMovilReference(paymentReference.value);
+    if (!refCheck.valid) {
+      const message = localize(refCheck.message);
+      checkoutError.value = message;
+      showToast(message, "error");
+      return;
+    }
+    pagoMovilNormalized = refCheck.normalized;
+    const localHit = hasLocalPagoMovilReference(pagoMovilNormalized);
+    if (localHit) {
+      const base = localize(
+        "Esta referencia ya se registró en este equipo. Revise antes de continuar.",
+      );
+      const message = localHit.order_no ? `${base} (${localHit.order_no})` : base;
+      checkoutError.value = message;
+      showToast(message, "error");
+      return;
+    }
+    if (pagoMovilPrechecking.value) return;
+    pagoMovilPrechecking.value = true;
+    let serverCheck = null;
+    try {
+      serverCheck = await checkPagoMovilReference(paymentReference.value);
+    } finally {
+      pagoMovilPrechecking.value = false;
+    }
+    if (serverCheck?.duplicate) {
+      const orderNo = serverCheck.order?.order_no || "";
+      const message = localizeTemplate(
+        "Referencia de Pago Móvil ya usada en el pedido {order_no}.",
+        { order_no: orderNo },
+      );
+      checkoutError.value = message;
+      showToast(message, "error");
+      return;
+    }
+    if (!pagoMovilVerifyConfirmed) {
+      pendingPagoMovilApproval.value = approval ? { ...approval } : null;
+      pagoMovilVerifyError.value = "";
+      pagoMovilVerifyVisible.value = true;
+      return;
+    }
+  }
+
   // 所有前置校验通过后，才进入“处理中”。遮罩用中性色，
   // 绿色只留给后端成功后的成功对勾。
   isProcessingCheckout.value = true;
@@ -222,6 +319,7 @@ async function confirmAndPrint(approval = null) {
       client_rif:
         (quoteClientRif.value || selectedClientDetails.value?.rif_or_cedula || "").trim() || null,
       payment_reference: paymentReference.value,
+      pago_movil_verified: usesPagoMovil && pagoMovilVerifyConfirmed,
       payment_splits: { ...split },
       igtf_amount: toMoney(igtfAmountUsd.value),
       items: normalizedItems,
@@ -306,6 +404,10 @@ async function confirmAndPrint(approval = null) {
         igtf_usd: 0,
         payment_method: "OFFLINE",
         payment_splits: { ...paymentSplit.value },
+        custom_payment_channels: customChannelLabels(
+          customChannels.value,
+          paymentSplit.value,
+        ),
         items: offlineSnapshot,
         offline_pending: true,
         offline_note: `PENDIENTE DE SINCRONIZAR · ${offlineData.order_no || ""}`,
@@ -313,6 +415,13 @@ async function confirmAndPrint(approval = null) {
       autoPrintReceipt(offlinePrint).catch((err) => {
         console.warn("离线小票打印失败:", err);
       });
+
+      if (usesPagoMovil && pagoMovilNormalized) {
+        rememberLocalPagoMovilReference(
+          pagoMovilNormalized,
+          offlineData.order_no || "",
+        );
+      }
 
       emit("clear-cart");
       paymentSplit.value = { cardPos: 0, biopago: 0, pagoMovil: 0, cashBs: 0, cashUsd: 0 };
@@ -501,7 +610,18 @@ async function confirmAndPrint(approval = null) {
         fiscalDoc?.total_bs ?? data.total_bs ?? totalUsd.value * (props.bcvRate || 0),
       ),
       payment: { ...paymentSplit.value },
+      custom_payment_channels:
+        data.custom_payment_channels ||
+        customChannelLabels(customChannels.value, paymentSplit.value),
       reference: paymentReference.value,
+      reference_verified: usesPagoMovil && pagoMovilVerifyConfirmed,
+      reference_verified_by: usesPagoMovil
+        ? props.currentUser?.username || ""
+        : "",
+      pago_movil_verified: usesPagoMovil && pagoMovilVerifyConfirmed,
+      pago_movil_verified_by: usesPagoMovil
+        ? props.currentUser?.username || ""
+        : "",
     };
 
     if (!fiscalIssueFailed) {
@@ -531,6 +651,10 @@ async function confirmAndPrint(approval = null) {
         changeUsd,
         changeBs: Math.round(changeUsd * Number(props.bcvRate || 0) * 100) / 100,
       });
+    }
+
+    if (usesPagoMovil && pagoMovilNormalized) {
+      rememberLocalPagoMovilReference(pagoMovilNormalized, data.order_no || "");
     }
 
     // ============ 核心：结账成功后的终极清空逻辑 ============
@@ -589,6 +713,10 @@ async function confirmAndPrint(approval = null) {
 
   return {
     printData,
+    pagoMovilVerifyVisible,
+    pagoMovilVerifyError,
+    closePagoMovilVerify,
+    confirmPagoMovilVerify,
     belowCostModalVisible,
     belowCostApprovalError,
     priceApprovalVisible,

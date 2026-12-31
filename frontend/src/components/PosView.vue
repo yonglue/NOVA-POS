@@ -215,6 +215,7 @@
           :fiscalCheckout="isFiscalCheckout"
           :clientRif="quoteClientRif || selectedClientDetails?.rif_or_cedula || ''"
           :checkoutError="checkoutError"
+          :customChannels="customChannels"
           @update:primaryCurrency="primaryCurrency = $event"
           @update:paymentSplit="applyPaymentSplit"
           @checkout="confirmAndPrint"
@@ -432,6 +433,18 @@
     @confirm="handlePriceApproval"
   />
 
+  <!-- Pago Móvil 人工核验确认：确认参考号/金额/付款人后提交 -->
+  <PagoMovilVerifyModal
+    :visible="pagoMovilVerifyVisible"
+    :reference="paymentReference"
+    :amount-bs="Number(paymentSplit.pagoMovil) || 0"
+    :amount-usd="(Number(paymentSplit.pagoMovil) || 0) / (Number(bcvRate) || 1)"
+    :loading="isSubmitting"
+    :error="pagoMovilVerifyError"
+    @cancel="closePagoMovilVerify"
+    @confirm="confirmPagoMovilVerify"
+  />
+
   <!-- 结账成功提示动画 -->
 
     <!-- 逾期应收看板 -->
@@ -540,6 +553,8 @@ import {
 import ConfirmDialog from "./ConfirmDialog.vue";
 import ApprovalPasswordModal from "./ApprovalPasswordModal.vue";
 import PosPriceApprovalModal from "./pos/PosPriceApprovalModal.vue";
+import PagoMovilVerifyModal from "./pos/PagoMovilVerifyModal.vue";
+import { fetchPaymentChannels } from "../utils/paymentChannels";
 import BaseModal from "./ui/BaseModal.vue";
 import PosHelpModal from "./pos/PosHelpModal.vue";
 const PosHistoryModal = defineAsyncComponent(() => import("./pos/PosHistoryModal.vue"));
@@ -750,6 +765,16 @@ const paymentSplit = ref({
   cashUsd: 0,
 });
 
+// 收银台动态支付渠道（Cashea 等），打开收款面板时刷新，后台配置后无需重载页面。
+const customChannels = ref([]);
+const loadCustomChannels = async () => {
+  try {
+    customChannels.value = await fetchPaymentChannels();
+  } catch {
+    // 配置接口暂时不可用不影响原有五种支付方式
+  }
+};
+
 // PosPaymentPanel 通过 update:paymentSplit 回传新的分账金额；原地合并保持对象引用不变，
 // 避免替换整个对象导致子组件内部依赖 props.paymentSplit 的输入/焦点状态被打断。
 const applyPaymentSplit = (next) => {
@@ -757,6 +782,9 @@ const applyPaymentSplit = (next) => {
   Object.assign(paymentSplit.value, next);
 };
 const checkoutModalVisible = ref(false);
+watch(checkoutModalVisible, (open) => {
+  if (open) loadCustomChannels();
+});
 const lastFocusBeforeCheckout = ref(null);
 const isSubmitting = ref(false);
 const isProcessingCheckout = ref(false);
@@ -1144,6 +1172,10 @@ const {
   belowCostApprovalError,
   priceApprovalVisible,
   priceApprovalError,
+  pagoMovilVerifyVisible,
+  pagoMovilVerifyError,
+  closePagoMovilVerify,
+  confirmPagoMovilVerify,
   closeBelowCostModal,
   handleBelowCostApproval,
   closePriceApproval,
@@ -1190,6 +1222,7 @@ const {
   totalPaidUsd,
   totalTaxUsd,
   totalUsd,
+  customChannels,
 });
 
 const { openCheckoutPanel, closeCheckoutPanel, handleCheckout } = usePosCheckoutFlow({

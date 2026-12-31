@@ -54,9 +54,88 @@
         <AppButton variant="ghost" size="md" :icon="XCircle" @click="resetFilters">
           {{ tExt.resetBtn }}
         </AppButton>
+        <AppButton variant="secondary" size="md" :icon="Shuffle" @click="openSpotChecks">
+          {{ $tv("Muestra aleatoria") }}
+        </AppButton>
         <AppButton variant="secondary" size="md" :icon="Download" :loading="exporting" @click="exportAuditLogsCsv">
           {{ tExt.exportBtn }}
         </AppButton>
+      </div>
+    </div>
+
+    <div
+      v-if="spotVisible"
+      class="bg-surface rounded-xl border border-line/80 shadow-xs p-4 space-y-3"
+      data-testid="audit-spot-panel"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-black text-primary">{{ $tv("Muestra aleatoria") }}</h3>
+          <p class="mt-0.5 text-xs text-muted">
+            {{ $tv("El sistema elige pedidos o turnos al azar para revisarlos; cada resultado queda registrado.") }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseSelect
+            v-model="spotType"
+            :options="[
+              { label: $tv('Pedidos'), value: 'ORDER' },
+              { label: $tv('Turnos de caja'), value: 'SHIFT' },
+            ]"
+            class="w-36"
+          />
+          <AppButton variant="secondary" size="sm" :loading="spotLoading" data-testid="audit-spot-refresh" @click="loadSpotSample">
+            {{ $tv("Otra muestra") }}
+          </AppButton>
+          <AppButton variant="ghost" size="sm" :icon="XCircle" @click="spotVisible = false">
+            {{ $tv("Cerrar") }}
+          </AppButton>
+        </div>
+      </div>
+      <p v-if="spotError" class="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-bold text-danger">{{ spotError }}</p>
+      <div v-else-if="!spotLoading && !spotItems.length" class="rounded-lg border border-dashed border-line px-4 py-5 text-center text-xs text-muted">
+        {{ $tv("No hay registros en el período para tomar una muestra.") }}
+      </div>
+      <div v-else class="grid gap-2 md:grid-cols-2">
+        <div
+          v-for="item in spotItems"
+          :key="`${item.target_type}-${item.id}`"
+          class="rounded-lg border border-line bg-surface-raised px-3 py-2.5"
+          :data-testid="`audit-spot-item-${item.target_type}-${item.id}`"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <p class="truncate text-sm font-black text-primary">#{{ item.order_no || item.id }}</p>
+              <p class="mt-0.5 truncate text-[11px] text-muted">
+                {{ item.created_at }} · {{ item.operator || "—" }}
+                <template v-if="item.target_type === 'SHIFT'">
+                  · {{ item.status }} · {{ $tv("Diferencia") }} {{ formatMoney(item.difference_usd || 0) }}
+                </template>
+              </p>
+            </div>
+            <span class="shrink-0 font-mono text-sm font-black text-primary">{{ formatMoney(item.total_usd || 0) }}</span>
+          </div>
+          <div v-if="item.flags?.length" class="mt-1.5 flex flex-wrap gap-1">
+            <span
+              v-for="flag in item.flags"
+              :key="flag"
+              class="rounded bg-warning/10 px-1.5 py-0.5 text-[10px] font-bold text-warning"
+            >
+              {{ spotFlagLabel(flag) }}
+            </span>
+          </div>
+          <div v-if="item.reviewed" class="mt-2 text-[11px] font-bold text-success" data-testid="audit-spot-reviewed">
+            {{ item.reviewed === "ISSUE" ? $tv("Observación registrada") : $tv("Revisado: conforme") }}
+          </div>
+          <div v-else class="mt-2 flex items-center gap-2">
+            <AppButton variant="secondary" size="xs" :loading="spotSavingKey === `${item.target_type}-${item.id}`" @click="recordSpotCheck(item, 'OK')">
+              {{ $tv("Conforme") }}
+            </AppButton>
+            <AppButton variant="ghost" size="xs" :disabled="spotSavingKey === `${item.target_type}-${item.id}`" @click="reportSpotIssue(item)">
+              {{ $tv("Observación") }}
+            </AppButton>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -233,6 +312,7 @@
 import {
   AlertTriangle,
   Download,
+  Shuffle,
   XCircle,
   ChevronRight,
 } from "lucide-vue-next";
@@ -253,6 +333,7 @@ import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
 import { useExports } from "../composables/useExports";
 import { apiFetch } from "../utils/api";
+import { formatMoney } from "../utils/money";
 import { ACTION_LABELS } from "./auditLogActionLabels";
 import { formatAuditDetail } from "../utils/auditDetails";
 
@@ -280,6 +361,91 @@ const exporting = ref(false);
 // 现代提示弹窗状态
 const warningModalVisible = ref(false);
 const warningMessage = ref("");
+
+// 审计随机抽查
+const spotVisible = ref(false);
+const spotType = ref("ORDER");
+const spotItems = ref([]);
+const spotLoading = ref(false);
+const spotError = ref("");
+const spotSavingKey = ref("");
+const SPOT_FLAGS = {
+  DISCOUNT: "Descuento manual",
+  MIXED_PAYMENT: "Pago mixto",
+  REFUNDED: "Pedido reembolsado",
+  NOT_PAID: "Pago pendiente",
+  PM_UNVERIFIED: "Pago Móvil sin verificar",
+  TRASPASO: "Cierre parcial (traspaso)",
+  DIFFERENCE: "Diferencia de caja",
+  OPEN: "Turno abierto",
+  FLOAT_PENDING: "Fondo pendiente",
+};
+const spotFlagLabel = (flag) => localize(SPOT_FLAGS[flag] || flag);
+
+async function loadSpotSample() {
+  spotLoading.value = true;
+  spotError.value = "";
+  try {
+    const res = await apiFetch(
+      `/api/audit/spot-checks/sample?target_type=${spotType.value}&count=5&days=30`,
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    spotItems.value = (data.items || []).map((item) => ({ ...item, reviewed: "" }));
+  } catch (e) {
+    spotError.value = e?.message || localize("No se pudo obtener la muestra.");
+    spotItems.value = [];
+  } finally {
+    spotLoading.value = false;
+  }
+}
+
+function openSpotChecks() {
+  spotVisible.value = true;
+  if (!spotItems.value.length) loadSpotSample();
+}
+
+async function recordSpotCheck(item, result, notes = "") {
+  const key = `${item.target_type}-${item.id}`;
+  if (spotSavingKey.value) return;
+  spotSavingKey.value = key;
+  spotError.value = "";
+  try {
+    const res = await apiFetch("/api/audit/spot-checks", {
+      method: "POST",
+      body: JSON.stringify({
+        target_type: item.target_type,
+        target_id: item.id,
+        result,
+        notes,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail || `HTTP ${res.status}`);
+    }
+    item.reviewed = result;
+    logsQuery.refetch();
+  } catch (e) {
+    spotError.value = e?.message || localize("No se pudo registrar la revisión.");
+  } finally {
+    spotSavingKey.value = "";
+  }
+}
+
+function reportSpotIssue(item) {
+  const notes = window.prompt(localize("Explique la observación encontrada:"), "");
+  if (notes === null) return;
+  if (!String(notes).trim()) {
+    spotError.value = localize("Explique la observación encontrada.");
+    return;
+  }
+  recordSpotCheck(item, "ISSUE", String(notes).trim());
+}
+
+watch(spotType, () => {
+  if (spotVisible.value) loadSpotSample();
+});
 
 
 const tExt = computed(() => {

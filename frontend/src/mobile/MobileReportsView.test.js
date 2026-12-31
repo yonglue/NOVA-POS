@@ -1,4 +1,4 @@
-import { defineComponent, h, nextTick, shallowRef } from "vue";
+import { defineComponent, h, nextTick, ref, shallowRef } from "vue";
 import { flushPromises, mount } from "@vue/test-utils";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ vi.mock("../composables/useI18n", () => ({
   localize: (value) => value,
   localizeReactive: (source) => source,
   getLanguage: () => "es",
-  useI18n: () => ({ currentLang: { value: "es" } }),
+  useI18n: () => ({ currentLang: ref("es") }),
 }));
 
 import { apiFetch } from "../utils/api";

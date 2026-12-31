@@ -156,6 +156,44 @@ test.describe('离线队列 (IndexedDB 底层)', () => {
     })
   })
 
+  test('移动端快照按数量裁剪，只保留最新记录', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const db = await import('/src/offline/db.js')
+      await db.clearAll()
+      for (let i = 0; i < 5; i++) {
+        await db.putMobileSnapshot(`snap-${i}`, { i })
+        await new Promise((resolve) => setTimeout(resolve, 5))
+      }
+      const removed = await db.pruneMobileSnapshots({ maxEntries: 3, maxAgeMs: 24 * 60 * 60 * 1000 })
+      const rows = await db.getAllMobileSnapshots()
+      return { removed, keys: rows.map((row) => row.key).sort() }
+    })
+
+    expect(result.removed).toBe(2)
+    expect(result.keys).toEqual(['snap-2', 'snap-3', 'snap-4'])
+  })
+
+  test('退出登录清理只读缓存时保留待同步回款和离线订单', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const db = await import('/src/offline/db.js')
+      await db.clearAll()
+      await db.putMobileSnapshot('cache-key', { ok: true })
+      await db.putParts([{ id: 1, name: 'Cached' }])
+      await db.putOrder({ local_id: 'ORDER-1' })
+      await db.putMobilePayment({ request_id: 'PAY-1', payload: { amount: 1 } })
+
+      await db.clearMobileReadCache()
+      return {
+        snapshots: (await db.getAllMobileSnapshots()).length,
+        parts: (await db.getAllParts()).length,
+        orders: (await db.getAllOrders()).length,
+        payments: (await db.getAllMobilePayments()).length,
+      }
+    })
+
+    expect(result).toEqual({ snapshots: 0, parts: 0, orders: 1, payments: 1 })
+  })
+
   test('旧版全局 IndexedDB 被清理', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const legacyName = 'tostiyk_offline'

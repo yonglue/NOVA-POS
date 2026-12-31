@@ -14,6 +14,7 @@ from app.models import (
     OrderRefundRecord,
 )
 from app.services import fx
+from app.services.shifts import movement_category_label
 
 
 def _display(dt: Optional[datetime], *, utc: bool = False) -> tuple[str, str]:
@@ -156,13 +157,17 @@ def build_shift_flow(session: Session, shift: CashRegisterSession) -> dict:
         sign = 1 if (movement.movement_type or "CASH_IN").upper() == "CASH_IN" else -1
         amount = _num(movement.amount)
         is_bs = (movement.currency or "USD").upper() in ("BS", "VES")
+        category_code = (movement.category or "").strip().upper()
+        category_label = movement_category_label(category_code) if category_code else ""
+        detail = " · ".join(part for part in (category_label, movement.notes) if part)
         rows.append(
             {
                 "time": time_text,
                 "sort": sort_key,
                 "type": "ENTRADA" if sign > 0 else "SALIDA",
                 "reference": movement.reference or movement.created_by or "",
-                "detail": movement.notes or "Movimiento de efectivo",
+                "category": category_code,
+                "detail": detail or "Movimiento de efectivo",
                 "operator": movement.created_by or shift.operator,
                 "usd": 0 if is_bs else sign * amount,
                 "bs": sign * amount if is_bs else 0,

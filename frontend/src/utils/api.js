@@ -214,8 +214,26 @@ export const clearApiCache = async () => {
   }
 };
 
+// 由应用层注入的“只读缓存”清理钩子（移动端快照/商品缓存），
+// 用依赖注入避免 api.js 反向依赖 offline/db.js。
+let _authReadCacheCleaner = null;
+export const setAuthReadCacheCleaner = (fn) => {
+  _authReadCacheCleaner = typeof fn === "function" ? fn : null;
+};
+
 /** 清理本地登录态；仅由“确认失效”或主动退出调用 */
 export const clearAuthStorage = () => {
+  // 必须在移除 current_user 之前触发：离线库按当前账号作用域命名。
+  const hadSession =
+    !!getToken() ||
+    authStorage.getItem(AUTH_LOGGED_IN_KEY) === "true" ||
+    !!authStorage.getItem(AUTH_CURRENT_USER_KEY);
+  if (hadSession && _authReadCacheCleaner) {
+    try {
+      const result = _authReadCacheCleaner();
+      if (result && typeof result.catch === "function") void result.catch(() => {});
+    } catch (e) {}
+  }
   for (const key of [
     AUTH_TOKEN_KEY,
     AUTH_LOGGED_IN_KEY,

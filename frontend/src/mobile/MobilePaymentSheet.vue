@@ -4,7 +4,8 @@
     :title="labels.title"
     :close-disabled="submitting"
     body-class="space-y-3 px-4 py-4"
-    @close="close"
+    :before-close="guardClose"
+    @close="emit('close')"
   >
     <template #subtitle>
       <p class="mt-0.5 truncate text-sm font-bold text-primary">{{ client?.name }}</p>
@@ -137,6 +138,16 @@
       </MobileButton>
     </template>
   </MobileBottomSheet>
+
+  <MobileConfirmDialog
+    :visible="confirmDiscard"
+    :title="$tv('Cambios sin guardar')"
+    :message="$tv('Hay cambios sin guardar. ¿Descartar?')"
+    :cancel-text="$tv('Cancelar')"
+    :confirm-text="$tv('Descartar')"
+    @cancel="confirmDiscard = false"
+    @confirm="confirmDiscardClose"
+  />
 </template>
 
 <script setup>
@@ -158,6 +169,7 @@ import { getOfflineScope } from "../offline/db";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -209,6 +221,8 @@ const isOnline = isMobileOnline;
 const submitting = ref(false);
 const errorMessage = ref("");
 const form = ref(emptyForm());
+const confirmDiscard = ref(false);
+const initialSnapshot = ref("");
 
 const contextQuery = useQuery({
   queryKey: computed(() => ["mobile", "payment-context", props.client?.id || null]),
@@ -295,8 +309,35 @@ function setCurrency(currency) {
   }
 }
 
-function close() {
-  if (submitting.value) return;
+function paymentSnapshot() {
+  const current = form.value;
+  return JSON.stringify({
+    amount: current.amount,
+    currency: current.currency,
+    payment_method: current.payment_method,
+    bcv_rate: current.bcv_rate,
+    reference_no: current.reference_no,
+    notes: current.notes,
+    target_order_id: current.target_order_id ?? null,
+  });
+}
+
+const isDirty = computed(
+  () => Boolean(initialSnapshot.value) && paymentSnapshot() !== initialSnapshot.value,
+);
+
+function guardClose() {
+  if (submitting.value) return false;
+  if (isDirty.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
   emit("close");
 }
 
@@ -377,7 +418,6 @@ async function submit() {
     form.value = emptyForm();
     emit("close");
   } catch (error) {
-    console.error(error);
     if (getOfflineScope() !== scope) return;
     markMobileNetworkDown();
     try {
@@ -393,7 +433,6 @@ async function submit() {
       form.value = emptyForm();
       emit("close");
     } catch (queueError) {
-      console.error(queueError);
       errorMessage.value = localize("No se pudo registrar el cobro.");
     }
   } finally {
@@ -404,9 +443,14 @@ async function submit() {
 watch(
   () => props.open,
   (open) => {
-    if (!open) return;
+    if (!open) {
+      confirmDiscard.value = false;
+      return;
+    }
     errorMessage.value = "";
+    confirmDiscard.value = false;
     form.value = emptyForm();
+    initialSnapshot.value = paymentSnapshot();
   },
   { immediate: true },
 );

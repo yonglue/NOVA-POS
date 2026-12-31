@@ -9,18 +9,18 @@
       tabindex="-1"
       class="mobile-detail-sheet fixed inset-0 z-[var(--mobile-z-detail-sheet)] flex touch-pan-y flex-col outline-none"
       :class="immersive ? 'bg-black' : 'bg-surface-raised'"
-      :style="{
+      :style="[viewportFrame, {
         transform: `translateX(${swipeX}px)`,
         transition: isSwiping ? 'none' : 'transform 0.18s cubic-bezier(0.16, 1, 0.3, 1)',
         boxShadow: swipeX > 0 ? '-5px 0 15px rgba(0, 0, 0, 0.1)' : 'none',
-      }"
+      }]"
       @touchstart.passive="onTouchStart"
       @touchmove="onTouchMove"
       @touchend.passive="onTouchEnd"
       @touchcancel.passive="onTouchCancel"
       @keydown.esc.stop.prevent="emitClose"
     >
-      <header v-if="!immersive" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-3 pb-2 pt-[calc(8px+env(safe-area-inset-top))]" @click="onHeaderClick">
+      <header v-if="!immersive" class="flex shrink-0 items-center gap-2 border-b border-line bg-surface px-4 pb-2 pt-[calc(8px+env(safe-area-inset-top))]" @click="onHeaderClick">
         <MobileIconButton :aria-label="$tv('Volver')" @click="emitClose">
           <ArrowLeft :size="20" />
         </MobileIconButton>
@@ -41,7 +41,7 @@
 
       <div
         v-if="$slots.footer"
-        class="shrink-0 border-t border-line bg-surface px-3 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom))]"
+        class="shrink-0 border-t border-line bg-surface px-4 pt-2.5 pb-[calc(12px+env(safe-area-inset-bottom))]"
       >
         <slot name="footer" />
       </div>
@@ -53,7 +53,7 @@
 import { ref, watch, nextTick, onUnmounted, onDeactivated } from "vue";
 import { ArrowLeft } from "lucide-vue-next";
 import MobileIconButton from "./MobileIconButton.vue";
-import { lockMobileScroll, useMobileBack } from "./overlay";
+import { lockMobileScroll, useDialogFocusTrap, useMobileBack, useVisualViewportFrame } from "./overlay";
 
 // 移动端全屏详情壳：统一返回头、右滑返回手势、头部操作插槽和固定底栏
 // 左边缘区域留给 iOS/Android 系统返回手势，自定义右滑只响应该区域之外的拖动，
@@ -69,11 +69,15 @@ const props = defineProps({
   bodyClass: { type: String, default: "" },
   // 沉浸式全屏：隐藏标准顶栏，内容铺满整个视口（全屏扫码等场景）。
   immersive: { type: Boolean, default: false },
+  // 返回/关闭前校验：返回 false 时保留当前弹层与返回栈标记（用于未保存确认等）。
+  beforeClose: { type: Function, default: null },
 });
 const emit = defineEmits(["close"]);
 
 const sheetEl = ref(null);
 const bodyEl = ref(null);
+const { frame: viewportFrame } = useVisualViewportFrame();
+useDialogFocusTrap(sheetEl, () => props.open);
 const swipeX = ref(0);
 const isSwiping = ref(false);
 let tracking = false;
@@ -87,10 +91,16 @@ function resetSwipe() {
   swipeX.value = 0;
 }
 
+function guardedClose() {
+  if (props.beforeClose && props.beforeClose() === false) return false;
+  emit("close");
+  return undefined;
+}
+
 function emitClose() {
   if (!props.open) return;
   resetSwipe();
-  emit("close");
+  guardedClose();
 }
 
 function onHeaderClick(event) {
@@ -103,6 +113,18 @@ function onHeaderClick(event) {
   if (!el || el.scrollTop <= 0) return;
   el.scrollTo({ top: 0, behavior: "smooth" });
 }
+
+function getScrollTop() {
+  return bodyEl.value?.scrollTop || 0;
+}
+
+function setScrollTop(top) {
+  const el = bodyEl.value;
+  if (!el) return;
+  el.scrollTop = Math.max(0, Number(top) || 0);
+}
+
+defineExpose({ getScrollTop, setScrollTop });
 
 const isFormTarget = (target) =>
   target instanceof Element &&
@@ -160,7 +182,9 @@ watch(
 );
 
 useMobileBack(() => props.open, () => {
-  emitClose();
+  if (!props.open) return;
+  resetSwipe();
+  return guardedClose();
 });
 
 onDeactivated(() => {

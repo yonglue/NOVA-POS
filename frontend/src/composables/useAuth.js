@@ -15,8 +15,13 @@ import {
   AUTH_EXPIRED_EVENT,
   AUTH_LOGGED_IN_KEY,
   AUTH_USERNAME_KEY,
+  setAuthReadCacheCleaner,
 } from "../utils/api";
+import { clearMobileReadCache } from "../offline/db";
 import { useI18n, t as translate, localize } from "./useI18n";
+
+// 退出登录/会话失效时只清理只读快照与商品缓存；待同步回款队列保留在原账号库里。
+setAuthReadCacheCleaner(() => clearMobileReadCache());
 
 const EMPTY_USER = { username: "", role: "staff", permissions: [] };
 

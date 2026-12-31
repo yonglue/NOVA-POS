@@ -23,6 +23,7 @@ from app.i18n import t
 from app.services.receivables import business_today, overdue_summary
 
 from app.routers.pos_held_orders import router as pos_held_orders_router
+from app.routers.payment_channels import router as payment_channels_router
 from app.routers.pos_order_history import router as pos_order_history_router
 from app.routers.pos_orders import router as pos_orders_router
 from app.routers.pos_refunds import router as pos_refunds_router
@@ -31,6 +32,7 @@ from app.routers.pos_shifts import router as pos_shifts_router
 
 
 router = APIRouter(tags=["POS 收银"])
+router.include_router(payment_channels_router)
 router.include_router(pos_orders_router)
 router.include_router(pos_held_orders_router)
 router.include_router(pos_order_history_router)

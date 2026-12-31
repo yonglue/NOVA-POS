@@ -2,11 +2,13 @@
   <MobileDetailSheet
     :open="open"
     :title="sheetTitle"
-    body-class="px-4 pb-4 pt-3"
-    @close="$emit('close')"
+    body-class="p-4"
+    :before-close="guardClose"
+    @close="emit('close')"
   >
     <template v-if="canViewHistory" #actions>
       <MobileIconButton
+        tone="outline"
         v-if="activeTab === 'history'"
         :aria-label="labels.refresh"
         :disabled="historyLoading"
@@ -77,7 +79,7 @@
             >
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-xs font-bold text-primary">{{ part.name }}</span>
-                <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }}<template v-if="part.category"> · {{ part.category }}</template></span>
+                <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }}<template v-if="part.category"> · {{ displayProductCategory(part.category, $tv("General")) }}</template></span>
               </span>
               <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
               <Plus :size="15" class="shrink-0 text-muted" />
@@ -102,7 +104,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0 flex-1">
                 <p class="break-words text-sm font-bold text-primary">{{ row.part.name }}</p>
-                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ row.part.code }}<template v-if="row.part.category"> · {{ row.part.category }}</template></p>
+                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ row.part.code }}<template v-if="row.part.category"> · {{ displayProductCategory(row.part.category, $tv("General")) }}</template></p>
               </div>
               <MobileIconButton
                 :aria-label="$tv('Quitar')"
@@ -162,136 +164,33 @@
       </template>
 
       <!-- ========== 按分类批量调价 ========== -->
-      <template v-else-if="activeTab === 'massive'">
-        <section class="space-y-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-          <div>
-            <label for="mobile-price-massive-category" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.massiveCategory }}</label>
-            <select
-              id="mobile-price-massive-category"
-              v-model="massive.category"
-              class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent"
-              data-testid="mobile-price-massive-category"
-            >
-              <option v-for="opt in categoryOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="mobile-price-massive-type" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.massiveType }}</label>
-            <select
-              id="mobile-price-massive-type"
-              v-model="massive.type"
-              class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-bold text-primary outline-none focus:border-accent"
-              data-testid="mobile-price-massive-type"
-            >
-              <option value="percent">{{ labels.typePercent }}</option>
-              <option value="fixed">{{ labels.typeFixed }}</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="mobile-price-massive-value" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.massiveValue }}</label>
-            <input
-              id="mobile-price-massive-value"
-              v-model="massive.value"
-              type="text"
-              inputmode="decimal"
-              autocomplete="off"
-              placeholder="0"
-              class="mt-1 h-11 w-full rounded-xl border bg-surface px-3 text-right font-mono text-sm font-bold tabular-nums text-success outline-none focus:border-accent"
-              :class="massiveValueError ? 'border-danger' : 'border-line'"
-              data-testid="mobile-price-massive-value"
-            />
-            <p v-if="massiveValueError" class="mt-1 text-[11px] font-semibold text-danger">{{ massiveValueError }}</p>
-          </div>
-
-          <div class="flex items-center justify-between gap-2 rounded-xl bg-surface-raised px-3 py-2.5">
-            <span class="text-[11px] font-semibold text-secondary">{{ labels.affected }}</span>
-            <span class="font-mono text-sm font-black tabular-nums text-primary" data-testid="mobile-price-massive-count">
-              <Loader2 v-if="affectedLoading" :size="14" class="inline animate-spin text-muted" />
-              <template v-else-if="affectedError">—</template>
-              <template v-else-if="affectedCount !== null">{{ affectedCount }}</template>
-              <template v-else>—</template>
-            </span>
-          </div>
-          <p v-if="affectedError" class="text-center text-[11px] font-semibold text-danger">{{ affectedError }}</p>
-          <p v-if="categoriesError" class="text-center text-[11px] font-semibold text-danger">{{ categoriesError }}</p>
-        </section>
-      </template>
+      <MobilePriceAdjustMassiveTab
+        v-else-if="activeTab === 'massive'"
+        v-model:category="massive.category"
+        v-model:type="massive.type"
+        v-model:value="massive.value"
+        :category-options="categoryOptions"
+        :value-error="massiveValueError"
+        :affected-count="affectedCount"
+        :affected-loading="affectedLoading"
+        :affected-error="affectedError"
+        :categories-error="categoriesError"
+        :labels="labels"
+      />
 
       <!-- ========== 价格历史 ========== -->
-      <template v-else-if="activeTab === 'history'">
-        <div v-if="historyLoading && historyLogs.length === 0" class="flex flex-col items-center gap-2 py-10 text-muted">
-          <Loader2 :size="20" class="animate-spin" />
-          <span class="text-xs font-semibold">{{ labels.loading }}</span>
-        </div>
-
-        <div
-          v-else-if="historyError && historyLogs.length === 0"
-          class="rounded-xl border border-danger/30 bg-danger/10 px-3 py-3 text-center"
-        >
-          <p class="text-xs font-semibold text-danger">{{ historyError }}</p>
-          <MobileButton variant="secondary" size="sm" class="mt-2" @click="loadHistory(true)">
-            <RotateCcw :size="14" />
-            {{ labels.retry }}
-          </MobileButton>
-        </div>
-
-        <MobileEmpty v-else-if="historyLogs.length === 0" :text="labels.historyEmpty" />
-
-        <template v-else>
-          <article
-            v-for="log in historyRows"
-            :key="log.id"
-            class="rounded-xl border border-line bg-surface p-3 shadow-sm"
-            data-testid="mobile-price-history-row"
-          >
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0 flex-1">
-                <p class="truncate font-mono text-[11px] font-semibold text-muted">{{ log.timestamp }}</p>
-                <p class="mt-0.5 truncate text-[11px] font-semibold text-secondary">{{ labels.operator }}: {{ log.operator }}</p>
-              </div>
-              <MobileBadge :tone="log.adjustment_type === 'custom' ? 'neutral' : 'accent'" class="shrink-0">
-                {{ historyAdjustmentLabel(log) }}
-              </MobileBadge>
-            </div>
-
-            <div class="mt-2 flex items-center justify-between gap-2">
-              <p class="text-[11px] font-semibold text-muted">{{ affectedCountText(log.affected_count) }}</p>
-              <button
-                v-if="log._details.length > 0"
-                type="button"
-                class="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-[11px] font-bold text-accent active:scale-95"
-                data-testid="mobile-price-history-toggle"
-                @click="toggleHistoryDetails(log.id)"
-              >
-                {{ isHistoryExpanded(log.id) ? labels.hideDetails : labels.viewDetails }}
-                <ChevronDown :size="14" :class="isHistoryExpanded(log.id) ? 'rotate-180' : ''" />
-              </button>
-            </div>
-
-            <div
-              v-if="isHistoryExpanded(log.id) && log._details.length > 0"
-              class="mt-2 space-y-1.5 border-t border-line/60 pt-2"
-              data-testid="mobile-price-history-details"
-            >
-              <div
-                v-for="(detail, index) in log._details"
-                :key="index"
-                class="rounded-lg bg-surface-raised px-2.5 py-2"
-              >
-                <p class="break-words text-xs font-bold text-primary">{{ detail.name || detail.code || "—" }}</p>
-                <p v-if="detail.code" class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ detail.code }}</p>
-                <p class="mt-1 flex items-center justify-end gap-1.5 font-mono text-xs font-bold tabular-nums">
-                  <span class="text-muted line-through">{{ formatMoney(detail.old_price) }}</span>
-                  <span class="text-muted">→</span>
-                  <span class="text-success">{{ formatMoney(detail.new_price) }}</span>
-                </p>
-              </div>
-            </div>
-          </article>
-        </template>
-      </template>
+      <MobilePriceAdjustHistoryTab
+        v-else-if="activeTab === 'history'"
+        :rows="historyRows"
+        :loading="historyLoading"
+        :error="historyError"
+        :expanded-ids="expandedHistoryIds"
+        :adjustment-label="historyAdjustmentLabel"
+        :affected-count-text="affectedCountText"
+        :labels="labels"
+        @retry="loadHistory(true)"
+        @toggle="toggleHistoryDetails"
+      />
     </div>
 
     <template v-if="showFooter" #footer>
@@ -327,28 +226,39 @@
       @cancel="confirmVisible = false"
       @confirm="executeApply"
     />
+    <MobileConfirmDialog
+      :visible="confirmDiscard"
+      :title="labels.discardTitle"
+      :message="labels.discardMessage"
+      :cancel-text="labels.cancel"
+      :confirm-text="labels.discardConfirm"
+      @cancel="confirmDiscard = false"
+      @confirm="confirmDiscardClose"
+    />
   </MobileDetailSheet>
 </template>
 
 <script setup>
 import { computed, onDeactivated, onUnmounted, ref, watch } from "vue";
 import { useQuery, useQueryClient } from "@tanstack/vue-query";
-import { ChevronDown, Loader2, Plus, RefreshCw, RotateCcw, WifiOff, X } from "lucide-vue-next";
+import { Loader2, Plus, RefreshCw, RotateCcw, WifiOff, X } from "lucide-vue-next";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileButton from "./ui/MobileButton.vue";
-import MobileBadge from "./ui/MobileBadge.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobilePriceAdjustMassiveTab from "./MobilePriceAdjustMassiveTab.vue";
+import MobilePriceAdjustHistoryTab from "./MobilePriceAdjustHistoryTab.vue";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { fetchMobileCached, isMobileOnline } from "./offline";
+import { displayProductCategory } from "../utils/productDisplay";
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -402,12 +312,16 @@ const labels = localizeReactive({
   invalidValue: "Valor inválido",
   negativePrice: "El nuevo precio no puede ser menor que 0",
   zeroAdjustment: "El valor del ajuste no puede ser 0",
+  discardTitle: "Cambios sin guardar",
+  discardMessage: "Hay cambios sin guardar. ¿Descartar?",
+  discardConfirm: "Descartar",
 });
 
 const activeTab = ref("selection");
 const applying = ref(false);
 const confirmVisible = ref(false);
 const confirmMode = ref("selection");
+const confirmDiscard = ref(false);
 
 const selected = ref([]);
 const searchQuery = ref("");
@@ -416,6 +330,24 @@ let searchTimeout = null;
 
 const massive = ref({ category: "ALL", type: "percent", value: "" });
 const expandedHistoryIds = ref([]);
+const isDirty = computed(
+  () => selected.value.length > 0 || String(massive.value.value ?? "").trim() !== "",
+);
+
+function guardClose() {
+  if (applying.value) return false;
+  if (isDirty.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
+  emit("close");
+}
 
 const getErrorMessage = (err) =>
   typeof err?.message === "string" && err.message
@@ -534,7 +466,7 @@ const offlineNote = computed(() => {
 const categoryOptions = computed(() => {
   const options = [{ value: "ALL", label: localize("Todas las Categorías") }];
   categories.value.forEach((cat) => {
-    if (cat?.name) options.push({ value: cat.name, label: cat.name });
+    if (cat?.name) options.push({ value: cat.name, label: displayProductCategory(cat.name, localize("General")) });
   });
   return options;
 });
@@ -846,6 +778,7 @@ watch(
         searchTimeout = null;
       }
       confirmVisible.value = false;
+      confirmDiscard.value = false;
       expandedHistoryIds.value = [];
       return;
     }
@@ -855,6 +788,7 @@ watch(
     massive.value = { category: "ALL", type: "percent", value: "" };
     expandedHistoryIds.value = [];
     confirmVisible.value = false;
+    confirmDiscard.value = false;
     activeTab.value = canManage.value ? "selection" : "history";
     if (activeTab.value === "selection") {
       searchQueryObj.refetch();

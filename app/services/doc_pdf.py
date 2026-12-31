@@ -2628,6 +2628,15 @@ def build_order_pdf(
             splits = json.loads(raw_splits) or {}
         except Exception:
             splits = {}
+        custom_labels = {}
+        raw_custom_labels = getattr(order, "custom_payment_labels", None)
+        if raw_custom_labels:
+            try:
+                parsed_labels = json.loads(raw_custom_labels)
+                if isinstance(parsed_labels, dict):
+                    custom_labels = parsed_labels
+            except Exception:
+                custom_labels = {}
         labels = {
             "cashUsd": (tr("Efectivo USD", "美元现金", "Cash USD"), ""),
             "cashBs": (tr("Efectivo Bs", "玻利瓦尔现金", "Cash Bs"), "Bs."),
@@ -2649,10 +2658,21 @@ def build_order_pdf(
                 continue
             if num <= 0:
                 continue
-            label, sym = labels.get(key, (key, ""))
+            if key in labels:
+                label, sym = labels[key]
+            elif key.startswith("custom_"):
+                label, sym = (custom_labels.get(key) or tr("Otro canal", "其他渠道", "Other channel")), "Bs."
+            else:
+                label, sym = key, ""
             payments.append((label, money(num, sym)))
     if getattr(order, "payment_reference", None) and bopt("payments", "show_reference", True):
         payments.append((tr("Referencia", "参考号", "Reference"), str(order.payment_reference)))
+    if getattr(order, "pago_movil_verified", False) and bopt("payments", "show_reference", True):
+        verified_by = getattr(order, "pago_movil_verified_by", None)
+        verified_label = tr("Verificado por caja", "钱箱已核验", "Verified at register")
+        if verified_by:
+            verified_label = f"{verified_label} · {verified_by}"
+        payments.append((tr("Verificación", "核验", "Verification"), verified_label))
     if float(getattr(order, "change_usd", 0) or 0) > 0 and bopt("payments", "show_change", True):
         payments.append((tr("Vuelto", "找零", "Change"), money(order.change_usd)))
 
@@ -3056,9 +3076,14 @@ def build_shift_close_pdf(
     movements=None,
     layout: Optional[dict] = None,
 ) -> None:
-    """Cierre de caja (Acta Z) A4：各渠道系统 vs 实盘、差额、备注与签字。"""
+    """Cierre de caja (Acta Z) A4：各渠道系统 vs 实盘、差额、备注与签字。
+
+    close_reason=TRASPASO（坏机接管/强制关班）时改为「Cierre parcial」截账报告：
+    只列系统 X 快照，不出现 arqueo 的实盘/差额栏位，同一抽屉最终只在新班清点一次。
+    """
     company_dict = company_from_settings(settings)
     rate = float(getattr(record, "bcv_rate_snapshot", 0) or 0)
+    is_takeover = (getattr(record, "close_reason", "") or "") == "TRASPASO"
 
     channels = [
         ("Efectivo USD", "", record.system_cash_usd, record.actual_cash_usd),
@@ -3076,6 +3101,10 @@ def build_shift_close_pdf(
     for label, unit, system, actual in channels:
         system = float(system or 0)
         actual = float(actual or 0)
+        if is_takeover:
+            if abs(system) >= 0.005:
+                rows.append([label, f"{unit}{system:,.2f}"])
+            continue
         diff = round(actual - system, 2)
         if unit == "Bs ":
             total_diff_usd += diff / rate if rate else 0
@@ -3097,8 +3126,11 @@ def build_shift_close_pdf(
         ("bcv_rate", "Tasa BCV", f"{rate:,.2f}", False),
         ("revenue", "Ventas del día (USD)", f"{float(getattr(record, 'total_revenue_usd', 0) or 0):,.2f}", True),
         ("opening_float", "Fondo inicial", f"{opening_usd:,.2f} / Bs {opening_bs:,.2f}", False),
-        ("difference", "Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True),
     ]
+    if not is_takeover:
+        totals_spec.append(
+            ("difference", "Diferencia total (USD equiv.)", f"{total_diff_usd:+,.2f}", True)
+        )
     totals = [
         (label, value, strong)
         for key, label, value, strong in totals_spec
@@ -3110,7 +3142,12 @@ def build_shift_close_pdf(
         ("opening", f"Apertura: {getattr(record, 'opened_at', None) or '-'}"),
         ("closing", f"Cierre: {getattr(record, 'closed_at', '-')}"),
         ("operator", f"Operador: {getattr(record, 'operator', '-')} / Cerró: {getattr(record, 'closed_by', '') or '-'}"),
-        ("internal_note", "Documento interno — arqueo de caja (Cierre Z)"),
+        (
+            "internal_note",
+            "Documento interno — corte parcial por traspaso de equipo (sin arqueo)"
+            if is_takeover
+            else "Documento interno — arqueo de caja (Cierre Z)",
+        ),
     ]
     meta_lines = [
         text for key, text in meta_spec
@@ -3131,11 +3168,15 @@ def build_shift_close_pdf(
         ],
     )
 
-    signatures = _report_signatures(layout, ["Contado por", "Revisado por", "Aprobado por"])
+    signatures = _report_signatures(
+        layout,
+        ["Entregó", "Recibió", "Autorizó"] if is_takeover else ["Contado por", "Revisado por", "Aprobado por"],
+    )
+    partial_columns = (("Canal", 0.55, "left"), ("Sistema (cierre parcial)", 0.45, "right"))
 
     build_a4_document(
         pdf_path=pdf_path,
-        title="ACTA DE CIERRE DE CAJA",
+        title="CIERRE PARCIAL DE CAJA (TRASPASO)" if is_takeover else "ACTA DE CIERRE DE CAJA",
         doc_no=f"Nro: Z-{getattr(record, 'id', '-')}",
         meta_lines=meta_lines,
         company=company_dict,
@@ -3148,7 +3189,7 @@ def build_shift_close_pdf(
         ],
         right_title="RESUMEN FISCAL",
         right_lines=right_lines,
-        columns=SHIFT_CLOSE_COLUMNS,
+        columns=partial_columns if is_takeover else SHIFT_CLOSE_COLUMNS,
         rows=rows,
         totals=totals,
         notes=(
@@ -3161,9 +3202,17 @@ def build_shift_close_pdf(
                     for m in (movements or [])[:8]
                 ],
                 f"Autorizado por: {getattr(record, 'authorized_by', '') or '-'}",
-                f"Motivo de diferencia: {getattr(record, 'difference_reason', '') or '-'}",
+                (
+                    f"Motivo del traspaso: {getattr(record, 'difference_reason', '') or '-'}"
+                    if is_takeover
+                    else f"Motivo de diferencia: {getattr(record, 'difference_reason', '') or '-'}"
+                ),
                 f"Notas: {getattr(record, 'notes', '') or 'Sin notas'}",
-                "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada.",
+                (
+                    "Corte parcial: este documento no incluye arqueo; el conteo final se realiza en el turno que recibe la caja."
+                    if is_takeover
+                    else "Los montos en Bs se comparan contra el sistema a la tasa de cierre indicada."
+                ),
             ],
         ),
         signatures=signatures,

@@ -885,6 +885,56 @@ MESSAGES: dict[str, dict[str, str]] = {
         "zh": '对账错误：付款总额 (${paid:.2f}) 与发票总额 (${total:.2f}) 不一致',
         "en": 'Reconciliation error: total payments (${paid:.2f}) do not match invoice total (${total:.2f})',
     },
+    'PAGO_MOVIL_REFERENCE_REQUIRED': {
+        "es": 'Indique el número de referencia de Pago Móvil.',
+        "zh": '请填写 Pago Móvil 参考号。',
+        "en": 'Enter the Pago Móvil reference number.',
+    },
+    'PAGO_MOVIL_REFERENCE_INVALID': {
+        "es": 'La referencia de Pago Móvil debe tener entre 4 y 24 caracteres alfanuméricos.',
+        "zh": 'Pago Móvil 参考号应为 4–24 位字母或数字。',
+        "en": 'Pago Móvil reference must be 4 to 24 alphanumeric characters.',
+    },
+    'PAGO_MOVIL_REFERENCE_DUPLICATE': {
+        "es": 'Referencia de Pago Móvil ya usada en el pedido {order_no}.',
+        "zh": '该 Pago Móvil 参考号已用于订单 {order_no}。',
+        "en": 'Pago Móvil reference already used in order {order_no}.',
+    },
+    'PAGO_MOVIL_VERIFICATION_REQUIRED': {
+        "es": 'Confirme la verificación manual de Pago Móvil antes de cobrar.',
+        "zh": '收款前请先确认已人工核验 Pago Móvil。',
+        "en": 'Confirm manual Pago Móvil verification before charging.',
+    },
+    'PAYMENT_CHANNEL_NAME_REQUIRED': {
+        "es": 'Indique el nombre del método de pago.',
+        "zh": '请填写支付渠道名称。',
+        "en": 'Enter the payment method name.',
+    },
+    'PAYMENT_CHANNEL_NAME_TOO_LONG': {
+        "es": 'El nombre del método de pago no puede superar 40 caracteres.',
+        "zh": '支付渠道名称不能超过 40 个字符。',
+        "en": 'Payment method name cannot exceed 40 characters.',
+    },
+    'PAYMENT_CHANNEL_NAME_EXISTS': {
+        "es": 'Ya existe un método de pago con el nombre {name}.',
+        "zh": '已存在名为 {name} 的支付渠道。',
+        "en": 'A payment method named {name} already exists.',
+    },
+    'PAYMENT_CHANNEL_CURRENCY_UNSUPPORTED': {
+        "es": 'Por ahora los canales personalizados solo operan en bolívares (Bs).',
+        "zh": '自定义渠道目前仅支持玻利瓦尔（Bs）。',
+        "en": 'Custom channels currently support bolívares (Bs) only.',
+    },
+    'PAYMENT_CHANNEL_NOT_FOUND': {
+        "es": 'El método de pago seleccionado no existe. Actualice la lista e intente de nuevo.',
+        "zh": '所选支付渠道不存在，请刷新列表后重试。',
+        "en": 'The selected payment method does not exist. Refresh the list and try again.',
+    },
+    'PAYMENT_CHANNEL_REFERENCE_REQUIRED': {
+        "es": 'Indique la referencia para el canal seleccionado.',
+        "zh": '请填写所选渠道的参考号。',
+        "en": 'Enter the reference for the selected channel.',
+    },
     'PURCHASE_PRICE_ANOMALY': {
         "es": 'Hay precios de compra fuera del rango normal ({count}). Confirme para continuar.',
         "zh": '检测到 {count} 条采购价异常，请确认后继续。',

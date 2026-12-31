@@ -2,11 +2,12 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
+    body-class="p-4"
     @close="$emit('close')"
   >
     <template v-if="canExport" #actions>
       <MobileIconButton
+        tone="outline"
         :aria-label="$tv('Exportar movimientos')"
         data-testid="btn-mobile-history-export"
         @click="openExportDialog"
@@ -110,8 +111,8 @@
           </div>
 
           <div class="mt-2.5 space-y-1 border-t border-line/60 pt-2.5 text-[11px] leading-relaxed text-secondary">
-            <p v-if="row.reason"><span class="text-muted">{{ labels.reason }}:</span> {{ row.reason }}</p>
-            <p v-if="row.counterparty"><span class="text-muted">{{ labels.counterparty }}:</span> {{ row.counterparty }}</p>
+            <p v-if="row.reason"><span class="text-muted">{{ labels.reason }}:</span> {{ formatInventoryReason(row.reason) }}</p>
+            <p v-if="row.counterparty"><span class="text-muted">{{ labels.counterparty }}:</span> {{ formatInventoryCounterparty(row.counterparty) }}</p>
             <div class="flex flex-wrap gap-x-3 gap-y-0.5 text-muted">
               <span v-if="row.operator">{{ labels.operator }}: <span class="font-semibold text-secondary">{{ row.operator }}</span></span>
               <span v-if="row.batch_no" class="truncate font-mono">{{ labels.batch }}: {{ row.batch_no }}</span>
@@ -144,7 +145,13 @@
           <Loader2 :size="13" class="animate-spin" />
           {{ labels.loading }}
         </p>
-        <p v-else-if="errorMessage" class="py-2 text-center text-[11px] font-semibold text-danger">{{ errorMessage }}</p>
+        <div v-else-if="errorMessage" class="flex flex-col items-center gap-1.5 py-2 text-center">
+          <p class="text-[11px] font-semibold text-danger">{{ errorMessage }}</p>
+          <MobileButton variant="secondary" size="sm" class="!px-3" data-testid="inventory-history-load-retry" @click="retryLoad">
+            <RotateCcw :size="13" />
+            {{ $tv("Reintentar") }}
+          </MobileButton>
+        </div>
         <div v-if="hasMore" ref="sentinelEl" class="h-px" aria-hidden="true"></div>
         <p v-else class="py-4 text-center text-[11px] font-semibold text-muted">{{ labels.noMore }}</p>
       </template>
@@ -199,6 +206,8 @@ import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney } from "../utils/money";
 import { formatQty } from "../utils/quantity";
 import {
+  formatInventoryCounterparty,
+  formatInventoryReason,
   formatInventoryTimestamp,
   inventoryKindLabel,
   inventoryKindTone,
@@ -340,6 +349,11 @@ async function load(reset = false) {
   nextTick(setupObserver);
 }
 
+function retryLoad() {
+  if (historyQuery.isFetchNextPageError?.value) return load(false);
+  return load(true);
+}
+
 watch(
   [() => props.open, items, hasMore],
   () => {
@@ -435,7 +449,6 @@ async function confirmExport({ lang, format }) {
       showToast(localize("No se pudo exportar."), "error");
     }
   } catch (error) {
-    console.error(error);
     showToast(localize("Error de descarga"), "error");
   }
 }
@@ -471,7 +484,6 @@ async function confirmVoid() {
     });
     await load(true);
   } catch (error) {
-    console.error(error);
     showToast(localize("No se pudo anular el movimiento"), "error");
   } finally {
     voidingId.value = null;

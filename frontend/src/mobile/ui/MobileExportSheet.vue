@@ -5,7 +5,7 @@
     body-class="px-4 py-4"
     @close="$emit('cancel')"
   >
-    <div class="space-y-4">
+    <div class="space-y-3">
       <section v-if="showScope && scopeOptions.length > 1">
         <p class="mb-2 text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.scopeLabel }}</p>
         <MobileSegment
@@ -109,17 +109,42 @@ const formatHint = computed(() => {
   return labels.xlsxHint;
 });
 
+const EXPORT_LANG_KEY = "nova_mobile_export_lang";
+const EXPORT_FORMAT_KEY = "nova_mobile_export_format";
+
+function readStorage(key) {
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // localStorage 不可用时仅本次选择生效。
+  }
+}
+
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
-    lang.value = props.defaultLang;
-    format.value = props.defaultFormat;
+    const savedLang = readStorage(EXPORT_LANG_KEY);
+    lang.value = langOptions.some((option) => option.key === savedLang) ? savedLang : props.defaultLang;
+    const allowed = props.allowedFormats || [];
+    const savedFormat = readStorage(EXPORT_FORMAT_KEY);
+    format.value = allowed.includes(savedFormat) ? savedFormat : props.defaultFormat;
     scope.value = props.defaultScope;
   },
+  { immediate: true },
 );
 
 function confirm() {
+  writeStorage(EXPORT_LANG_KEY, lang.value);
+  writeStorage(EXPORT_FORMAT_KEY, format.value);
   emit("confirm", { lang: lang.value, format: format.value, scope: scope.value });
 }
 </script>

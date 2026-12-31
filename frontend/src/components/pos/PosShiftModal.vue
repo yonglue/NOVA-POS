@@ -101,6 +101,45 @@
               >
                 {{ reclaiming ? $tv("Reclamando...") : $tv("Reclamar esta caja para este terminal") }}
               </button>
+              <template v-if="canManageShifts">
+                <button
+                  v-if="!takeoverOpen"
+                  type="button"
+                  class="mt-2 h-9 w-full rounded-lg border border-warning/40 bg-surface px-3 text-[13px] font-black text-warning transition hover:bg-warning/10 disabled:opacity-50"
+                  data-testid="pos-takeover-open"
+                  @click="startTakeover"
+                >
+                  {{ $tv("Tomar esta caja (equipo averiado)") }}
+                </button>
+                <div v-else class="mt-2 space-y-2 rounded-lg border border-line bg-surface p-3" data-testid="pos-takeover-form">
+                  <p class="text-xs font-semibold text-secondary">
+                    {{ $tv("Se hará un cierre parcial de la caja en") }} <b>{{ current.other_terminal.terminal_id }}</b>
+                    {{ $tv("y se abrirá un nuevo turno en este terminal para el mismo cajero.") }}
+                  </p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="block">
+                      <span class="mb-1 block text-[11px] font-bold text-muted">{{ $tv("Fondo inicial USD") }}</span>
+                      <input v-model="takeoverUsd" data-testid="pos-takeover-usd" type="text" inputmode="decimal" class="h-9 w-full rounded-lg border border-line bg-surface-raised px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent" placeholder="0,00" />
+                    </label>
+                    <label class="block">
+                      <span class="mb-1 block text-[11px] font-bold text-muted">{{ $tv("Fondo inicial Bs") }}</span>
+                      <input v-model="takeoverBs" data-testid="pos-takeover-bs" type="text" inputmode="decimal" class="h-9 w-full rounded-lg border border-line bg-surface-raised px-2 text-right font-mono text-sm font-bold text-primary outline-none focus:border-accent" placeholder="0,00" />
+                    </label>
+                  </div>
+                  <label class="flex items-center gap-2 text-xs font-semibold text-primary">
+                    <input v-model="takeoverEmpty" data-testid="pos-takeover-empty" type="checkbox" class="accent-accent" />
+                    {{ $tv("La caja está vacía") }}
+                  </label>
+                  <p v-if="takeoverError" class="text-xs font-bold text-danger" data-testid="pos-takeover-error">{{ takeoverError }}</p>
+                  <div class="flex gap-2">
+                    <AppButton variant="secondary" size="sm" :disabled="takeoverBusy" @click="cancelTakeover">{{ $tv("Cancelar") }}</AppButton>
+                    <AppButton variant="primary" size="sm" :loading="takeoverBusy" data-testid="pos-takeover-confirm" @click="submitTakeover">{{ $tv("Tomar caja") }}</AppButton>
+                  </div>
+                </div>
+              </template>
+              <p v-else class="mt-2 text-[11px] font-semibold text-muted">
+                {{ $tv("Si esta caja corresponde a un equipo averiado, pida a un administrador que la tome o la cierre.") }}
+              </p>
             </div>
 
             <div>
@@ -155,11 +194,14 @@
               class="!rounded-none !border-0"
               :current="current"
               :can-close-cash="canCloseCash"
+              :can-edit-movements="true"
+              :movement-mode="canManageShifts ? 'proxy' : 'current'"
               :busy="busy"
               :fiscal-mode-enabled="fiscalMode"
               :show-footer="false"
               @close="handlePanelClose"
               @print="printSummary(current.shift.id)"
+              @movements-changed="handleMovementsChanged"
             />
           </template>
 
@@ -203,6 +245,14 @@
             :icon="FileText"
             @click="printPdf(current.shift.id)"
           >{{ $tv("Ver PDF del cierre") }}</AppButton>
+          <AppButton
+            v-if="canManageShifts && current?.shift && !isClosed && tab === 'current'"
+            variant="danger-soft"
+            size="lg"
+            :loading="busy"
+            data-testid="pos-force-close-btn"
+            @click="forceCloseShift"
+          >{{ $tv("Cierre forzado") }}</AppButton>
         </div>
       </div>
       <div v-else class="flex w-full items-center justify-end">
@@ -263,6 +313,12 @@ const openingFloatBs = ref("");
 const opening = ref(false);
 const openError = ref("");
 const reclaiming = ref(false);
+const takeoverOpen = ref(false);
+const takeoverUsd = ref("");
+const takeoverBs = ref("");
+const takeoverEmpty = ref(false);
+const takeoverBusy = ref(false);
+const takeoverError = ref("");
 const authOpen = ref(false);
 const authPassword = ref("");
 const authError = ref("");
@@ -345,6 +401,38 @@ async function changeShift() {
   await fetchCurrent();
 }
 
+async function handleMovementsChanged() {
+  await fetchCurrent();
+  emit("shift-changed");
+}
+
+async function forceCloseShift() {
+  const shiftId = current.value?.shift?.id;
+  if (!shiftId || busy.value) return;
+  const reason = window.prompt(
+    localize("Motivo del cierre forzado (equipo averiado):"),
+    "",
+  );
+  if (reason === null) return;
+  busy.value = true;
+  errorText.value = "";
+  try {
+    const res = await apiFetch(`/api/pos/shifts/${shiftId}/force-close`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    emit("toast", { type: "success", message: localize("Cierre forzado registrado") });
+    emit("shift-changed");
+    await fetchCurrent();
+    if (props.canManageShifts) await loadOpenShifts();
+  } catch (e) {
+    errorText.value = e.message || localize("No se pudo cerrar la caja");
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function reclaimTerminal() {
   if (reclaiming.value) return;
   reclaiming.value = true;
@@ -360,6 +448,58 @@ async function reclaimTerminal() {
     openError.value = e.message || localize("No se pudo reclamar la caja");
   } finally {
     reclaiming.value = false;
+  }
+}
+
+function startTakeover() {
+  takeoverOpen.value = true;
+  takeoverUsd.value = "";
+  takeoverBs.value = "";
+  takeoverEmpty.value = false;
+  takeoverError.value = "";
+}
+
+function cancelTakeover() {
+  if (takeoverBusy.value) return;
+  takeoverOpen.value = false;
+  takeoverError.value = "";
+}
+
+async function submitTakeover() {
+  if (takeoverBusy.value) return;
+  const sourceId = current.value?.other_terminal?.shift_id;
+  if (!sourceId) return;
+  const usd = parseMoneyInput(takeoverUsd.value) || 0;
+  const bs = parseMoneyInput(takeoverBs.value) || 0;
+  if (!takeoverEmpty.value && usd <= 0 && bs <= 0) {
+    takeoverError.value = localize("Indique el fondo contado en este terminal o marque caja vacía.");
+    return;
+  }
+  takeoverBusy.value = true;
+  takeoverError.value = "";
+  try {
+    const res = await apiFetch(`/api/pos/shifts/${sourceId}/takeover`, {
+      method: "POST",
+      body: JSON.stringify({
+        opening_float_usd: takeoverEmpty.value ? 0 : usd,
+        opening_float_bs: takeoverEmpty.value ? 0 : bs,
+        opening_empty: takeoverEmpty.value,
+      }),
+    });
+    if (!res.ok) throw new Error(await readApiError(res));
+    const data = await res.json().catch(() => ({}));
+    takeoverOpen.value = false;
+    emit("toast", { type: "success", message: localize("Caja tomada en este terminal") });
+    emit("shift-changed");
+    if (props.canManageShifts) {
+      await loadOpenShifts();
+      if (data?.shift?.id) selectedShiftId.value = data.shift.id;
+    }
+    await fetchCurrent();
+  } catch (e) {
+    takeoverError.value = e.message || localize("No se pudo tomar la caja");
+  } finally {
+    takeoverBusy.value = false;
   }
 }
 

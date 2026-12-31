@@ -199,6 +199,54 @@
         </p>
       </div>
 
+      <div class="mt-3 rounded-lg border border-line bg-surface-raised/50" data-testid="shift-cash-movements">
+        <div class="flex items-center justify-between gap-2 px-3 py-2">
+          <p class="text-[12px] font-black text-primary">
+            {{ $tv("Movimientos de efectivo") }}
+            <span class="ml-1 font-mono text-[11px] font-bold text-muted">{{ movements.length }}</span>
+          </p>
+          <AppButton
+            v-if="!isClosed && canEditMovements"
+            variant="secondary"
+            size="sm"
+            :icon="Plus"
+            data-testid="add-cash-movement"
+            @click="movementModalVisible = true"
+          >
+            {{ $tv("Registrar movimiento") }}
+          </AppButton>
+        </div>
+
+        <p v-if="!movements.length" class="border-t border-line px-3 py-2 text-[11px] text-muted">
+          {{ $tv("No hay movimientos en este turno") }}
+        </p>
+        <ul v-else class="max-h-44 divide-y divide-line overflow-y-auto border-t border-line">
+          <li
+            v-for="movement in movementRows"
+            :key="movement.id"
+            class="flex items-start justify-between gap-3 px-3 py-2"
+          >
+            <div class="min-w-0">
+              <p class="flex flex-wrap items-center gap-x-1.5 text-[12px] font-bold text-primary">
+                <span
+                  class="font-mono text-[13px] leading-none"
+                  :class="movement.movement_type === 'CASH_IN' ? 'text-success' : 'text-danger'"
+                >{{ movement.movement_type === "CASH_IN" ? "+" : "−" }}</span>
+                <span>{{ $tv(cashMovementCategoryKey(movement.category)) }}</span>
+                <span class="text-[10px] font-normal text-muted">{{ movementTime(movement.created_at) }}</span>
+              </p>
+              <p v-if="movementDescription(movement)" class="mt-0.5 truncate text-[11px] text-muted">
+                {{ movementDescription(movement) }}
+              </p>
+            </div>
+            <span
+              class="shrink-0 whitespace-nowrap font-mono text-[13px] font-bold tabular-nums"
+              :class="movement.movement_type === 'CASH_IN' ? 'text-success' : 'text-danger'"
+            >{{ movementAmountText(movement) }}</span>
+          </li>
+        </ul>
+      </div>
+
       <details class="group mt-3" data-testid="close-detail">
         <summary class="flex cursor-pointer list-none items-center gap-1.5 py-1 text-[12px] font-semibold text-secondary">
           <ChevronDown :size="14" class="text-muted transition-transform group-open:rotate-180" />
@@ -273,15 +321,25 @@
         </template>
       </div>
     </div>
+
+    <CashMovementModal
+      :visible="movementModalVisible"
+      :shift-id="shift.id"
+      :mode="movementMode"
+      @update:visible="movementModalVisible = $event"
+      @saved="handleMovementSaved"
+    />
   </section>
 </template>
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { ChevronDown, FileText, RotateCcw } from "lucide-vue-next";
+import { ChevronDown, FileText, Plus, RotateCcw } from "lucide-vue-next";
 import BaseLabel from "../ui/BaseLabel.vue";
 import AppButton from "../ui/AppButton.vue";
+import CashMovementModal from "./CashMovementModal.vue";
 import { formatBsAmount, formatMoney, formatNumber, parseMoneyInput } from "../../utils/money";
+import { cashMovementCategoryKey } from "../../utils/cashMovements";
 import { localize, localizeTemplate, getLanguage } from "../../composables/useI18n";
 import {
   SHIFT_CHANNELS as CHANNEL_DEFS,
@@ -294,18 +352,21 @@ import {
 const props = defineProps({
   current: { type: Object, default: null },
   canCloseCash: { type: Boolean, default: true },
+  canEditMovements: { type: Boolean, default: false },
+  movementMode: { type: String, default: "current" },
   busy: { type: Boolean, default: false },
   fiscalModeEnabled: { type: Boolean, default: false },
   // 弹窗里由弹窗外壳统一放操作按钮，避免两排“关闭”打架。
   showFooter: { type: Boolean, default: true },
 });
 
-const emit = defineEmits(["close", "print"]);
+const emit = defineEmits(["close", "print", "movements-changed"]);
 
 const actuals = ref(blankCounts());
 const differenceReason = ref("");
 const note = ref("");
 const noteOpen = ref(false);
+const movementModalVisible = ref(false);
 
 const shift = computed(() => props.current?.shift || {});
 const day = computed(() => props.current?.day || {});
@@ -317,6 +378,10 @@ const blind = computed(() => Boolean(props.current?.blind) && !isClosed.value);
 const cashierName = computed(
   () => shift.value.operator || shift.value.opened_by || shift.value.closed_by || "—",
 );
+const movements = computed(() =>
+  Array.isArray(props.current?.movements) ? props.current.movements : [],
+);
+const movementRows = computed(() => [...movements.value].reverse());
 
 const scopeSummary = computed(() =>
   (props.current?.scope_summary || []).map((scope) => ({
@@ -410,6 +475,36 @@ function resetCount() {
   differenceReason.value = "";
   note.value = "";
   noteOpen.value = false;
+}
+
+function movementDescription(movement) {
+  return [movement?.reference, movement?.notes].filter(Boolean).join(" · ");
+}
+
+function movementTime(value) {
+  if (!value) return "";
+  const raw = String(value);
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw.replace(" ", "T")}Z`;
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return raw.slice(11, 16);
+  const lang = getLanguage();
+  return parsed.toLocaleTimeString(lang === "zh" ? "zh-CN" : lang === "en" ? "en-US" : "es-VE", {
+    timeZone: "America/Caracas",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+function movementAmountText(movement) {
+  const amount = Math.abs(Number(movement?.amount || 0));
+  const isBs = ["BS", "VES"].includes(String(movement?.currency || "").toUpperCase());
+  const text = isBs ? formatBsAmount(amount) : formatMoney(amount);
+  return `${movement?.movement_type === "CASH_OUT" ? "-" : "+"}${text}`;
+}
+
+function handleMovementSaved() {
+  emit("movements-changed");
 }
 
 function submit() {

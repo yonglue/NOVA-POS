@@ -1,9 +1,18 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { apiFetch } from "./api";
+import {
+  apiFetch,
+  authStorage,
+  clearAuthStorage,
+  setAuthReadCacheCleaner,
+  AUTH_CURRENT_USER_KEY,
+  AUTH_TOKEN_KEY,
+} from "./api";
 
 describe("apiFetch", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    setAuthReadCacheCleaner(null);
+    clearAuthStorage();
   });
 
   it("不修改调用方传入的 options，并注入 X-Request-Id", async () => {
@@ -33,5 +42,21 @@ describe("apiFetch", () => {
     expect(init.silent).toBeUndefined();
     expect(init.offline).toBeUndefined();
     expect(init.requestId).toBeUndefined();
+  });
+
+  it("clearAuthStorage 在移除账号信息前触发只读缓存清理钩子", () => {
+    let seenUser = null;
+    setAuthReadCacheCleaner(() => {
+      seenUser = authStorage.getItem(AUTH_CURRENT_USER_KEY);
+      return Promise.resolve();
+    });
+    authStorage.setItem(AUTH_TOKEN_KEY, "token-1");
+    authStorage.setItem(AUTH_CURRENT_USER_KEY, JSON.stringify({ username: "ana" }));
+
+    clearAuthStorage();
+
+    expect(seenUser).toContain("ana");
+    expect(authStorage.getItem(AUTH_CURRENT_USER_KEY)).toBeNull();
+    expect(authStorage.getItem(AUTH_TOKEN_KEY)).toBeNull();
   });
 });

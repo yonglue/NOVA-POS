@@ -5,6 +5,18 @@
     body-class="pb-4"
     @close="emit('close')"
   >
+    <template #actions>
+      <MobileIconButton
+        tone="outline"
+        :aria-label="$tv('Exportar movimientos')"
+        :title="$tv('Exportar movimientos')"
+        data-testid="btn-mobile-collections-export"
+        @click="exportSheetOpen = true"
+      >
+        <Download :size="18" />
+      </MobileIconButton>
+    </template>
+
     <div class="space-y-3 px-4 pt-4">
       <MobileLoadingIndicator :active="isRefreshing" :label="$tv('Cargando')" />
       <MobileSummaryBanner :tone="bannerTone">
@@ -14,7 +26,7 @@
         </p>
         <template #meta>
           <div class="min-w-0 text-right">
-            <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/65">{{ labels.withDebt }}</p>
+            <p class="text-right text-[10px] font-bold uppercase leading-[1.15] tracking-wider text-white/65">{{ labels.withDebt }}</p>
             <p class="mt-1.5 truncate font-mono text-base font-black leading-none tabular-nums text-white/95">
               {{ totals.client_count }}
             </p>
@@ -22,7 +34,7 @@
         </template>
       </MobileSummaryBanner>
 
-      <p class="px-1 text-[11px] font-semibold text-muted">
+      <p class="text-[11px] font-semibold text-muted">
         {{ labels.totalDebt }}:
         <span class="font-mono font-bold tabular-nums text-primary">{{ formatMoney(totals.total_debt) }}</span>
         <span v-if="hasOverdue"> · {{ labels.overdueShort }} {{ formatMoney(totals.total_overdue) }}</span>
@@ -30,7 +42,7 @@
     </div>
 
     <!-- 筛选随内容滚动时会消失，这里贴在详情壳滚动区顶部，切筛选时手不必往回划 -->
-    <div class="sticky top-0 z-10 mt-3 bg-surface-raised px-4 pb-2">
+    <div class="sticky top-0 z-10 mt-2 border-b border-line/60 bg-surface-raised px-4 pb-2 pt-2 shadow-xs">
       <MobileSegment :model-value="filter" :options="filterOptions" @update:model-value="filter = $event" />
     </div>
 
@@ -47,6 +59,25 @@
     </div>
 
     <div v-else class="mt-1 space-y-3 px-4" :class="isRefreshing ? 'opacity-60' : 'opacity-100'">
+      <div
+        v-if="loadError && rows.length"
+        data-testid="collections-stale"
+        class="flex items-center justify-between gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] font-semibold text-warning-dark"
+      >
+        <span class="flex min-w-0 items-start gap-1.5">
+          <WifiOff :size="14" class="mt-0.5 shrink-0" />
+          <span>{{ $tv("No se pudo actualizar. Mostrando datos anteriores.") }}</span>
+        </span>
+        <button
+          type="button"
+          :disabled="isRefreshing"
+          class="shrink-0 font-bold text-accent underline disabled:opacity-60"
+          @click="load()"
+        >
+          {{ $tv("Reintentar") }}
+        </button>
+      </div>
+
       <MobileEmpty v-if="!filtered.length" :text="labels.empty" />
 
       <article
@@ -63,7 +94,7 @@
               <MobileBadge :tone="badgeTone(row)">{{ badgeText(row) }}</MobileBadge>
               <span v-if="row.last_payment_date" class="truncate text-[10px] text-muted">
                 {{ labels.lastPayment }}:
-                <span class="font-mono font-bold text-secondary">{{ row.last_payment_date }}</span>
+                <span class="font-mono font-bold text-secondary">{{ formatDateOnly(row.last_payment_date) }}</span>
               </span>
             </div>
           </button>
@@ -75,10 +106,11 @@
           </div>
         </div>
 
-        <div class="mt-2.5 flex items-center justify-end gap-2 border-t border-line/60 pt-2.5">
+        <div class="mt-2.5 grid grid-cols-2 gap-2 border-t border-line/60 pt-2.5 min-[380px]:grid-cols-3">
           <MobileButton
             variant="secondary"
             size="sm"
+            block
             :disabled="!canWhatsApp(row)"
             :title="whatsappHint(row)"
             @click="sendWhatsApp(row)"
@@ -86,11 +118,19 @@
             <MessageCircle :size="15" />
             WhatsApp
           </MobileButton>
-          <MobileButton variant="secondary" size="sm" :title="labels.wechatHint" @click="sendWeChat(row)">
+          <MobileButton variant="secondary" size="sm" block :title="labels.wechatHint" @click="sendWeChat(row)">
             <MessageSquare :size="15" />
             {{ labels.wechat }}
           </MobileButton>
-          <MobileButton variant="primary" size="sm" @click="openPayment(row)">
+          <MobileButton
+            v-if="canPay"
+            variant="primary"
+            size="sm"
+            block
+            class="col-span-2 min-[380px]:col-span-1"
+            data-testid="btn-mobile-collection-collect"
+            @click="openPayment(row)"
+          >
             <Wallet :size="15" />
             {{ labels.collect }}
           </MobileButton>
@@ -113,20 +153,34 @@
       :client="activeClient"
       @close="statementOpen = false"
     />
+
+    <MobileExportSheet
+      :open="exportSheetOpen"
+      :title="$tv('Exportar movimientos')"
+      :default-lang="currentLang"
+      :allowed-formats="['xlsx', 'csv', 'pdf']"
+      @cancel="exportSheetOpen = false"
+      @confirm="handleMovementsExportConfirm"
+    />
   </MobileDetailSheet>
 </template>
 
 <script setup>
 import { computed, ref, watch } from "vue";
-import { MessageCircle, MessageSquare, Wallet } from "lucide-vue-next";
+import { useQuery } from "@tanstack/vue-query";
+import { Download, MessageCircle, MessageSquare, Wallet, WifiOff } from "lucide-vue-next";
 import { fetchMobileCached, isMobileOnline } from "./offline";
+import { formatMobileDateOnly } from "./dateFormat";
+import { buildClientDebtReminderMessage, normalizeWhatsAppPhone } from "../utils/clientWhatsApp";
 import { formatMoney } from "../utils/money";
-import { clientDisplayName } from "../utils/clientDisplay";
 import { isMobileLayout } from "../utils/layout";
-import { localizeReactive, localizeTemplate, useI18n } from "../composables/useI18n";
+import { localize, localizeReactive, localizeTemplate, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import { useExports } from "../composables/useExports";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
+import MobileIconButton from "./ui/MobileIconButton.vue";
+import MobileExportSheet from "./ui/MobileExportSheet.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
@@ -149,7 +203,7 @@ const labels = localizeReactive({
   withDebt: "Clientes con deuda",
   totalDebt: "Deuda total",
   debt: "Deuda",
-  collect: "Cobrar",
+  collect: "Cobrar deuda",
   lastPayment: "Último pago",
   empty: "No hay clientes con deuda.",
   filterAll: "Todas",
@@ -166,12 +220,62 @@ const labels = localizeReactive({
 
 const { currentLang } = useI18n();
 const { showToast } = useNotifications();
+const { exportClientMovements } = useExports();
+const exportSheetOpen = ref(false);
 
-const rows = ref([]);
-const totals = ref({ total_debt: 0, total_overdue: 0, client_count: 0 });
-const isLoading = ref(false);
-const isRefreshing = ref(false);
-const loadError = ref(false);
+const handleMovementsExportConfirm = async ({ lang, format }) => {
+  exportSheetOpen.value = false;
+  if (!isMobileOnline.value) {
+    showToast(localize("Sin conexión: exportar movimientos requiere conexión."), "error");
+    return;
+  }
+  try {
+    const ok = await exportClientMovements({ lang, format });
+    if (ok) showToast(localize("Lista descargada"), "success");
+    else showToast(localize("Error de descarga"), "error");
+  } catch (error) {
+    showToast(localize("Error de descarga"), "error");
+  }
+};
+
+const EMPTY_TOTALS = { total_debt: 0, total_overdue: 0, client_count: 0 };
+const collectionsQuery = useQuery({
+  queryKey: ["mobile", "collections"],
+  enabled: computed(() => props.open),
+  staleTime: 0,
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/clients/collections");
+    if (!res.ok) throw new Error("collections_load_failed");
+    const data = res.data || {};
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      totals: {
+        total_debt: Number(data.total_debt || 0),
+        total_overdue: Number(data.total_overdue || 0),
+        client_count: Number(data.client_count || 0),
+      },
+    };
+  },
+});
+
+const rows = computed(() => collectionsQuery.data.value?.items || []);
+const totals = computed(() => collectionsQuery.data.value?.totals || EMPTY_TOTALS);
+
+const paymentAccessQuery = useQuery({
+  queryKey: ["mobile", "payments-access"],
+  enabled: computed(() => props.open),
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const res = await fetchMobileCached("/api/mobile/payments/access");
+    if (!res.ok) return false;
+    return Boolean(res.data?.can_write);
+  },
+});
+const canPay = computed(() => Boolean(paymentAccessQuery.data.value));
+
+const isLoading = computed(() => collectionsQuery.isPending.value && !rows.value.length);
+const isRefreshing = computed(() => collectionsQuery.isFetching.value && rows.value.length > 0);
+const loadError = computed(() => collectionsQuery.isError.value);
 const filter = ref("all");
 
 const paymentOpen = ref(false);
@@ -214,15 +318,11 @@ const badgeTone = (row) => {
 
 const badgeText = (row) => {
   if (row.status === "overdue") return localizeTemplate("Vencido {n} días", { n: row.max_overdue_days });
-  if (row.next_due_date) return localizeTemplate("Vence {date}", { date: shortDate(row.next_due_date) });
+  if (row.next_due_date) return localizeTemplate("Vence {date}", { date: formatDateOnly(row.next_due_date) });
   return labels.noDue;
 };
 
-const shortDate = (iso) => {
-  // 2026-02-01 -> 01/02，列表里不用带年份，减宽度
-  const parts = String(iso || "").split("-");
-  return parts.length === 3 ? `${parts[2]}/${parts[1]}` : iso;
-};
+const formatDateOnly = (value) => formatMobileDateOnly(value, currentLang.value);
 
 const toClient = (row) => ({
   id: row.client_id,
@@ -232,36 +332,13 @@ const toClient = (row) => ({
   debt: row.debt,
 });
 
-const load = async ({ silent = false } = {}) => {
-  if (!silent) isLoading.value = true;
-  else isRefreshing.value = true;
-  loadError.value = false;
-  try {
-    const res = await fetchMobileCached("/api/clients/collections");
-    if (!res.ok) throw new Error("collections_load_failed");
-    const data = res.data || {};
-    rows.value = Array.isArray(data.items) ? data.items : [];
-    totals.value = {
-      total_debt: Number(data.total_debt || 0),
-      total_overdue: Number(data.total_overdue || 0),
-      client_count: Number(data.client_count || 0),
-    };
-  } catch (error) {
-    console.error(error);
-    loadError.value = true;
-  } finally {
-    isLoading.value = false;
-    isRefreshing.value = false;
-  }
-};
+const load = () => collectionsQuery.refetch();
 
 watch(
   () => props.open,
   (open) => {
     if (!open) return;
     filter.value = "all";
-    if (rows.value.length) load({ silent: true });
-    else load();
   },
   { immediate: true },
 );
@@ -279,7 +356,7 @@ const openStatement = (row) => {
 const handlePaymentSaved = () => {
   paymentOpen.value = false;
   emit("paid");
-  load({ silent: true });
+  load();
 };
 
 const canWhatsApp = (row) => Boolean(row.phone) && isMobileOnline.value;
@@ -290,28 +367,18 @@ const whatsappHint = (row) => {
   return "";
 };
 
-const normalizeWhatsApp = (phone) => {
-  const digits = String(phone || "").replace(/\D/g, "");
-  if (!digits) return "";
-  return digits.startsWith("58") ? digits : `58${digits.replace(/^0/, "")}`;
-};
-
 const buildMessage = (row) => {
-  const name = clientDisplayName({ name: row.client_name, store_name: row.store_name });
-  const amount = formatMoney(row.debt);
-  const lang = currentLang.value || "es";
-  const overdueLine = row.status === "overdue"
-    ? localizeTemplate("Su saldo lleva {n} días vencido.", { n: row.max_overdue_days })
-    : row.next_due_date
-      ? localizeTemplate("Su próximo vencimiento es el {date}.", { date: shortDate(row.next_due_date) })
-      : "";
-  if (lang === "zh") {
-    return `您好 ${name}，您的未付余额为 ${amount}。${overdueLine} 可以现金美元、Pago Móvil 或转账支付。谢谢！`;
-  }
-  if (lang === "en") {
-    return `Hello ${name}, your outstanding balance is ${amount}. ${overdueLine} You can pay in cash, Pago Móvil or bank transfer. Thank you!`;
-  }
-  return `Hola ${name}, su saldo pendiente es ${amount}. ${overdueLine} Puede pagar en efectivo, Pago Móvil o transferencia. ¡Gracias!`;
+  const isOverdue = row.status === "overdue";
+  const dueDateLabel =
+    !isOverdue && row.next_due_date ? formatDateOnly(row.next_due_date) : "";
+  return buildClientDebtReminderMessage(
+    { name: row.client_name, store_name: row.store_name, debt: row.debt },
+    {
+      lang: currentLang.value || "es",
+      overdueDays: isOverdue ? Number(row.max_overdue_days || 0) : 0,
+      dueDateLabel,
+    },
+  );
 };
 
 const copyText = async (text) => {
@@ -367,7 +434,7 @@ const sendWhatsApp = (row) => {
     showToast(whatsappHint(row), "error");
     return;
   }
-  const phone = normalizeWhatsApp(row.phone);
+  const phone = normalizeWhatsAppPhone(row.phone);
   if (!phone) return;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(buildMessage(row))}`, "_blank", "noopener");
 };

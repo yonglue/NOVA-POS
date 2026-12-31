@@ -39,6 +39,43 @@ function fallback(name, params = {}) {
   return `${name}_${lang}.${ext}`;
 }
 
+
+/** 报表中心（/api/export/reportes）统一导出地址：PC 与移动端共用同一套参数口径。 */
+export function buildReportExportUrl({
+  section = "summary",
+  format = "xlsx",
+  lang,
+  startDate = "",
+  endDate = "",
+  allTime = false,
+  q = "",
+  operator = "",
+  report = "",
+  mode = "",
+  reports = "",
+  filters = {},
+} = {}) {
+  const query = new URLSearchParams();
+  if (reports) query.set("reports", reports);
+  else query.set("section", section || "summary");
+  query.set("format", format || "xlsx");
+  query.set("lang", lang || currentLang());
+  if (allTime) query.set("all_time", "true");
+  else {
+    if (startDate) query.set("start_date", startDate);
+    if (endDate) query.set("end_date", endDate);
+  }
+  if (q) query.set("q", q);
+  if (operator) query.set("operator", operator);
+  if (report) query.set("report", report);
+  if (mode) query.set("mode", mode);
+  for (const [key, value] of Object.entries(filters || {})) {
+    if (value === undefined || value === null || value === "") continue;
+    query.set(key, String(value));
+  }
+  return `/api/export/reportes?${query.toString()}`;
+}
+
 export function useExports() {
   const exportTransactionsExcel = (params = {}) =>
     apiDownload(
@@ -75,6 +112,13 @@ export function useExports() {
       withExportParams("/api/export/audit-logs", params),
       fallback("TOS_AuditLogs", params),
     );
+  const exportReportes = (params = {}) => {
+    const label = params.reports ? "Seleccion" : params.section || "summary";
+    return apiDownload(
+      buildReportExportUrl(params),
+      params.fallbackName || fallback(`TOS_Reporte_${label}`, params),
+    );
+  };
   const downloadDatabaseBackup = () =>
     apiDownload("/api/backup/download", "tos_backup.db");
   const downloadPartsTemplate = () =>
@@ -87,6 +131,7 @@ export function useExports() {
     exportClientMovements,
     exportFinancialReport,
     exportAuditLogs,
+    exportReportes,
     downloadDatabaseBackup,
     downloadPartsTemplate,
   };

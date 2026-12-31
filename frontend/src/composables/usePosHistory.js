@@ -2,6 +2,7 @@ import { ref } from "vue";
 import { apiFetch, readApiError } from "../utils/api.js";
 import { printOrPreviewOrderA4 } from "../utils/print/orderA4.js";
 import { isDesktopShell } from "../utils/print/pdf.js";
+import { quotationPdfUrl } from "../utils/print/documentLinks.js";
 import {
   downloadControlInternoPdf,
   fetchControlInternoPreviewPages,
@@ -336,7 +337,7 @@ export function usePosHistory({
           a4PreviewVisible.value = true;
           return;
         }
-        const res = await apiFetch(`/api/quotations/download/${id}?source=${source}`);
+        const res = await apiFetch(quotationPdfUrl(id, { source }));
         if (!res.ok) throw new Error(await readApiError(res));
         const blob = await res.blob();
         clearA4Preview();

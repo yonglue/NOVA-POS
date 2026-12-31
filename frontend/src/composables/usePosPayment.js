@@ -121,8 +121,9 @@ export function usePosPayment({
   const onlyCardSplitHasValue = computed(
     () =>
       Math.round((Number(paymentSplit.value.cardPos) || 0) * 100) !== 0 &&
-      ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-        (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+      Object.entries(paymentSplit.value).every(
+        ([key, amount]) =>
+          key === "cardPos" || Math.round((Number(amount) || 0) * 100) === 0,
       ),
   );
 
@@ -256,8 +257,8 @@ export function usePosPayment({
   });
 
   const allPaymentSplitsZero = computed(() =>
-    ["cardPos", "biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-      (key) => Math.round((Number(paymentSplit.value[key]) || 0) * 100) === 0,
+    Object.values(paymentSplit.value).every(
+      (amount) => Math.round((Number(amount) || 0) * 100) === 0,
     ),
   );
 

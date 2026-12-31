@@ -1399,3 +1399,42 @@ def test_financial_daily_rejects_range_over_366_days(client):
     )
     assert res.status_code == 400
     assert "366" in res.json()["detail"]
+
+
+def test_report_export_all_time_includes_historical_orders(client, session):
+    _seed_reports(session)
+    session.add(
+        Order(
+            order_no="RPT-OLD-ALLTIME",
+            client_name="Cliente antiguo",
+            operator="RPT",
+            base_amount_usd=50,
+            tax_amount_usd=8,
+            total_usd=58,
+            total_bs=52200,
+            bcv_rate=900,
+            payment_method="CASH_USD",
+            status="COMPLETED",
+            payment_status="PAID",
+            paid_amount_usd=58,
+            paid_at_sale_usd=58,
+            created_at=datetime(2024, 1, 15, 10, 0),
+        )
+    )
+    session.commit()
+
+    default_res = client.get("/api/export/reportes?section=sales&format=csv")
+    assert default_res.status_code == 200
+    assert "RPT-OLD-ALLTIME" not in default_res.text
+
+    all_time_res = client.get(
+        "/api/export/reportes?section=sales&format=csv&all_time=true"
+    )
+    assert all_time_res.status_code == 200
+    assert "RPT-OLD-ALLTIME" in all_time_res.text
+
+    summary_res = client.get(
+        "/api/export/reportes?section=summary&format=xlsx&lang=zh&all_time=true"
+    )
+    assert summary_res.status_code == 200
+    assert "spreadsheetml" in summary_res.headers["content-type"]

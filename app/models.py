@@ -453,6 +453,15 @@ class Order(SQLModel, table=True):
         Index("ix_orders_due_date", "due_date"),
         Index("ix_orders_client_payment", "client_id", "payment_status"),
         Index("ix_orders_bizdate_terminal", "business_date", "terminal_id"),
+        # Pago Móvil 参考号标准化后全库唯一（NULL 不参与唯一约束）。
+        # 应用层先查重给出友好错误，唯一索引兜住并发结账的竞态。
+        Index(
+            "ux_orders_pago_movil_reference_norm",
+            "pago_movil_reference_norm",
+            unique=True,
+            postgresql_where=text("pago_movil_reference_norm IS NOT NULL"),
+            sqlite_where=text("pago_movil_reference_norm IS NOT NULL"),
+        ),
         {"extend_existing": True}
     )
 
@@ -504,6 +513,16 @@ class Order(SQLModel, table=True):
         sa_column_kwargs={"server_default": "NOT_REQUIRED"},
     )
     payment_reference: Optional[str] = Field(default=None, max_length=150)
+    # Pago Móvil 专用：标准化参考号（去空格/连字符并大写）用于防重；原始参考号仍存 payment_reference。
+    pago_movil_reference_norm: Optional[str] = Field(default=None, max_length=64)
+    pago_movil_amount_bs: float = Field(default=0.0, sa_column_kwargs={"server_default": "0.0"})
+    # 人工核验（非银行接口）：收银员确认后记录核验人/时间。
+    pago_movil_verified: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    pago_movil_verified_by: Optional[str] = Field(default=None, max_length=100)
+    pago_movil_verified_at: Optional[NaiveDatetime] = Field(default=None)
+    # 自定义支付渠道（Cashea 等）在结账时的名称快照：{"custom_3": "Cashea"}，
+    # 渠道停用/改名后历史单据和小票仍显示成交时的名称。
+    custom_payment_labels: Optional[str] = Field(default=None, sa_column=Column(Text))
     payment_splits: Optional[str] = Field(default=None) # 🌟 新增：存 JSON 格式的混合支付明细
     status: str = Field(default="COMPLETED", max_length=30)
     paid_at_sale_usd: float = Field(default=0.0)
@@ -701,8 +720,10 @@ class CashRegisterSession(SQLModel, table=True):
     opening_float_pending: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     # 期初是否由收银员当场点钞确认（False 表示历史自动开班 / 未点钞）
     opening_counted: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
-    # 交班：本班次的期初现金来自上一班次（build.5 启用界面，字段先落库）
+    # 交班/坏机接管：本班次的期初现金与业务段落来自上一班次（segment_of）
     handover_from_id: Optional[int] = Field(default=None, foreign_key="cashregistersession.id")
+    # 关班原因：空=正常关班；TRASPASO=坏机接管/后台强制关班（无 arqueo 的截账段落）
+    close_reason: str = Field(default="", max_length=30, sa_column_kwargs={"server_default": ""})
     authorized_by: str = Field(default="", max_length=150)
     difference_reason: str = Field(default="", max_length=500)
     
@@ -744,7 +765,7 @@ class CashMovement(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     shift_id: int = Field(foreign_key="cashregistersession.id", index=True)
     movement_type: str = Field(default="CASH_IN", max_length=20)
-    # 现金动作分类：OPENING_FLOAT / WITHDRAWAL / DEPOSIT / ADJUSTMENT / EXPENSE / OTHER
+    # 现金动作分类：OPENING_FLOAT / WITHDRAWAL / DEPOSIT / CHANGE / ADJUSTMENT / EXPENSE / OTHER
     category: str = Field(default="", max_length=30)
     terminal_id: str = Field(default="", max_length=64)
     authorized_by: str = Field(default="", max_length=150)
@@ -938,6 +959,30 @@ class OperationRequest(SQLModel, table=True):
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         sa_column=Column(DateTime, nullable=False),
+    )
+
+
+class PaymentChannel(SQLModel, table=True):
+    """自定义支付渠道（Cashea、Zinli、其他本地电子支付）。
+
+    五个内置渠道（Punto de venta / Biopago / Pago Móvil / Efectivo Bs / Efectivo USD）
+    保持代码内固定；这里只维护额外的非现金 Bs 渠道。停用后收银台不再展示，
+    但历史订单通过 custom_payment_labels 快照保留成交时名称。
+    """
+
+    __tablename__ = "payment_channels"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(max_length=60)
+    currency: str = Field(default="Bs", max_length=8)
+    requires_reference: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
+    is_active: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})
+    sort_order: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
+    )
+    updated_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     )
 
 
@@ -1699,6 +1744,25 @@ class AuditLog(SQLModel, table=True):
     ip_address: Optional[str] = Field(default=None)
     created_at: str = Field(
         default_factory=lambda: datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S"),
+        index=True,
+    )
+
+
+class AuditSpotCheck(SQLModel, table=True):
+    """审计随机抽查记录：管理员随机抽取订单/班次复核后留痕。"""
+
+    __tablename__ = "audit_spot_checks"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_by: str = Field(default="", max_length=100, index=True)
+    target_type: str = Field(default="ORDER", max_length=20, index=True)
+    target_id: int = Field(default=0, index=True)
+    target_no: str = Field(default="", max_length=80)
+    result: str = Field(default="OK", max_length=20)
+    notes: str = Field(default="", max_length=500)
+    snapshot_json: Optional[str] = Field(default=None, sa_column=Column(Text))
+    created_at: NaiveDatetime = Field(
+        default_factory=lambda: datetime.now(_VENEZUELA_TZ).replace(tzinfo=None),
         index=True,
     )
 

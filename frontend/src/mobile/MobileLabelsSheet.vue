@@ -2,8 +2,9 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
-    @close="requestClose"
+    body-class="p-4"
+    :before-close="guardClose"
+    @close="closeSheet"
   >
     <div class="space-y-3">
       <!-- ========== 选择阶段 ========== -->
@@ -51,7 +52,7 @@
               >
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-xs font-bold text-primary">{{ part.name }}</span>
-                  <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ part.brand || labels.general }}</span>
+                  <span class="mt-0.5 block truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ displayProductBrand(part.brand, labels.general) }}</span>
                 </span>
                 <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
                 <MobileBadge v-if="isSelected(part.id)" tone="success">{{ labels.selected }}</MobileBadge>
@@ -76,7 +77,7 @@
             >
               <div class="min-w-0 flex-1">
                 <p class="truncate text-xs font-bold text-primary">{{ part.name }}</p>
-                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ part.brand || labels.general }}</p>
+                <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ part.code }} · {{ displayProductBrand(part.brand, labels.general) }}</p>
               </div>
               <span class="shrink-0 font-mono text-xs font-black tabular-nums text-accent">{{ formatMoney(part.price) }}</span>
               <MobileIconButton
@@ -206,258 +207,42 @@
           <p class="mt-0.5 truncate font-mono text-[10px] text-muted">{{ summaryDetail }}</p>
         </div>
 
-        <section class="rounded-2xl border border-line bg-surface-raised p-3">
-          <template v-if="mode === 'thermal'">
-            <div class="flex flex-col items-center gap-2 py-1">
-              <div
-                class="flex flex-col justify-between overflow-hidden rounded-md bg-white/95 shadow-md"
-                data-testid="mobile-label-preview"
-                :style="{
-                  width: `${preset.w}mm`,
-                  height: `${preset.h}mm`,
-                  padding: `${preset.padding}mm`,
-                  color: '#111',
-                }"
-              >
-                <div
-                  v-if="showName"
-                  class="overflow-hidden text-center font-extrabold leading-tight"
-                  :style="thermalNameStyle"
-                >{{ firstPart?.name || "—" }}</div>
-                <div v-if="showBarcode && firstPart?.code" class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                  <BarcodeSvg :value="firstPart.code" :height="preset.previewBarcodeH" :width="preset.previewBarcodeW" :font-size="7" fallback-format="CODE128" />
-                </div>
-                <div class="flex flex-col gap-0.5 leading-none">
-                  <span
-                    v-if="showProductCode"
-                    class="truncate font-mono"
-                    :style="{ fontSize: `${preset.codeSize}pt`, color: '#333' }"
-                  >{{ firstPart?.code || "" }}</span>
-                  <div class="text-right">
-                    <span
-                      v-if="showPriceType"
-                      class="block font-black tracking-wide"
-                      :style="{ fontSize: `${preset.typeSize}pt`, color: '#444' }"
-                    >{{ typeLabel }}</span>
-                    <span class="block font-black" :style="{ fontSize: `${preset.priceSize}pt` }">{{ firstPrice.primary }}</span>
-                    <span
-                      v-if="firstPrice.secondary"
-                      class="mt-0.5 block font-bold"
-                      :style="{ fontSize: `${Math.max(6, preset.codeSize)}pt` }"
-                    >{{ firstPrice.secondary }}</span>
-                  </div>
-                </div>
-              </div>
-              <p class="text-[10px] font-medium text-muted">
-                {{ labels.previewFirstLabel }} · {{ preset.w }} × {{ preset.h }} mm
-              </p>
-            </div>
-          </template>
+        <MobileLabelPreview
+          :mode="mode"
+          :preset="preset"
+          :first-part="firstPart"
+          :first-price="firstPrice"
+          :a4-slots="a4Slots"
+          :a4-price="a4Price"
+          :type-label="typeLabel"
+          :thermal-name-style="thermalNameStyle"
+          :show-name="showName"
+          :show-barcode="showBarcode"
+          :show-product-code="showProductCode"
+          :show-price-type="showPriceType"
+          :labels="labels"
+        />
 
-          <template v-else>
-            <div class="mx-auto w-full max-w-[340px]">
-              <div
-                class="rounded-lg bg-white/95 p-[3.8%] shadow-lg"
-                style="aspect-ratio: 210 / 297"
-                data-testid="mobile-label-a4-preview"
-              >
-                <div
-                  class="grid h-full w-full"
-                  :style="{
-                    gridTemplateColumns: `repeat(${preset.a4Cols}, minmax(0, 1fr))`,
-                    gridTemplateRows: `repeat(${preset.a4Rows}, minmax(0, 1fr))`,
-                    columnGap: `${preset.gapX}mm`,
-                    rowGap: `${preset.gapY}mm`,
-                  }"
-                >
-                  <div
-                    v-for="(part, index) in a4Slots.slots"
-                    :key="index"
-                    class="flex min-h-0 flex-col justify-between overflow-hidden border border-dashed border-line/80 p-0.5"
-                    style="color: #111"
-                    :data-testid="`mobile-label-a4-slot-${index}`"
-                  >
-                    <template v-if="part">
-                      <span
-                        v-if="showName"
-                        class="line-clamp-2 text-center text-[5px] font-extrabold leading-[1.05]"
-                      >{{ part.name }}</span>
-                      <div
-                        v-if="showBarcode && part.code"
-                        class="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
-                      >
-                        <BarcodeSvg
-                          :value="part.code"
-                          :height="Math.round(preset.previewBarcodeH * 0.55)"
-                          :width="preset.previewBarcodeW * 0.8"
-                          :font-size="4"
-                          fallback-format="CODE128"
-                        />
-                      </div>
-                      <div class="flex flex-col leading-none">
-                        <span v-if="showProductCode" class="truncate font-mono text-[5px]">{{ part.code }}</span>
-                        <div class="text-right">
-                          <span v-if="showPriceType" class="block text-[5px] font-black">{{ typeLabel }}</span>
-                          <span class="block font-black" :style="{ fontSize: `${Math.max(7, preset.priceSize - 3.2)}pt` }">{{ a4Price(part).primary }}</span>
-                          <span
-                            v-if="a4Price(part).secondary"
-                            class="block text-[5px] font-bold"
-                          >{{ a4Price(part).secondary }}</span>
-                        </div>
-                      </div>
-                    </template>
-                    <span v-else class="m-auto text-[8px] font-bold" style="color: #999">{{ index + 1 }}</span>
-                  </div>
-                </div>
-              </div>
-              <p class="mt-2 text-center text-[10px] font-medium text-muted">
-                {{ labels.previewFirstSheet }} · A4 {{ preset.a4Cols }} × {{ preset.a4Rows }} · {{ preset.w }} × {{ preset.h }} mm
-              </p>
-            </div>
-          </template>
-        </section>
-
-        <section class="space-y-4 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.formatTitle }}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                class="rounded-xl border px-3 py-2.5 text-left transition-colors"
-                :class="mode === 'thermal' ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary'"
-                data-testid="mobile-label-mode-thermal"
-                @click="mode = 'thermal'"
-              >
-                <Rows3 :size="17" />
-                <span class="mt-1 block text-xs font-black">80 mm</span>
-                <span class="block text-[10px] font-medium opacity-75">{{ labels.individualLabel }}</span>
-              </button>
-              <button
-                type="button"
-                class="rounded-xl border px-3 py-2.5 text-left transition-colors"
-                :class="mode === 'a4' ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary'"
-                data-testid="mobile-label-mode-a4"
-                @click="mode = 'a4'"
-              >
-                <FileText :size="17" />
-                <span class="mt-1 block text-xs font-black">A4</span>
-                <span class="block text-[10px] font-medium opacity-75">{{ labels.sheetLabel }} {{ preset.a4Cols }} × {{ preset.a4Rows }}</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.sizeTitle }}</p>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button
-                v-for="item in labelPresets"
-                :key="item.id"
-                type="button"
-                class="rounded-lg border px-2 py-2 text-center transition-colors"
-                :class="labelPreset === item.id ? 'border-accent bg-accent/5 text-accent' : 'border-line bg-surface text-secondary'"
-                :data-testid="`mobile-label-preset-${item.id}`"
-                @click="labelPreset = item.id"
-              >
-                <span class="block text-[11px] font-black">{{ item.label }}</span>
-                <span class="block text-[9px] font-medium opacity-70">mm</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.priceTypeTitle }}</p>
-            <MobileSegment
-              v-model="priceType"
-              :options="priceTypeOptions"
-            />
-          </div>
-
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.currencyTitle }}</p>
-            <MobileSegment
-              v-model="currency"
-              :options="currencyOptions"
-            />
-            <p class="mt-1.5 text-[10px] font-medium text-muted">
-              BCV: <span class="font-mono font-bold text-primary">{{ rateLabel }}</span> Bs/USD
-            </p>
-          </div>
-
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.copiesTitle }}</p>
-            <div class="flex h-11 items-center overflow-hidden rounded-xl border border-line bg-surface">
-              <button
-                type="button"
-                class="flex h-full w-11 items-center justify-center text-muted active:bg-surface-muted active:text-primary"
-                :aria-label="$tv('Quitar')"
-                data-testid="mobile-label-copies-minus"
-                @click="copies = Math.max(1, Number(copies) - 1)"
-              >
-                <Minus :size="16" />
-              </button>
-              <input
-                v-model.number="copies"
-                type="number"
-                min="1"
-                max="99"
-                inputmode="numeric"
-                class="h-full min-w-0 flex-1 border-0 bg-transparent text-center font-mono text-base font-black text-primary outline-none"
-                data-testid="mobile-label-copies-input"
-              />
-              <button
-                type="button"
-                class="flex h-full w-11 items-center justify-center text-muted active:bg-surface-muted active:text-primary"
-                :aria-label="$tv('Agregar')"
-                data-testid="mobile-label-copies-plus"
-                @click="copies = Math.min(99, Number(copies) + 1)"
-              >
-                <Plus :size="16" />
-              </button>
-            </div>
-          </div>
-
-          <div v-if="mode === 'a4'">
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.startCellTitle }}</p>
-            <input
-              v-model.number="startCell"
-              type="number"
-              min="1"
-              :max="a4PerSheet"
-              inputmode="numeric"
-              class="h-11 w-full rounded-xl border border-line bg-surface px-3 font-mono text-sm font-bold text-primary outline-none focus:border-accent"
-              data-testid="mobile-label-start-cell"
-            />
-            <p class="mt-1 text-[10px] font-medium text-muted">{{ labels.startCellHint }}</p>
-          </div>
-
-          <div>
-            <p class="mb-2 text-[10px] font-black uppercase tracking-wider text-muted">{{ labels.contentTitle }}</p>
-            <div class="grid grid-cols-2 gap-2 text-[11px] font-bold text-secondary">
-              <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
-                <input v-model="showName" type="checkbox" class="accent-accent" data-testid="mobile-label-show-name" />
-                {{ labels.showName }}
-              </label>
-              <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
-                <input v-model="showBarcode" type="checkbox" class="accent-accent" data-testid="mobile-label-show-barcode" />
-                {{ labels.showBarcode }}
-              </label>
-              <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
-                <input v-model="showProductCode" type="checkbox" class="accent-accent" data-testid="mobile-label-show-code" />
-                {{ labels.showProductCode }}
-              </label>
-              <label class="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2.5 py-2.5">
-                <input v-model="showPriceType" type="checkbox" class="accent-accent" data-testid="mobile-label-show-type" />
-                {{ labels.showPriceType }}
-              </label>
-            </div>
-          </div>
-
-          <div class="rounded-xl border border-line bg-surface-raised px-3 py-2 text-[10px] font-medium leading-relaxed text-muted">
-            <p>{{ summaryCounts }}</p>
-            <p class="mt-0.5">{{ mode === "thermal" ? labels.thermalHint : labels.a4Hint }}</p>
-            <p class="mt-0.5">{{ labels.printHint }}</p>
-          </div>
-        </section>
+        <MobileLabelConfigPanel
+          v-model:mode="mode"
+          v-model:label-preset="labelPreset"
+          v-model:price-type="priceType"
+          v-model:currency="currency"
+          v-model:copies="copies"
+          v-model:start-cell="startCell"
+          v-model:show-name="showName"
+          v-model:show-barcode="showBarcode"
+          v-model:show-product-code="showProductCode"
+          v-model:show-price-type="showPriceType"
+          :preset="preset"
+          :label-presets="labelPresets"
+          :price-type-options="priceTypeOptions"
+          :currency-options="currencyOptions"
+          :rate-label="rateLabel"
+          :a4-per-sheet="a4PerSheet"
+          :summary-counts="summaryCounts"
+          :labels="labels"
+        />
       </template>
     </div>
 
@@ -484,27 +269,34 @@
         <MobileButton variant="secondary" block data-testid="mobile-label-back-footer" @click="goBackToSelect">
           {{ labels.back }}
         </MobileButton>
-        <MobileButton block :disabled="!flatLabels.length" data-testid="mobile-label-print" @click="handlePrint">
+        <MobileButton block :disabled="!flatLabels.length || printing" data-testid="mobile-label-print" @click="handlePrint">
           <Printer :size="16" />
           {{ printButtonText }}
         </MobileButton>
       </div>
     </template>
+
+    <MobileConfirmDialog
+      :visible="confirmDiscard"
+      :title="labels.discardTitle"
+      :message="labels.discardMessage"
+      :cancel-text="labels.cancel"
+      :confirm-text="labels.discardConfirm"
+      @cancel="confirmDiscard = false"
+      @confirm="confirmDiscardClose"
+    />
   </MobileDetailSheet>
 </template>
 
 <script setup>
-import { computed, onDeactivated, ref, watch } from "vue";
+import { computed, nextTick, onDeactivated, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import {
   ChevronLeft,
-  FileText,
   Loader2,
-  Minus,
   Plus,
   Printer,
   RotateCcw,
-  Rows3,
   Upload,
   WifiOff,
   X,
@@ -517,9 +309,12 @@ import MobileSegment from "./ui/MobileSegment.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import BarcodeSvg from "../components/ui/BarcodeSvg.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileLabelPreview from "./MobileLabelPreview.vue";
+import MobileLabelConfigPanel from "./MobileLabelConfigPanel.vue";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import { displayProductBrand } from "../utils/productDisplay";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatMoney, formatNumber } from "../utils/money";
 import { getAllParts } from "../offline/db";
@@ -535,6 +330,7 @@ import {
   flattenLabels,
   getLabelPreset,
   labelPresetForTemplate,
+  openPrintPopup,
   printHtmlDocument,
   resolveLabelList,
   typeLabelFor,
@@ -597,6 +393,9 @@ const labels = localizeReactive({
   a4Hint: "Imprima en A4 al 100 %, sin ajustar a la página.",
   printHint: "Al imprimir se abrirá el diálogo de impresión del navegador.",
   cancel: "Cancelar",
+  discardTitle: "Cambios sin guardar",
+  discardMessage: "Hay cambios sin guardar. ¿Descartar?",
+  discardConfirm: "Descartar",
   back: "Volver",
 });
 
@@ -612,6 +411,7 @@ let openSession = 0;
 
 const fileInput = ref(null);
 const importing = ref(false);
+const printing = ref(false);
 const importedName = ref("");
 const importError = ref("");
 const importErrors = ref([]);
@@ -633,6 +433,28 @@ const showName = ref(true);
 const showBarcode = ref(true);
 const showProductCode = ref(true);
 const showPriceType = ref(true);
+const confirmDiscard = ref(false);
+const savedSnapshot = ref(null);
+
+function stateSignature() {
+  return JSON.stringify({
+    view: view.value,
+    pickerMode: pickerMode.value,
+    sourceKind: sourceKind.value,
+    ids: selectedParts.value.map((part) => part.id),
+    raw: raw.value.trim(),
+    mode: mode.value,
+    priceType: priceType.value,
+    currency: currency.value,
+    copies: copies.value,
+    startCell: startCell.value,
+    labelPreset: labelPreset.value,
+    showName: showName.value,
+    showBarcode: showBarcode.value,
+    showProductCode: showProductCode.value,
+    showPriceType: showPriceType.value,
+  });
+}
 
 const labelPresets = LABEL_PRESETS;
 // 生效标签模板（仅自定义模板时非空）：覆盖尺寸并决定打印区块。
@@ -772,6 +594,8 @@ function clearSearchTimer() {
 
 function resetState() {
   clearSearchTimer();
+  confirmDiscard.value = false;
+  savedSnapshot.value = null;
   openSession += 1;
   view.value = "select";
   pickerMode.value = "product";
@@ -992,13 +816,35 @@ function goBackToSelect() {
   }
 }
 
-function requestClose() {
+function closeSheet() {
   clearSearchTimer();
+  confirmDiscard.value = false;
+  savedSnapshot.value = null;
   emit("close");
 }
 
+function guardClose() {
+  if (savedSnapshot.value !== null && stateSignature() !== savedSnapshot.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
+function requestClose() {
+  if (!guardClose()) return;
+  closeSheet();
+}
+
+function confirmDiscardClose() {
+  closeSheet();
+}
+
 async function handlePrint() {
-  if (!activeParts.value.length) return;
+  if (!activeParts.value.length || printing.value) return;
+  // 必须在点击的同步调用栈里先开窗口，否则 iOS Safari 会把 await 之后的 window.open 当成弹窗拦截。
+  const popup = openPrintPopup();
+  printing.value = true;
   try {
     const template = await refreshPrintTemplate("label", "label", "html", { maxAgeMs: 30000 });
     labelTemplate.value = template;
@@ -1017,10 +863,17 @@ async function handlePrint() {
       showPriceType: showPriceType.value,
       template,
     });
-    printHtmlDocument(html);
+    printHtmlDocument(html, { popup });
+    savedSnapshot.value = stateSignature();
   } catch (error) {
-    console.error("[mobile-label-sheet] print failed", error);
+    try {
+      popup?.close?.();
+    } catch {
+      /* ignore */
+    }
     showToast(localize("No se pudo abrir la impresión. Permita las ventanas emergentes e inténtelo de nuevo."), "error");
+  } finally {
+    printing.value = false;
   }
 }
 
@@ -1059,6 +912,9 @@ watch(
       sourceKind.value = "product";
       view.value = "options";
     }
+    nextTick(() => {
+      savedSnapshot.value = stateSignature();
+    });
   },
   { immediate: true },
 );

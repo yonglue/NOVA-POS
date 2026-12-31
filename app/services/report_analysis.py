@@ -399,6 +399,7 @@ def collect_analysis(
     mode: str = "",
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
+    all_time: bool = False,
     q: str = "",
     operator: str = "",
     page: int = 1,
@@ -407,7 +408,7 @@ def collect_analysis(
 ) -> dict[str, Any]:
     # 权限在路由层按 section 校验；这里只负责数据口径。
     lang = normalize_lang(lang)
-    start_dt, end_dt, start, end = parse_range(start_date, end_date)
+    start_dt, end_dt, start, end = parse_range(start_date, end_date, all_time=all_time)
     q = (q or "").strip().lower()
     operator = (operator or "").strip()
     if section not in CATALOG or report not in {entry["key"] for entry in CATALOG[section]}:

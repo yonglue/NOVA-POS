@@ -375,6 +375,47 @@ function terminalTemplateBlocks(data) {
   return blocks.length ? blocks : null;
 }
 
+/** 退款金额与净额口径：与前端 utils/print/receipt.js 保持一致。 */
+function receiptRefundFigures(data, totalUsd, totalBs, scale) {
+  const toNum = (value) => {
+    const x = Number(value);
+    return Number.isFinite(x) ? x : 0;
+  };
+  const firstValue = (...values) =>
+    values.find((v) => v !== undefined && v !== null && v !== "");
+  const d = data || {};
+  const rawRefunded = toNum(
+    firstValue(
+      d.refunded_amount_usd,
+      d.refundedAmountUsd,
+      d.refunded_amount,
+      d.refundedAmount,
+      0,
+    ),
+  );
+  const isFullRefund =
+    String(d.status || "").toUpperCase() === "REFUNDED" ||
+    String(d.refund_status || d.refundStatus || "").toUpperCase() === "FULL";
+  const refundedUsd = Math.max(
+    0,
+    Math.min(totalUsd, rawRefunded > 0 ? rawRefunded : isFullRefund ? totalUsd : 0),
+  );
+  // 历史 total_bs 按退款后的净额等比例折算，避免汇率尾差。
+  const refundedBs =
+    totalUsd > 0 && totalBs > 0
+      ? Math.round(((totalBs * refundedUsd) / totalUsd) * 100) / 100
+      : Math.round(refundedUsd * scale * 100) / 100;
+  const netTotalUsd = Math.max(0, Math.round((totalUsd - refundedUsd) * 100) / 100);
+  const netTotalBs = Math.max(0, Math.round((totalBs - refundedBs) * 100) / 100);
+  return {
+    refundedUsd,
+    refundedBs,
+    netTotalUsd,
+    netTotalBs,
+    hasRefund: refundedUsd > 0.009,
+  };
+}
+
 function renderReceipt(data) {
   const templateBlocks = terminalTemplateBlocks(data);
   if (templateBlocks) {
@@ -493,7 +534,8 @@ function renderReceipt(data) {
   const totalUsd = n(pick(data.total_usd, data.totalUsd, data.total, 0));
   const totalBs = n(pick(data.total_bs, data.totalBs, totalUsd * (rate || 0)));
   const paidUsd = n(pick(data.paid_amount_usd, data.paidAmountUsd, data.paid, totalUsd));
-  const debtUsd = Math.max(0, Math.round((totalUsd - paidUsd) * 100) / 100);
+  const refund = receiptRefundFigures(data, totalUsd, totalBs, scale);
+  const debtUsd = Math.max(0, Math.round((totalUsd - refund.refundedUsd - paidUsd) * 100) / 100);
   const changeUsd = n(pick(data.change, data.change_usd, 0));
   const terms = Math.trunc(n(pick(data.payment_terms, data.paymentTerms, 0)));
   const dueDate = pick(data.due_date, "");
@@ -515,6 +557,10 @@ function renderReceipt(data) {
 
   s += "\x1B\x45\x01"; // bold
   s += row("TOTAL BS:", `Bs. ${money(totalBs)}`);
+  if (refund.hasRefund) {
+    s += row("Devuelto:", `-Bs. ${money(refund.refundedBs)}`);
+    s += row("TOTAL NETO BS:", `Bs. ${money(refund.netTotalBs)}`);
+  }
   s += "\x1B\x45\x00"; // bold off
   if (rate > 0) s += row("Tasa BCV:", `${money(rate)} Bs/$`);
 
@@ -768,7 +814,8 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
   const totalUsd = n(pick(data.total_usd, data.totalUsd, data.total, 0));
   const totalBs = n(pick(data.total_bs, data.totalBs, totalUsd * (rate || 0)));
   const paidUsd = n(pick(data.paid_amount_usd, data.paidAmountUsd, data.paid, totalUsd));
-  const debtUsd = Math.max(0, Math.round((totalUsd - paidUsd) * 100) / 100);
+  const refund = receiptRefundFigures(data, totalUsd, totalBs, scale);
+  const debtUsd = Math.max(0, Math.round((totalUsd - refund.refundedUsd - paidUsd) * 100) / 100);
   const changeUsd = n(pick(data.change, data.change_usd, 0));
   const terms = Math.trunc(n(pick(data.payment_terms, data.paymentTerms, 0)));
   const dueDate = pick(data.due_date, "");
@@ -915,6 +962,10 @@ function renderReceiptTemplate(data, blocks, settings = {}) {
     if (showIgtf && igtfBs > 0) t += row("IGTF:", `Bs. ${money(igtfBs)}`);
     t += "\x1B\x45\x01"; // bold
     t += row("TOTAL BS:", `Bs. ${money(totalBs)}`);
+    if (refund.hasRefund) {
+      t += row("Devuelto:", `-Bs. ${money(refund.refundedBs)}`);
+      t += row("TOTAL NETO BS:", `Bs. ${money(refund.netTotalBs)}`);
+    }
     t += "\x1B\x45\x00";
     if (o("totals", "show_rate", true) && rate > 0) {
       t += row("Tasa BCV:", `${money(rate)} Bs/$`);

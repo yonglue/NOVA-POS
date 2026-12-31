@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./overlay", () => ({
   lockMobileScroll: vi.fn(() => () => {}),
   useMobileBack: vi.fn(),
+  useVisualViewportFrame: () => ({ frame: {}, active: () => false }),
+  useDialogFocusTrap: vi.fn(),
 }));
 
 import MobileDetailSheet from "./MobileDetailSheet.vue";
@@ -119,6 +121,40 @@ describe("MobileDetailSheet 右滑关闭", () => {
     input.dispatchEvent(touchEvent("touchend", 300, 205));
     await nextTick();
     expect(wrapper.emitted("close")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("beforeClose 返回 false 时不关闭，返回键也保留弹层标记", async () => {
+    const beforeClose = vi.fn(() => false);
+    const wrapper = mount(MobileDetailSheet, {
+      props: { open: true, title: "Detalle", beforeClose },
+      attachTo: document.body,
+      global: { config: { globalProperties: { $tv: (text) => text } } },
+    });
+    await nextTick();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    dialog.querySelector('button[aria-label="Volver"]').click();
+    await nextTick();
+    expect(beforeClose).toHaveBeenCalledTimes(1);
+    expect(wrapper.emitted("close")).toBeUndefined();
+
+    const onBack = useMobileBack.mock.calls.at(-1)[1];
+    expect(onBack()).toBe(false);
+    expect(wrapper.emitted("close")).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it("可读取并恢复内容区滚动位置，用于详情返回定位", async () => {
+    const { wrapper, dialog } = await mountSheet();
+    const body = dialog.querySelector(".overflow-y-auto");
+    body.scrollTop = 320;
+    expect(wrapper.vm.getScrollTop()).toBe(320);
+
+    wrapper.vm.setScrollTop(120);
+    expect(body.scrollTop).toBe(120);
+
+    wrapper.vm.setScrollTop(-20);
+    expect(body.scrollTop).toBe(0);
     wrapper.unmount();
   });
 });

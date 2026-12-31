@@ -16,7 +16,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from starlette.background import BackgroundTask
 from sqlalchemy import func, or_
 from sqlmodel import Session, select
@@ -44,8 +44,10 @@ from app.schemas import (
     CashMovementPayload,
     DailyCashClosePayload,
     ShiftClosePayload,
+    ShiftForceClosePayload,
     ShiftHandoverPayload,
     ShiftOpenPayload,
+    ShiftTakeoverPayload,
     ShiftOpeningFloatPayload,
     ShiftProxyOpenPayload,
 )
@@ -396,6 +398,7 @@ def _daily_cash_payload(
     return {
         "shift": shift,
         "summary": summary,
+        "movements": shifts.list_movements(session, shift),
         "cash": {
             "expected_usd": None if (blind and not closed) else expected_usd,
             "expected_bs": None if (blind and not closed) else expected_bs,
@@ -1005,6 +1008,7 @@ def create_shift_movement(
         session,
         shift,
         movement_type=payload.movement_type,
+        category=payload.category,
         amount=float(payload.amount),
         currency=payload.currency,
         exchange_rate=float(payload.exchange_rate or shift.bcv_rate_snapshot),
@@ -1018,9 +1022,10 @@ def create_shift_movement(
         actor.role,
         "SHIFT_CASH_MOVEMENT",
         audit_detail(
-            'Caja #{id}: {movement_type} {amount} {currency}',
+            'Caja #{id}: {movement_type} {category} {amount} {currency}',
             id=shift.id,
             movement_type=movement.movement_type,
+            category=shifts.movement_category_label(movement.category),
             amount=format_money_ve(float(movement.amount)),
             currency=movement.currency,
         ),
@@ -1173,6 +1178,7 @@ def proxy_create_shift_movement(
         session,
         shift,
         movement_type=payload.movement_type,
+        category=payload.category,
         amount=float(payload.amount),
         currency=payload.currency,
         exchange_rate=float(payload.exchange_rate or shift.bcv_rate_snapshot),
@@ -1186,10 +1192,11 @@ def proxy_create_shift_movement(
         actor.role,
         "SHIFT_CASH_MOVEMENT_PROXY",
         audit_detail(
-            'Caja #{id} de {owner}: {movement_type} {amount} {currency}; ejecutado por {username}',
+            'Caja #{id} de {owner}: {movement_type} {category} {amount} {currency}; ejecutado por {username}',
             id=shift.id,
             owner=owner,
             movement_type=movement.movement_type,
+            category=shifts.movement_category_label(movement.category),
             amount=format_money_ve(float(movement.amount)),
             currency=movement.currency,
             username=actor.username,
@@ -1241,6 +1248,116 @@ def proxy_close_shift(
     session.commit()
     session.refresh(shift)
     return {**_shift_payload(session, shift, end_ve=shifts.parse_ve(shift.closed_at)), "difference_usd": summary["difference_usd"]}
+
+
+@router.post("/api/pos/shifts/{shift_id}/takeover")
+def takeover_shift(
+    shift_id: int,
+    payload: ShiftTakeoverPayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """坏机接管：源班次截账（TRASPASO，不做 arqueo），目标终端为同一收银员续开新班。"""
+    _require_store_scope(actor)
+    source = _open_shift_for_management(session, shift_id)
+    target_tid = (current_terminal_id() or "").strip()
+    if not target_tid:
+        raise HTTPException(
+            status_code=400,
+            detail="No se pudo identificar este terminal. Vincule este equipo antes de tomar la caja.",
+        )
+    if source.terminal_id and source.terminal_id == target_tid:
+        raise HTTPException(
+            status_code=400,
+            detail="La caja ya está abierta en este terminal; use el cierre normal si desea cerrarla.",
+        )
+    float_usd = float(payload.opening_float_usd or 0)
+    float_bs = float(payload.opening_float_bs or 0)
+    if not payload.opening_empty and float_usd <= 0 and float_bs <= 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Indique el fondo de caja contado en el nuevo terminal, o marque caja vacía.",
+        )
+    if payload.opening_empty:
+        float_usd = 0.0
+        float_bs = 0.0
+    source_before = {
+        "id": source.id,
+        "operator": source.operator or source.opened_by,
+        "terminal_id": source.terminal_id or "",
+    }
+    source_closed, new_shift, summary = shifts.takeover_shift(
+        session,
+        source,
+        actor_name=actor.username,
+        actor_role=actor.role,
+        terminal_id=target_tid,
+        terminal_label=current_terminal_label(),
+        opening_float_usd=float_usd,
+        opening_float_bs=float_bs,
+        notes=payload.notes,
+    )
+    session.commit()
+    session.refresh(source_closed)
+    session.refresh(new_shift)
+    out = _shift_payload(session, new_shift)
+    out["shift"] = jsonable_encoder(new_shift)
+    out["created"] = True
+    out["takeover"] = {
+        "source_shift_id": source_before["id"],
+        "source_terminal_id": source_before["terminal_id"],
+        "source_operator": source_before["operator"],
+        "closed_source": jsonable_encoder(source_closed),
+        "source_summary": {
+            k: summary.get(k)
+            for k in ("summary", "expected_cash_drawer", "bcv_rate", "close_reason", "no_arqueo")
+        },
+    }
+    session.commit()
+    return out
+
+
+@router.post("/api/pos/shifts/{shift_id}/force-close")
+def force_close_shift(
+    shift_id: int,
+    payload: ShiftForceClosePayload,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("shift:manage")),
+):
+    """后台远程强制关班（坏机彻底无法开机）：走同一条 TRASPASO 截账路径，不开新班。"""
+    _require_store_scope(actor)
+    source = _open_shift_for_management(session, shift_id)
+    operator_name = source.operator or source.opened_by
+    source_terminal = source.terminal_id or ""
+    closed, summary = shifts.force_close_shift(
+        session,
+        source,
+        actor_name=actor.username,
+        reason=payload.reason or "Cierre forzado desde administración",
+        operator_name=operator_name,
+    )
+    log_action(
+        session,
+        actor.username,
+        actor.role,
+        "SHIFT_FORCE_CLOSE",
+        audit_detail(
+            'Cierre forzado de caja #{id} ({tid}) de {operator}; motivo: {reason}; ejecutado por {username}',
+            id=closed.id,
+            tid=source_terminal or "-",
+            operator=operator_name,
+            reason=(payload.reason or "-"),
+            username=actor.username,
+        ),
+    )
+    session.commit()
+    session.refresh(closed)
+    out = _shift_payload(session, closed, end_ve=shifts.parse_ve(closed.closed_at))
+    out["shift"] = jsonable_encoder(closed)
+    out["difference_usd"] = None
+    out["close_reason"] = shifts.CLOSE_REASON_TAKEOVER
+    session.commit()
+    return out
 
 
 @router.get("/api/pos/day-close")
@@ -1394,3 +1511,82 @@ def create_shift_handover(
         "message": "Cierre de caja archivado exitosamente",
         "id": session_record.id,
     }
+
+
+@router.get("/api/pos/cash-ledger")
+def get_cash_ledger(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    terminal_id: Optional[str] = Query(None),
+    operator: Optional[str] = Query(None),
+    movement_type: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    currency: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    only_difference: bool = Query(False),
+    q: Optional[str] = Query(None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """Gaveta 全局钱箱流水看板：跨班次/终端/收银员查询现金动作与关班差异。"""
+    from app.services.cash_ledger import build_cash_ledger
+
+    return build_cash_ledger(
+        session,
+        actor,
+        start_date=start_date,
+        end_date=end_date,
+        terminal_id=terminal_id,
+        operator=operator,
+        movement_type=movement_type,
+        category=category,
+        currency=currency,
+        status=status,
+        only_difference=only_difference,
+        q=q,
+    )
+
+
+@router.get("/api/pos/cash-ledger/export")
+def export_cash_ledger(
+    start_date: Optional[str] = Query(None),
+    end_date: Optional[str] = Query(None),
+    terminal_id: Optional[str] = Query(None),
+    operator: Optional[str] = Query(None),
+    movement_type: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    currency: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    only_difference: bool = Query(False),
+    q: Optional[str] = Query(None),
+    view: str = Query("shifts"),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequireAnyPermission("shift:report", "shift:manage")),
+):
+    """按看板当前筛选导出 CSV：view=shifts 导出当班钱箱，view=movements 导出流水。"""
+    from app.services.cash_ledger import build_cash_ledger, export_cash_ledger_csv
+
+    target = (view or "shifts").strip().lower()
+    ledger = build_cash_ledger(
+        session,
+        actor,
+        start_date=start_date,
+        end_date=end_date,
+        terminal_id=terminal_id,
+        operator=operator,
+        movement_type=movement_type,
+        category=category,
+        currency=currency,
+        status=status,
+        only_difference=only_difference,
+        q=q,
+    )
+    content = export_cash_ledger_csv(ledger, target)
+    filename = (
+        f"gaveta_{target}_{ledger['range']['start_date']}_{ledger['range']['end_date']}.csv"
+    )
+    return Response(
+        content=content,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

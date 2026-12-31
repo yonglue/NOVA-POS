@@ -9,12 +9,14 @@
         :aria-label="ariaLabel || title"
         tabindex="-1"
         class="mobile-bottom-sheet-root fixed inset-0 z-[var(--mobile-z-bottom-sheet)] flex flex-col justify-end outline-none"
+        :style="viewportFrame"
         @click.self="requestClose"
         @keydown.esc.stop.prevent="requestClose"
       >
         <div
           class="mobile-bottom-sheet-panel relative z-10 flex w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-2xl"
           :class="panelClass"
+          :style="viewportFrame.height ? { maxHeight: '100%' } : null"
         >
           <header class="flex shrink-0 items-start justify-between gap-3 border-b border-line px-4 py-3">
             <div class="min-w-0">
@@ -50,7 +52,7 @@
 import { nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
 import { X } from "lucide-vue-next";
 import MobileIconButton from "./MobileIconButton.vue";
-import { isIOSStandalonePwa, lockMobileScroll, useMobileBack } from "./overlay";
+import { isIOSStandalonePwa, lockMobileScroll, useDialogFocusTrap, useMobileBack, useVisualViewportFrame } from "./overlay";
 
 // 移动端底部弹层统一壳：遮罩 token、层级、滚动锁、焦点、返回键和底部安全区只在这里维护。
 const props = defineProps({
@@ -60,6 +62,8 @@ const props = defineProps({
   panelClass: { type: String, default: "max-h-[92dvh]" },
   bodyClass: { type: String, default: "" },
   closeDisabled: { type: Boolean, default: false },
+  // 返回/关闭前校验：返回 false 时保留当前弹层与返回键处理（用于未保存确认等）。
+  beforeClose: { type: Function, default: null },
 });
 const emit = defineEmits(["close"]);
 
@@ -70,13 +74,17 @@ const EDGE_GUARD_PX = 24;
 const EDGE_CLOSE_PX = 48;
 
 const sheetEl = ref(null);
+const { frame: viewportFrame } = useVisualViewportFrame();
+useDialogFocusTrap(sheetEl, () => props.open);
 let releaseScrollLock = null;
 let gestureEl = null;
 let edgeSwipe = null;
 
 function requestClose() {
-  if (props.closeDisabled) return;
+  if (props.closeDisabled) return false;
+  if (props.beforeClose && props.beforeClose() === false) return false;
   emit("close");
+  return true;
 }
 
 function releaseLock() {
@@ -159,11 +167,7 @@ watch(
 
 useMobileBack(
   () => props.open && !useEdgeSwipeBack,
-  () => {
-    if (props.closeDisabled) return false;
-    emit("close");
-    return true;
-  },
+  () => requestClose(),
 );
 
 onDeactivated(() => {

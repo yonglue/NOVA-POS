@@ -37,7 +37,10 @@
           <span class="text-sm font-semibold text-primary">{{ row.operator || row.opened_by || "—" }}</span>
         </template>
         <template #cell-status="{ row }">
-          <StatusBadge :type="row.opening_float_pending ? 'warning' : row.status === 'OPEN' ? 'success' : 'gray'">
+          <StatusBadge v-if="row.close_reason === 'TRASPASO'" type="warning">
+            {{ $tv("Cierre parcial (traspaso)") }}
+          </StatusBadge>
+          <StatusBadge v-else :type="row.opening_float_pending ? 'warning' : row.status === 'OPEN' ? 'success' : 'gray'">
             {{ row.opening_float_pending ? $tv("Fondo pendiente") : row.status === "OPEN" ? $tv("Abierto") : row.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
           </StatusBadge>
         </template>
@@ -77,7 +80,10 @@
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p class="text-[15px] font-black text-primary">{{ $tv("Turno") }} #{{ selectedId }}</p>
-          <StatusBadge :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
+          <StatusBadge v-if="selectedRow?.close_reason === 'TRASPASO'" type="warning">
+            {{ $tv("Cierre parcial (traspaso)") }}
+          </StatusBadge>
+          <StatusBadge v-else :type="selectedRow?.opening_float_pending ? 'warning' : selectedRow?.status === 'OPEN' ? 'success' : 'gray'">
             {{ selectedRow?.opening_float_pending ? $tv("Fondo pendiente") : selectedRow?.status === "OPEN" ? $tv("Abierto") : selectedRow?.status === "CLOSING" ? $tv("Cerrando…") : $tv("Cerrado") }}
           </StatusBadge>
           <span class="text-[11px] text-muted">
@@ -109,6 +115,22 @@
         {{ flowError }}
       </div>
       <template v-else-if="flow">
+        <div
+          v-if="flow.shift?.close_reason === 'TRASPASO'"
+          data-testid="shift-partial-banner"
+          class="mt-3 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs font-semibold text-secondary"
+        >
+          {{ $tv("Cierre parcial por traspaso de equipo: este turno no tiene arqueo; el conteo final se realiza en el turno que recibe la caja.") }}
+        </div>
+        <div
+          v-if="flow.shift?.handover_from"
+          data-testid="shift-handover-banner"
+          class="mt-3 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs font-semibold text-secondary"
+        >
+          {{ $tv("Este turno continúa desde la caja") }}
+          <b>{{ flow.shift.handover_from.terminal_id }}</b>
+          (#{{ flow.shift.handover_from.id }}, {{ shortDate(flow.shift.handover_from.closed_at || flow.shift.handover_from.opened_at) }}).
+        </div>
         <dl class="mt-3 grid grid-cols-3 gap-x-4 gap-y-2.5 border-y border-line py-3 md:grid-cols-6">
           <div v-for="item in totalCards" :key="item.key" class="min-w-0">
             <dt class="truncate text-[10px] font-semibold text-muted">{{ item.label }}</dt>

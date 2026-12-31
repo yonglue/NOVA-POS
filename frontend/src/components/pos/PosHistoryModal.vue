@@ -108,10 +108,25 @@
             </div>
 
             <div
-              v-if="order.paymentReference"
-              class="text-[11px] text-muted font-mono flex items-center gap-2"
+              v-if="order.paymentReference || order.pagoMovilReference"
+              class="text-[11px] text-muted font-mono flex flex-wrap items-center gap-2"
             >
-              <span>{{ $tv("Nro. Referencia") }}: <span class="font-bold text-secondary">{{ order.paymentReference }}</span></span>
+              <span>
+                {{ $tv("Nro. Referencia") }}:
+                <span class="font-bold text-secondary">{{ order.paymentReference || order.pagoMovilReference }}</span>
+              </span>
+              <span
+                v-if="order.pagoMovilVerified"
+                class="rounded border border-success/40 bg-success/10 px-2 py-0.5 text-[10px] font-black text-success"
+              >
+                {{ $tv("Verificado por caja") }}<template v-if="order.pagoMovilVerifiedBy"> · {{ order.pagoMovilVerifiedBy }}</template>
+              </span>
+              <span
+                v-else-if="orderHasPagoMovil(order)"
+                class="rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-[10px] font-black text-warning"
+              >
+                {{ $tv("Verificación pendiente") }}
+              </span>
             </div>
 
             <div
@@ -310,6 +325,7 @@ import AppSegmented from "../ui/AppSegmented.vue";
 
 import { localize } from "../../composables/useI18n";
 import { formatMoney, formatNumber } from "../../utils/money";
+import { isFiscalOrder } from "../../utils/print/orderReceipt";
 
 import { useListKeyboardNav } from "../../composables/useListKeyboardNav";
 
@@ -400,6 +416,15 @@ const setDateAll = () => {
 
 const refundedAmount = (order) =>
   Math.max(0, Number(order.refundedAmountUsd ?? order.refunded_amount_usd ?? 0));
+const orderHasPagoMovil = (order) => {
+  const method = String(order?.paymentMethod || "").toUpperCase();
+  const splits = order?.paymentSplits || order?.payment_splits || {};
+  return (
+    Number(splits?.pagoMovil || 0) > 0.005 ||
+    method.includes("PAGO_MOVIL") ||
+    Boolean(order?.pagoMovilReference)
+  );
+};
 // 折扣三件套：历史接口返回 grossAmountUsd / discountAmountUsd / clientDiscountPercent。
 const orderGross = (order) =>
   Number(order.grossAmountUsd ?? order.gross_amount_usd ?? 0);
@@ -436,11 +461,6 @@ const daysBetween = (fromDate, toDate) => {
   const b = new Date(`${toDate}T12:00:00`);
   return Math.round((b - a) / 86400000);
 };
-
-const isFiscalOrder = (order) =>
-  order.document_kind === "FISCAL_INVOICE" ||
-  order.document_kind === "FISCAL" ||
-  ["INVOICED", "INVOICED_LATER"].includes(order.billing_status);
 
 const orderItemUnits = (order) =>
   (order.items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);

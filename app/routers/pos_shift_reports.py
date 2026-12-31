@@ -272,6 +272,11 @@ def get_shift_flow(
 ):
     """班次逐笔流水 JSON，供后台报表钻取。收银员只能看本人班次。"""
     record = _authorized_shift_flow(shift_id, session, actor)
+    source = (
+        session.get(CashRegisterSession, record.handover_from_id)
+        if getattr(record, "handover_from_id", None)
+        else None
+    )
     return {
         "shift": {
             "id": record.id,
@@ -285,6 +290,20 @@ def get_shift_flow(
             "opening_float_bs": float(record.opening_float_bs or 0),
             "opened_automatically": bool(record.opened_automatically),
             "opening_float_pending": bool(record.opening_float_pending),
+            "close_reason": getattr(record, "close_reason", "") or "",
+            "handover_from_id": getattr(record, "handover_from_id", None),
+            "handover_from": (
+                {
+                    "id": source.id,
+                    "terminal_id": source.terminal_id or "",
+                    "terminal_label": source.terminal_label or "",
+                    "operator": source.operator or source.opened_by or "",
+                    "opened_at": source.opened_at,
+                    "closed_at": source.closed_at,
+                }
+                if source
+                else None
+            ),
         },
         "flow": build_shift_flow(session, record),
     }

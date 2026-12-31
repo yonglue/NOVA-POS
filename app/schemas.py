@@ -210,6 +210,9 @@ class POSOrderCreatePayload(BaseModel):
     # 已废弃：税控正单必须选建档客户，散客不再允许开票；字段仅为兼容旧客户端保留。
     consumidor_final: bool = False
     payment_reference: Optional[str] = ""
+    # Pago Móvil 参考号必须由收银员人工核验（对照银行 App）后勾选确认；
+    # 后端只记录确认结果与核验人，不接银行接口。
+    pago_movil_verified: bool = False
     payment_splits: Optional[dict] = None  # 各渠道实收金额；未提供时兼容旧客户端的全额实收
     # 前端算好 IGTF 传过来，后端只做上限校验，不再写死 3%
     igtf_amount: NonNegativeMoney = Decimal("0.00")
@@ -299,10 +302,36 @@ class ShiftHandoverPayload(BaseModel):
     notes: str = ""
 
 
+class PaymentChannelPayload(BaseModel):
+    """自定义支付渠道配置（仅支持玻利瓦尔非现金渠道 v1）。"""
+
+    name: str = Field(min_length=1, max_length=40)
+    currency: str = "Bs"
+    requires_reference: bool = False
+    is_active: bool = True
+    sort_order: int = 0
+
+
 class ShiftOpenPayload(BaseModel):
     opening_float_usd: NonNegativeMoney = Decimal("0.00")
     opening_float_bs: NonNegativeMoney = Decimal("0.00")
     notes: str = ""
+
+
+class ShiftTakeoverPayload(BaseModel):
+    """坏机接管：源班次截账（不做 arqueo），在目标终端为同一收银员续开新班。"""
+
+    opening_float_usd: NonNegativeMoney = Decimal("0.00")
+    opening_float_bs: NonNegativeMoney = Decimal("0.00")
+    # 现场钱箱确实为空时必须显式勾选，避免默认 0 蒙混
+    opening_empty: bool = False
+    notes: str = ""
+
+
+class ShiftForceClosePayload(BaseModel):
+    """后台远程强制关班（坏机无法开机，不再续开新班）。"""
+
+    reason: str = ""
 
 
 class ShiftOpeningFloatPayload(BaseModel):
@@ -325,6 +354,7 @@ class ShiftProxyOpenPayload(BaseModel):
 
 class CashMovementPayload(BaseModel):
     movement_type: str = Field(pattern="^(CASH_IN|CASH_OUT)$")
+    category: str = Field(default="", max_length=30)
     amount: PositiveMoney
     currency: str = Field(default="USD", pattern="^(USD|BS|VES)$")
     exchange_rate: NonNegativeMoney = Decimal("0.00")
@@ -406,6 +436,8 @@ __all__ = [
     "ShiftHandoverPayload",
     "ShiftOpenPayload",
     "ShiftOpeningFloatPayload",
+    "ShiftTakeoverPayload",
+    "ShiftForceClosePayload",
     "CashMovementPayload",
     "ShiftClosePayload",
     "CashRegisterCreatePayload",

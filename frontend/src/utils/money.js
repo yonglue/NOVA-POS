@@ -13,6 +13,21 @@ import { getLanguage } from "../composables/useI18n";
 const locale = () =>
   getLanguage() === "zh" ? "zh-CN" : getLanguage() === "en" ? "en-US" : "es-VE";
 
+// 列表/详情返回时会在同一帧格式化大量金额，缓存 Intl 实例避免重复构造。
+const numberFormatCache = new Map();
+function getNumberFormat(langLocale, decimals) {
+  const key = `${langLocale}|${decimals}`;
+  let formatter = numberFormatCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(langLocale, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    numberFormatCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /** 数值归一：四舍五入到 2 位，返回 number（用于计算或提交后端） */
 /**
  * 用户输入金额解析：兼容 1,5 / 1.234,56 / 1,234.56 / 1500
@@ -67,16 +82,11 @@ export function toMoney(value) {
 /** 千分位数字（不含符号），按当前界面语言本地化 */
 export function formatNumber(value, decimals = 2) {
   const n = Number(value);
+  const formatter = getNumberFormat(locale(), decimals);
   if (!Number.isFinite(n)) {
-    return (0).toLocaleString(locale(), {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
+    return formatter.format(0);
   }
-  return n.toLocaleString(locale(), {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  return formatter.format(n);
 }
 
 /**
@@ -87,10 +97,7 @@ export function formatPlainNumber(value, decimals = 2, { grouping = false } = {}
   const n = Number(value);
   if (!Number.isFinite(n)) return (0).toFixed(decimals);
   return grouping
-    ? n.toLocaleString("en-US", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals,
-      })
+    ? getNumberFormat("en-US", decimals).format(n)
     : n.toFixed(decimals);
 }
 
@@ -130,10 +137,7 @@ export function formatCompactMoney(value, options = {}) {
 
   const scaled = abs / divisor;
   const decimals = scaled < 10 ? 2 : 1;
-  const body = `${scaled.toLocaleString(locale(), {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })}${suffix}`;
+  const body = `${getNumberFormat(locale(), decimals).format(scaled)}${suffix}`;
   return `${withSymbol ? "$" : ""}${n < 0 ? "-" : ""}${body}`;
 }
 

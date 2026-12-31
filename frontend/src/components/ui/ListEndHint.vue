@@ -6,9 +6,9 @@
     </p>
     <!-- 有数据：sentinel + 到底提示 -->
     <template v-else>
-      <div ref="sentinelEl" data-testid="list-end-sentinel" aria-hidden="true" class="h-px"></div>
+      <div ref="sentinelEl" data-testid="list-end-hint-sentinel" aria-hidden="true" class="h-px"></div>
       <Transition name="hint-fade">
-        <p v-if="showEnd" class="text-center py-6 text-xs text-muted select-none">
+        <p v-if="showEnd && !hasMore && !loading" class="text-center py-6 text-xs text-muted select-none">
           {{ $tv(endText) }}
         </p>
       </Transition>
@@ -21,6 +21,8 @@ import { ref, watch, onMounted, onUnmounted, nextTick } from 'vue'
 
 const props = defineProps({
   hasData: { type: Boolean, default: true },
+  hasMore: { type: Boolean, default: false },
+  loading: { type: Boolean, default: false },
   emptyText: { type: String, default: 'Aquí no hay nada :(' },
   endText: { type: String, default: 'No hay más :(' },
 })
@@ -47,7 +49,7 @@ function teardown() {
 
 function setup() {
   teardown()
-  if (!props.hasData) return
+  if (!props.hasData || props.hasMore || props.loading) return
 
   nextTick(() => {
     const root = rootEl.value
@@ -71,7 +73,7 @@ function setup() {
   })
 }
 
-watch(() => props.hasData, setup)
+watch(() => [props.hasData, props.hasMore, props.loading], setup)
 onMounted(setup)
 onUnmounted(teardown)
 </script>

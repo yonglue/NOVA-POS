@@ -1,4 +1,6 @@
-import { localize } from "../composables/useI18n";
+import { localize, localizeTemplate } from "../composables/useI18n";
+import { formatStockUnit } from "../utils/packaging";
+import { isGenericClientName } from "../utils/orderClient";
 
 const KIND_META = {
   in: { tone: "success", label: "Entrada" },
@@ -68,4 +70,47 @@ export function inventorySignedQty(row) {
   const type = String(row?.type || "").toUpperCase();
   const negative = type === "OUT" || type === "ADJUST" || type === "REFUND";
   return `${negative ? "−" : "+"}${formatted}`;
+}
+
+const EXACT_REASON_KEYS = new Set([
+  "Carga inicial",
+  "Carga inicial (importación)",
+  "Ajuste por importación",
+  "Ajuste por edición de producto",
+]);
+
+/** 库存流水原因：后端写入的 POS/收货/撤销等固定格式按当前语言展示，用户手写原因保持原样。 */
+export function formatInventoryReason(reason) {
+  const raw = String(reason ?? "").trim();
+  if (!raw) return "";
+  if (EXACT_REASON_KEYS.has(raw)) return localize(raw);
+
+  let match = raw.match(/^POS\s+refund:\s+(\S+)\s+(.+)$/i);
+  if (match) {
+    return localizeTemplate("POS refund: {qty} {unit}", {
+      qty: match[1],
+      unit: formatStockUnit(match[2], Number(match[1]) || 1),
+    });
+  }
+  match = raw.match(/^POS:\s+(\S+)\s+(.+)$/i);
+  if (match) {
+    return localizeTemplate("POS: {qty} {unit}", {
+      qty: match[1],
+      unit: formatStockUnit(match[2], Number(match[1]) || 1),
+    });
+  }
+  match = raw.match(/^Recepción\s+(.+)$/i);
+  if (match) return localizeTemplate("Recepción {ref}", { ref: match[1] });
+  match = raw.match(/^Devolución\s+(PO(?:\s|[-–]|$).*)$/i);
+  if (match) return localizeTemplate("Devolución {ref}", { ref: match[1] });
+  match = raw.match(/^Anulación de transacción #(\d+)$/i);
+  if (match) return localizeTemplate("Anulación de transacción #{id}", { id: match[1] });
+  return raw;
+}
+
+/** 库存流水往来方：后端通用客户名按当前语言展示，真实客户/供应商名保持原样。 */
+export function formatInventoryCounterparty(name) {
+  const raw = String(name ?? "").trim();
+  if (!raw) return "";
+  return isGenericClientName(raw) ? localize("Cliente general") : raw;
 }

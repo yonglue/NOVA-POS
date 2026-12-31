@@ -13,6 +13,11 @@ import AppButton from "../ui/AppButton.vue";
 import PosMoneyInput from "./PosMoneyInput.vue";
 import { formatBsAmount, formatMoney, formatNumber, formatPlainNumber, toMoney } from "../../utils/money";
 import { cashUsdToSettle, paidTotalBs } from "../../utils/pos/calc";
+import { validatePagoMovilReference } from "../../utils/pagoMovil";
+import {
+  customSplitKey,
+  selectedCustomReferenceChannel,
+} from "../../utils/paymentChannels";
 
 const props = defineProps({
   cartItems: { type: Array, required: true },
@@ -39,6 +44,7 @@ const props = defineProps({
   fiscalCheckout: { type: Boolean, default: false },
   clientRif: { type: String, default: "" },
   checkoutError: { type: String, default: "" },
+  customChannels: { type: Array, default: () => [] },
 });
 const emit = defineEmits([
   "update:primaryCurrency",
@@ -87,6 +93,23 @@ const paymentProgress = computed(() => {
   if (!totalCents.value) return 0;
   return Math.min(100, Math.round((paidCents.value / totalCents.value) * 100));
 });
+const pagoMovilActive = computed(
+  () => Math.round((Number(props.paymentSplit?.pagoMovil) || 0) * 100) > 0,
+);
+const pagoMovilReferenceError = computed(() => {
+  if (!pagoMovilActive.value) return "";
+  const check = validatePagoMovilReference(props.paymentReference);
+  return check.valid ? "" : check.code;
+});
+const activeCustomChannels = computed(() =>
+  (props.customChannels || []).filter((channel) => channel?.is_active !== false),
+);
+const customReferenceMissing = computed(
+  () =>
+    Boolean(
+      selectedCustomReferenceChannel(activeCustomChannels.value, props.paymentSplit),
+    ) && !String(props.paymentReference || "").trim(),
+);
 const canCheckout = computed(
   () =>
     props.cartItems.length > 0 &&
@@ -94,6 +117,8 @@ const canCheckout = computed(
     isFullyPaid.value &&
     overpayCovered.value &&
     effectiveRateReady.value &&
+    !pagoMovilReferenceError.value &&
+    !customReferenceMissing.value &&
     !props.isSubmitting &&
     !props.isProcessingCheckout,
 );
@@ -253,8 +278,9 @@ const onlyDefaultCardSplit = computed(() => {
   const card = Number(props.paymentSplit.cardPos) || 0;
   return (
     card > 0 &&
-    ["biopago", "pagoMovil", "cashBs", "cashUsd"].every(
-      (key) => Math.round((Number(props.paymentSplit[key]) || 0) * 100) === 0,
+    Object.entries(props.paymentSplit).every(
+      ([key, amount]) =>
+        key === "cardPos" || Math.round((Number(amount) || 0) * 100) === 0,
     )
   );
 });
@@ -591,10 +617,39 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
             </div>
           </div>
 
+          <!-- 自定义支付渠道（Cashea 等，按 Bs 录入） -->
+          <div
+            v-for="channel in activeCustomChannels"
+            :key="channel.id"
+            class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
+            :data-testid="`pay-custom-channel-${channel.id}`"
+          >
+            <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-warning/10 text-warning"><Wallet :size="17" /></span>
+                <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ channel.name }}</span>
+                <span v-if="channel.requires_reference" class="ml-1 text-danger font-black" aria-hidden="true">*</span>
+              </div>
+              <div class="flex items-baseline justify-end gap-1">
+                <span class="text-xs font-bold text-muted">Bs</span>
+                <PosMoneyInput
+                  class="flex-1"
+                  :data-channel="customSplitKey(channel)"
+                  :data-testid="`pay-custom-input-${channel.id}`"
+                  :model-value="paymentSplit[customSplitKey(channel)] || 0"
+                  @update:model-value="updatePaymentAmount(customSplitKey(channel), $event)"
+                  :step="10"
+                  @space="fillRemaining(customSplitKey(channel), true)"
+                  @enter="handlePaymentEnter"
+                />
+              </div>
+            </div>
+          </div>
+
           <!-- 参考号 -->
           <div class="mt-2 -mx-3 flex flex-col px-3 py-3">
             <div class="flex items-center justify-between">
-              <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ t.pos.refLabel }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
+              <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ t.pos.refLabel }}:<span v-if="pagoMovilActive" class="ml-0.5 text-danger" aria-hidden="true">*</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
               <input
                 ref="referenceInputRef"
                 data-testid="pay-reference"
@@ -603,9 +658,30 @@ const igtfBs = computed(() => Number(props.igtfAmountUsd || 0) * (Number(props.b
                 type="text"
                 :placeholder="t.pos.refPlaceholder"
                 class="w-2/3 border-b bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted"
-                :class="'border-line focus:border-accent'"
+                :class="pagoMovilReferenceError ? 'border-danger focus:border-danger' : 'border-line focus:border-accent'"
               />
             </div>
+            <p
+              v-if="pagoMovilReferenceError === 'required'"
+              data-testid="pago-movil-ref-error"
+              class="mt-1.5 text-right text-[11px] font-bold text-danger"
+            >
+              {{ $tv("Indique el número de referencia de Pago Móvil.") }}
+            </p>
+            <p
+              v-else-if="pagoMovilReferenceError === 'format'"
+              data-testid="pago-movil-ref-error"
+              class="mt-1.5 text-right text-[11px] font-bold text-danger"
+            >
+              {{ $tv("La referencia de Pago Móvil debe tener entre 4 y 24 caracteres alfanuméricos.") }}
+            </p>
+            <p
+              v-else-if="customReferenceMissing"
+              data-testid="custom-channel-ref-error"
+              class="mt-1.5 text-right text-[11px] font-bold text-danger"
+            >
+              {{ $tv("Indique la referencia para el canal seleccionado.") }}
+            </p>
           </div>
 
         </div>

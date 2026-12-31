@@ -6,6 +6,7 @@ import AppErrorBoundary from "./components/AppErrorBoundary.vue";
 import { localize, getLanguage, loadPhrasebook } from "./composables/useI18n";
 import { useLicense } from "./composables/useLicense";
 import { useNotifications } from "./composables/useNotifications";
+import { installMobileZoomLock } from "./mobile/zoomLock";
 
 // 客显窗口：不加载主界面、不要求登录，只跑一个只读大屏。
 // 用独立入口而不是在 App.vue 里 v-if，是因为副屏不该拉起整个后台
@@ -28,6 +29,8 @@ if (isDisplay) {
 }
 
 function mountMainApp() {
+  // 移动端登录页与登录后的页面都禁止页面缩放；桌面安装壳由 isMobileLayout 排除。
+  installMobileZoomLock();
   document.title = "NOVA POS";
   // 以错误边界作为根节点：任何子树渲染异常都显示可恢复的兜底页，而不是白屏。
   const Root = {

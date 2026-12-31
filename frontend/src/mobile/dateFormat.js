@@ -22,6 +22,21 @@ export function formatMobileDateTime(value, lang = "es") {
 }
 
 const PERIOD_LOCALE_MAP = { es: "es-VE", zh: "zh-CN", en: "en-US" };
+const periodDateFormatters = new Map();
+
+function getPeriodDateFormatter(locale, includeYear) {
+  const key = `${locale}:${includeYear ? "y" : "n"}`;
+  let formatter = periodDateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      ...(includeYear ? { year: "numeric" } : {}),
+    });
+    periodDateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
 
 export function formatCompactPeriodDate(iso, lang = "es") {
   if (!iso) return "";
@@ -31,11 +46,7 @@ export function formatCompactPeriodDate(iso, lang = "es") {
     const currentYear = Number(veDateKey().slice(0, 4));
     const includeYear = year !== currentYear;
     const locale = PERIOD_LOCALE_MAP[lang] || "es-VE";
-    const text = new Date(year, month - 1, day).toLocaleDateString(locale, {
-      day: "numeric",
-      month: "short",
-      ...(includeYear ? { year: "numeric" } : {}),
-    });
+    const text = getPeriodDateFormatter(locale, includeYear).format(new Date(year, month - 1, day));
     return text.charAt(0).toUpperCase() + text.slice(1);
   } catch {
     return String(iso);

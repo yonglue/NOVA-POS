@@ -41,6 +41,35 @@ test("ESC/POS hides negligible change below 0.01", () => {
   assert.doesNotMatch(out, /Vuelto:/);
 });
 
+test("ESC/POS refunds print Devuelto and TOTAL NETO BS with post-refund debt", () => {
+  const out = renderReceipt({
+    ...base,
+    total_usd: 100,
+    total_bs: 10000,
+    paid_amount_usd: 20,
+    refunded_amount_usd: 30,
+  });
+  assert.match(out, /Devuelto:\s+-Bs\. 3\.000,00/);
+  assert.match(out, /TOTAL NETO BS:\s+Bs\. 7\.000,00/);
+  assert.match(out, /Saldo:\s+Bs\. 5\.000,00/);
+});
+
+test("ESC/POS full refund falls back to total when only status is REFUNDED", () => {
+  const out = renderReceipt({
+    ...base,
+    status: "REFUNDED",
+  });
+  assert.match(out, /Devuelto:\s+-Bs\. 1\.000,00/);
+  assert.match(out, /TOTAL NETO BS:\s+Bs\. 0,00/);
+  assert.doesNotMatch(out, /Saldo:/);
+});
+
+test("ESC/POS normal receipts stay free of refund rows", () => {
+  const out = renderReceipt(base);
+  assert.doesNotMatch(out, /Devuelto:/);
+  assert.doesNotMatch(out, /TOTAL NETO BS:/);
+});
+
 function tpl(overrides = {}) {
   return {
     blocks: ["header", "meta", "items", "totals", "payments", "footer"].map((type) => ({
@@ -77,6 +106,23 @@ test("ESC/POS template renders blocks/options and stays 32 columns on 58 mm", ()
   const lines = out.replace(/\x1B\[[0-9;]*[A-Za-z]/g, "").split("\n").filter(Boolean);
   const textLines = lines.filter((l) => !/[\x00-\x1F]/.test(l));
   assert.ok(textLines.every((l) => l.length <= 34), "58mm 文本行不应超过 2 + 32 列");
+});
+
+test("ESC/POS template prints refund and net total rows in totals block", () => {
+  const out = renderReceipt({
+    ...base,
+    total_usd: 100,
+    total_bs: 10000,
+    paid_amount_usd: 20,
+    refunded_amount_usd: 30,
+    paper: "thermal58",
+    template: tpl(),
+  });
+  assert.match(out, /Devuelto:\s+-Bs\. 3\.000,00/);
+  assert.match(out, /TOTAL NETO BS:\s+Bs\. 7\.000,00/);
+  assert.match(out, /Saldo:\s+Bs\. 5\.000,00/);
+  assert.ok(out.indexOf("TOTAL BS:") < out.indexOf("Devuelto:"));
+  assert.ok(out.indexOf("Devuelto:") < out.indexOf("TOTAL NETO BS:"));
 });
 
 test("ESC/POS template honours item/totals switches", () => {

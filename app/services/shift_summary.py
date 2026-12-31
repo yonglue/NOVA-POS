@@ -27,6 +27,7 @@ from app.models import (
     Order,
     OrderRefundRecord,
 )
+from app.services.payment_channels import parse_custom_split_key
 from app.services.refund_math import refund_breakdown
 
 CHANNEL_KEYS = (
@@ -89,9 +90,11 @@ def _split_amounts(order) -> dict[str, float]:
     if not isinstance(data, dict):
         return {}
     amounts = {}
-    for key in SPLIT_KEYS:
+    for key, raw_value in data.items():
+        if key not in SPLIT_KEYS and parse_custom_split_key(key) is None:
+            continue
         try:
-            value = float(data.get(key, 0) or 0)
+            value = float(raw_value or 0)
         except (TypeError, ValueError):
             value = 0
         if value:
@@ -102,8 +105,14 @@ def _split_amounts(order) -> dict[str, float]:
 def _apply_order_channels(channels: dict[str, float], order, sign: int, fallback_rate: float) -> None:
     splits = _split_amounts(order)
     if splits:
+        rate = float(order.bcv_rate or 0) or fallback_rate or 1.0
         for key, value in splits.items():
-            channels[key] += sign * value
+            if key in CHANNEL_KEYS:
+                channels[key] += sign * value
+            else:
+                # 自定义渠道（Cashea 等）全部是 Bs 非现金渠道：折算 USD 入 other，
+                # 不进入点钞现金抽屉，销售额/支付合计仍能对上。
+                channels["other"] += sign * (value / rate if rate else 0.0)
         return
 
     method = (order.payment_method or "").upper()
@@ -154,7 +163,10 @@ def _apply_refund_channels(
         if split_usd > 0:
             ratio = min(1.0, refund_paid_usd / split_usd)
             for key, value in splits.items():
-                channels[key] -= ratio * value
+                if key in CHANNEL_KEYS:
+                    channels[key] -= ratio * value
+                else:
+                    channels["other"] -= (ratio * value / rate) if rate else 0.0
             return
 
     method = (order.payment_method or "").upper()

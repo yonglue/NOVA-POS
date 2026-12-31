@@ -2,7 +2,7 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
+    body-class="p-4"
     @close="$emit('close')"
   >
     <div class="space-y-3">
@@ -119,7 +119,13 @@
           <Loader2 :size="13" class="animate-spin" />
           {{ labels.loading }}
         </p>
-        <p v-else-if="errorMessage" class="py-2 text-center text-[11px] font-semibold text-danger">{{ errorMessage }}</p>
+        <div v-else-if="errorMessage" class="flex flex-col items-center gap-1.5 py-2 text-center">
+          <p class="text-[11px] font-semibold text-danger">{{ errorMessage }}</p>
+          <MobileButton variant="secondary" size="sm" class="!px-3" data-testid="inventory-audits-load-retry" @click="retryLoad">
+            <RotateCcw :size="13" />
+            {{ $tv("Reintentar") }}
+          </MobileButton>
+        </div>
         <div v-if="hasMore" ref="sentinelEl" class="h-px" aria-hidden="true"></div>
         <p v-else class="py-4 text-center text-[11px] font-semibold text-muted">{{ labels.noMore }}</p>
       </template>
@@ -248,6 +254,11 @@ async function load(reset = false) {
     await auditsQuery.fetchNextPage();
   }
   nextTick(setupObserver);
+}
+
+function retryLoad() {
+  if (auditsQuery.isFetchNextPageError?.value) return load(false);
+  return load(true);
 }
 
 watch(

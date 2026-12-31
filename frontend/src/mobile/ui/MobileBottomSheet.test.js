@@ -8,6 +8,8 @@ vi.mock("./overlay", () => ({
   isIOSStandalonePwa: vi.fn(() => mockState.iosStandalone),
   lockMobileScroll: vi.fn(() => () => {}),
   useMobileBack: vi.fn(),
+  useVisualViewportFrame: () => ({ frame: {}, active: () => false }),
+  useDialogFocusTrap: vi.fn(),
 }));
 
 import MobileBottomSheet from "./MobileBottomSheet.vue";

@@ -325,6 +325,21 @@ export const ACTION_LABELS = {
       es: "Cierre de caja",
       en: "Shift Handover",
     },
+    AUDIT_SPOT_CHECK: {
+      zh: "审计随机抽查",
+      es: "Revisión de muestra aleatoria",
+      en: "Audit random spot check",
+    },
+    SHIFT_TAKEOVER: {
+      zh: "坏机接管（分段续班）",
+      es: "Traspaso de caja por cambio de equipo",
+      en: "Shift takeover (new segment)",
+    },
+    SHIFT_FORCE_CLOSE: {
+      zh: "后台强制关班（坏机截账）",
+      es: "Cierre forzado de caja",
+      en: "Force close shift",
+    },
     SHIFT_OPEN: {
       zh: "开班",
       es: "Apertura de turno",

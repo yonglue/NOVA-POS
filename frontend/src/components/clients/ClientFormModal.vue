@@ -165,6 +165,13 @@ import { computed, onMounted, ref, watch } from "vue";
 import { DollarSign, Phone, ShieldCheck, User } from "lucide-vue-next";
 import { localize, useI18n } from "../../composables/useI18n";
 import { useClientCreditControl } from "../../composables/useClientCreditControl";
+import {
+  CLIENT_RIF_TYPES,
+  buildClientFormFromProfile,
+  buildClientPayload,
+  createBlankClientForm,
+  normalizeClientRifNumber,
+} from "../../utils/clientForm";
 import AppButton from "../ui/AppButton.vue";
 import BaseModal from "../ui/BaseModal.vue";
 import BaseInput from "../ui/BaseInput.vue";
@@ -185,10 +192,7 @@ onMounted(() => { loadClientCreditControl(); });
 const dirty = ref(false);
 const formError = ref("");
 
-const TAX_AGENT_TYPES = new Set(["NONE", "SPE", "STATE", "PRECIOUS_METALS"]);
-const RIF_TYPES = ["V", "E", "J", "G"];
-
-const rifTypeOptions = RIF_TYPES.map((value) => ({ label: value, value }));
+const rifTypeOptions = CLIENT_RIF_TYPES.map((value) => ({ label: value, value }));
 
 const taxAgentOptions = computed(() => [
   { value: "NONE", label: localize("No agente / Consumidor final") },
@@ -197,67 +201,16 @@ const taxAgentOptions = computed(() => [
   { value: "PRECIOUS_METALS", label: localize("Metales preciosos") },
 ]);
 
-const blank = () => ({
-  name: "",
-  client_code: "",
-  store_name: "",
-  client_type: "Normal",
-  phone: "",
-  address: "",
-  rif_type: "V",
-  rif_number: "",
-  rif_or_cedula: "",
-  notes: "",
-  credit_limit: 0,
-  discount_percent: 0,
-  payment_terms: 30,
-  tax_agent_type: "NONE",
-  spe_valid_until: "",
-  is_special_taxpayer: false,
-});
+const form = ref(createBlankClientForm());
 
-const normalizeTaxAgentType = (value, legacySpecial = false) => {
-  const raw = String(value || "").trim().toUpperCase().replace(/ /g, "_");
-  if (TAX_AGENT_TYPES.has(raw)) return raw;
-  if (raw === "ORDINARY" || raw === "ORDINARIO") return "NONE";
-  return legacySpecial ? "SPE" : "NONE";
-};
+watch(
+  () => form.value.rif_number,
+  (value) => {
+    const normalized = normalizeClientRifNumber(value);
+    if (normalized !== value) form.value.rif_number = normalized;
+  },
+);
 
-const splitRif = (value, initial = {}) => {
-  if (initial.rif_type || initial.rif_number) {
-    const initialType = String(initial.rif_type || "").toUpperCase();
-    return {
-      rif_type: RIF_TYPES.includes(initialType) ? initialType : "V",
-      rif_number: String(initial.rif_number || ""),
-    };
-  }
-  const raw = String(value || "").trim().toUpperCase();
-  const match = raw.match(/^([VEJG])-?(\d{8,9})(?:-(\d))?$/);
-  if (match) {
-    return {
-      rif_type: match[1],
-      rif_number: match[3] ? `${match[2]}-${match[3]}` : match[2],
-    };
-  }
-  return {
-    rif_type: "V",
-    rif_number: raw.replace(/^[VEJG]?[-\s]*/, "").replace(/[^\d-]/g, ""),
-  };
-};
-
-const normalizeRifNumber = () => {
-  const value = String(form.value.rif_number || "")
-    .toUpperCase()
-    .replace(/[^\d-]/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-/, "")
-    .slice(0, 10);
-  form.value.rif_number = value;
-};
-
-const form = ref(blank());
-
-watch(() => form.value.rif_number, normalizeRifNumber);
 watch(
   () => form.value.tax_agent_type,
   (type) => {
@@ -269,19 +222,7 @@ watch(
   () => props.visible,
   (open) => {
     if (open) {
-      const initial = props.initial || {};
-      const rif = splitRif(initial.rif_or_cedula || initial.rif || "", initial);
-      const taxAgentType = normalizeTaxAgentType(
-        initial.tax_agent_type,
-        Boolean(initial.is_special_taxpayer),
-      );
-      form.value = {
-        ...blank(),
-        ...initial,
-        ...rif,
-        tax_agent_type: taxAgentType,
-        spe_valid_until: initial.spe_valid_until || "",
-      };
+      form.value = buildClientFormFromProfile(props.initial || {});
       formError.value = "";
       dirty.value = false;
     }
@@ -293,26 +234,14 @@ const requestClose = () => emit("request-close", dirty.value);
 
 const submit = () => {
   formError.value = "";
-  const rifNumber = String(form.value.rif_number || "").trim();
-  const rif = rifNumber ? `${form.value.rif_type}-${rifNumber}` : "";
-
-  if (props.requireTaxIdentity && form.value.tax_agent_type !== "NONE" && !rif) {
-    formError.value = localize("Indique el RIF del cliente para facturación fiscal.");
-    return;
-  }
-  if (rifNumber && !/^\d{8,9}(-\d)?$/.test(rifNumber)) {
-    formError.value = localize("Formato de RIF inválido: 8-9 dígitos, con guion de verificación opcional.");
-    return;
-  }
-
-  const { rif_type, rif_number, ...rest } = form.value;
-  emit("save", {
-    ...rest,
-    rif_or_cedula: rif,
-    is_special_taxpayer: form.value.tax_agent_type !== "NONE",
-    spe_valid_until:
-      form.value.tax_agent_type === "SPE" ? form.value.spe_valid_until || null : null,
+  const result = buildClientPayload(form.value, {
+    requireTaxIdentity: props.requireTaxIdentity,
   });
+  if (result.error) {
+    formError.value = localize(result.error);
+    return;
+  }
+  emit("save", result.payload);
   dirty.value = false;
 };
 </script>

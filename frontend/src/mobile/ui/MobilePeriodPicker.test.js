@@ -7,6 +7,7 @@ vi.mock("./overlay", () => ({
 }));
 
 import MobilePeriodPicker from "./MobilePeriodPicker.vue";
+import { primePhrasebook, useI18n } from "../../composables/useI18n";
 
 function mountPicker(props = {}) {
   return mount(MobilePeriodPicker, {
@@ -16,27 +17,62 @@ function mountPicker(props = {}) {
   });
 }
 
-function findButton(wrapper, text) {
-  return wrapper.findAll("button").find((button) => button.text() === text);
-}
-
 afterEach(() => {
+  useI18n().currentLang.value = "es";
   document.body.innerHTML = "";
 });
 
 describe("MobilePeriodPicker", () => {
-  it("提供 今天 / 7日 / 本月 / 全部 / 自定义 五个选项", () => {
+  it("西语全部使用文字 1d / 7d / 1m / Todo / Rango，完整名称保留在无障碍标签", async () => {
     const wrapper = mountPicker();
-    const labels = wrapper
-      .findAll('[data-testid^="period-preset-"]')
-      .map((button) => button.text());
-    expect(labels).toEqual(["Hoy", "7 días", "Este mes", "Todo", "Personalizar"]);
+    const buttons = wrapper.findAll('[data-testid^="period-preset-"]');
+    expect(buttons.map((button) => button.text().trim())).toEqual(["1d", "7d", "1m", "Todo", "Rango"]);
+    expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
+      "Hoy",
+      "7 días",
+      "Este mes",
+      "Todo",
+      "Personalizar",
+    ]);
+    for (const button of buttons) expect(button.classes()).toContain("!justify-center");
+    wrapper.unmount();
+  });
+
+  it("中文使用 1天 / 7天 / 本月 / 全部 / 自定义，并保持居中胶囊", async () => {
+    primePhrasebook("zh", {
+      "Hoy": "今天",
+      "7 días": "7天",
+      "Este mes": "本月",
+      "Todo": "全部",
+      "Personalizar": "自定义",
+    });
+    useI18n().currentLang.value = "zh";
+    const wrapper = mountPicker();
+    await nextTick();
+    const buttons = wrapper.findAll('[data-testid^="period-preset-"]');
+    expect(buttons.map((button) => button.text().trim())).toEqual(["1天", "7天", "本月", "全部", "自定义"]);
+    expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
+      "今天",
+      "7天",
+      "本月",
+      "全部",
+      "自定义",
+    ]);
+    wrapper.unmount();
+  });
+
+  it("英语使用 1d / 7d / 1m / All / Custom", async () => {
+    useI18n().currentLang.value = "en";
+    const wrapper = mountPicker();
+    await nextTick();
+    const buttons = wrapper.findAll('[data-testid^="period-preset-"]');
+    expect(buttons.map((button) => button.text().trim())).toEqual(["1d", "7d", "1m", "All", "Custom"]);
     wrapper.unmount();
   });
 
   it("点击全部输出空起止日期", async () => {
     const wrapper = mountPicker();
-    await findButton(wrapper, "Todo").trigger("click");
+    await wrapper.get('[data-testid="period-preset-all"]').trigger("click");
     expect(wrapper.emitted("change").at(-1)).toEqual([
       { preset: "all", start: "", end: "" },
     ]);
@@ -45,9 +81,9 @@ describe("MobilePeriodPicker", () => {
 
   it("点击面板外部只收起面板，不触发下面元素的点击", async () => {
     const wrapper = mountPicker();
-    await findButton(wrapper, "Personalizar").trigger("click");
+    await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
     await nextTick();
-    expect(wrapper.find('[data-testid="period-custom-panel"]').exists()).toBe(true);
+    expect(document.querySelector('[data-testid="period-custom-panel"]')).not.toBeNull();
 
     const outside = document.createElement("button");
     const outsideClick = vi.fn();
@@ -56,7 +92,7 @@ describe("MobilePeriodPicker", () => {
 
     outside.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true }));
     await nextTick();
-    expect(wrapper.find('[data-testid="period-custom-panel"]').exists()).toBe(false);
+    expect(document.querySelector('[data-testid="period-custom-panel"]')).toBeNull();
 
     outside.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(outsideClick).not.toHaveBeenCalled();
@@ -71,38 +107,64 @@ describe("MobilePeriodPicker", () => {
     const wrapper = mountPicker();
     await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
     await nextTick();
-    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(false);
+    expect(document.querySelector('[data-testid="period-calendar"]')).toBeNull();
 
-    const startButton = wrapper.get('[data-testid="period-custom-start"]');
-    const beforeText = startButton.text();
-    await startButton.trigger("click");
+    const startButton = document.querySelector('[data-testid="period-custom-start"]');
+    const beforeText = startButton.textContent;
+    startButton.click();
     await nextTick();
-    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(true);
+    expect(document.querySelector('[data-testid="period-calendar"]')).not.toBeNull();
 
     const today = new Date();
     const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const dayButton = wrapper.find(`[data-date="${key}"]`);
-    if (dayButton.exists()) {
-      await dayButton.trigger("click");
-    } else {
-      // 浏览器本地日期和委内瑞拉日期跨天时，点选当前月份任意可用日期
-      await wrapper.findAll("[data-date]:not([disabled])")[0].trigger("click");
-    }
+    const dayButton =
+      document.querySelector(`[data-date="${key}"]`) ||
+      document.querySelector("[data-date]:not([disabled])");
+    dayButton.click();
     await nextTick();
-    expect(wrapper.find('[data-testid="period-calendar"]').exists()).toBe(false);
-    expect(wrapper.get('[data-testid="period-custom-start"]').text()).not.toBe(beforeText);
+    expect(document.querySelector('[data-testid="period-calendar"]')).toBeNull();
+    expect(document.querySelector('[data-testid="period-custom-start"]').textContent).not.toBe(beforeText);
     wrapper.unmount();
   });
 
   it("再次点击自定义可切换收起", async () => {
     const wrapper = mountPicker();
-    await findButton(wrapper, "Personalizar").trigger("click");
+    await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
     await nextTick();
-    expect(wrapper.find('[data-testid="period-custom-panel"]').exists()).toBe(true);
+    expect(document.querySelector('[data-testid="period-custom-panel"]')).not.toBeNull();
 
-    await findButton(wrapper, "Personalizar").trigger("click");
+    await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
     await nextTick();
-    expect(wrapper.find('[data-testid="period-custom-panel"]').exists()).toBe(false);
+    expect(document.querySelector('[data-testid="period-custom-panel"]')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it("预设胶囊保持 36px 高、有富余宽度时伸展撑满，并可横向滚动不截断文字", async () => {
+    const wrapper = mountPicker();
+    const row = wrapper.get('[data-testid="period-presets"]');
+    expect(row.classes()).toContain("overflow-x-auto");
+    for (const button of wrapper.findAll('[data-testid^="period-preset-"]')) {
+      expect(button.classes()).toContain("!h-9");
+      expect(button.classes()).toContain("whitespace-nowrap");
+      expect(button.classes()).toContain("period-preset-chip");
+      expect(button.attributes("aria-label")).toBeTruthy();
+    }
+    wrapper.unmount();
+  });
+
+  it("自定义面板底部应用按钮固定在滚动区外，月切换按钮为圆形", async () => {
+    const wrapper = mountPicker();
+    await wrapper.get('[data-testid="period-preset-custom"]').trigger("click");
+    await nextTick();
+    const panel = document.querySelector('[data-testid="period-custom-panel"]');
+    expect(panel.querySelector('[data-testid="period-custom-apply"]')).not.toBeNull();
+    const scrollArea = panel.firstElementChild;
+    expect(scrollArea.contains(panel.querySelector('[data-testid="period-custom-apply"]'))).toBe(false);
+    const startButton = document.querySelector('[data-testid="period-custom-start"]');
+    startButton.click();
+    await nextTick();
+    expect(document.querySelector('[data-testid="calendar-prev-month"]').className).toContain("rounded-full");
+    expect(document.querySelector('[data-testid="calendar-next-month"]').className).toContain("rounded-full");
     wrapper.unmount();
   });
 

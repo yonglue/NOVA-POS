@@ -3,9 +3,10 @@
     :open="open"
     :title="labels.title"
     body-class="px-4 py-4"
-    @close="requestClose"
+    :before-close="guardClose"
+    @close="emit('close')"
   >
-    <div class="space-y-4">
+    <div class="space-y-3">
       <div class="rounded-2xl border border-line bg-surface p-3 shadow-sm">
         <p class="text-sm font-bold text-primary">{{ part?.name || "—" }}</p>
         <p class="mt-0.5 font-mono text-xs text-muted">{{ part?.code || "—" }}</p>
@@ -113,6 +114,16 @@
       </div>
     </template>
   </MobileBottomSheet>
+
+  <MobileConfirmDialog
+    :visible="confirmDiscard"
+    :title="$tv('Cambios sin guardar')"
+    :message="$tv('Hay cambios sin guardar. ¿Descartar?')"
+    :cancel-text="labels.cancel"
+    :confirm-text="$tv('Descartar')"
+    @cancel="confirmDiscard = false"
+    @confirm="confirmDiscardClose"
+  />
 </template>
 
 <script setup>
@@ -121,6 +132,7 @@ import { useQuery, useQueryClient } from "@tanstack/vue-query";
 import { Check, Loader2, RotateCcw } from "lucide-vue-next";
 import MobileBottomSheet from "./ui/MobileBottomSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import { localize, localizeReactive } from "../composables/useI18n";
 import { apiFetch, readApiError } from "../utils/api";
 import { formatQty, qtyInputMode, qtyStep, roundQty } from "../utils/quantity";
@@ -155,6 +167,7 @@ const reason = ref("");
 const quantityTouched = ref(false);
 const saving = ref(false);
 const submitError = ref("");
+const confirmDiscard = ref(false);
 
 class InitialStockLoadError extends Error {
   constructor(message, retryable = false) {
@@ -173,7 +186,6 @@ const initialStockQuery = useQuery({
     try {
       res = await apiFetch(`/api/products/${partId}/initial-stock`, { silent: true });
     } catch (error) {
-      console.error(error);
       throw new InitialStockLoadError(localize("No se pudo cargar la carga inicial"), true);
     }
     if (!res.ok) {
@@ -235,21 +247,63 @@ function loadInfo() {
   return initialStockQuery.refetch();
 }
 
-watch(info, (data) => {
-  if (!data) return;
-  newQuantity.value = formatQty(data.initial_quantity);
-  reason.value = "";
-  quantityTouched.value = false;
+watch(
+  info,
+  (data) => {
+    if (!data) return;
+    newQuantity.value = formatQty(data.initial_quantity);
+    reason.value = "";
+    quantityTouched.value = false;
+    confirmDiscard.value = false;
+  },
+  { immediate: true },
+);
+
+const isDirty = computed(() => {
+  if (!info.value) return false;
+  const initialQuantityText = formatQty(info.value.initial_quantity);
+  return (
+    String(newQuantity.value ?? "").trim() !== initialQuantityText ||
+    String(reason.value || "").trim() !== ""
+  );
 });
 
+function guardClose() {
+  if (saving.value) return false;
+  if (isDirty.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
 function requestClose() {
-  if (saving.value) return;
+  if (!guardClose()) return;
+  emit("close");
+}
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
   emit("close");
 }
 
 function newRequestId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
   return `init-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+// 同一份修正内容（商品 + 新数量 + 原因）重试时必须复用同一个幂等号，
+// 否则后端会把同一差额重复应用到库存（响应丢失后的重试会翻倍）。
+let correctionRequestKey = "";
+let correctionRequestId = "";
+
+function requestIdFor(partId, quantity, reasonText) {
+  const key = `${partId}|${quantity}|${reasonText}`;
+  if (!correctionRequestId || key !== correctionRequestKey) {
+    correctionRequestKey = key;
+    correctionRequestId = newRequestId();
+  }
+  return correctionRequestId;
 }
 
 async function submit() {
@@ -260,14 +314,16 @@ async function submit() {
   }
   saving.value = true;
   submitError.value = "";
+  const quantity = roundQty(Number(newQuantity.value));
+  const reasonText = reason.value.trim();
   try {
     const res = await apiFetch(`/api/products/${props.part.id}/initial-stock/correction`, {
       method: "POST",
       silent: true,
       body: JSON.stringify({
-        new_quantity: roundQty(Number(newQuantity.value)),
-        reason: reason.value.trim(),
-        request_id: newRequestId(),
+        new_quantity: quantity,
+        reason: reasonText,
+        request_id: requestIdFor(props.part.id, quantity, reasonText),
       }),
     });
     if (!res.ok) {
@@ -275,11 +331,13 @@ async function submit() {
       return;
     }
     const data = await res.json();
+    correctionRequestKey = "";
+    correctionRequestId = "";
     await queryClient.invalidateQueries({ queryKey: ["mobile", "initial-stock", props.part.id] });
     emit("saved", data);
     emit("close");
   } catch (error) {
-    console.error(error);
+    // 保留同一个 request_id，用户重试时后端按幂等回放，不会重复入账。
     submitError.value = localize("No se pudo guardar la corrección");
   } finally {
     saving.value = false;
@@ -292,6 +350,9 @@ watch(
     if (!open) {
       saving.value = false;
       submitError.value = "";
+      confirmDiscard.value = false;
+      correctionRequestKey = "";
+      correctionRequestId = "";
     }
   },
 );

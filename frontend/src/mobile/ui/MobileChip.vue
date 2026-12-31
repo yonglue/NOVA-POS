@@ -2,7 +2,7 @@
   <button
     type="button"
     :aria-pressed="active"
-    class="inline-flex h-8 items-center gap-1.5 rounded-full border text-[11px] font-bold transition-colors active:scale-95"
+    class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border text-[11px] font-bold transition-colors active:scale-95"
     :class="[
       active ? 'border-accent bg-accent text-white' : inactiveClass,
       block ? 'min-w-0 flex-1 justify-between px-2' : 'shrink-0 px-3',

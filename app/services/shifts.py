@@ -31,6 +31,7 @@ from app.services.audit import audit_detail, log_action
 from app.services.devices import assert_device_ready
 from app.services.refund_math import refund_breakdown
 from app.services.shift_summary import compute_period_summary
+from app.utils.formatting import format_money_ve
 from app.terminal import (
     current_device_id,
     current_device_register_code,
@@ -42,6 +43,22 @@ from app.terminal import (
 logger = logging.getLogger(__name__)
 
 TIME_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M")
+
+# 班中现金动作分类：既用于界面选择，也用于审计与后续全局流水筛选。
+MOVEMENT_CATEGORY_LABELS = {
+    "OPENING_FLOAT": "Reposición de fondo",
+    "WITHDRAWAL": "Retiro de efectivo",
+    "DEPOSIT": "Depósito en caja fuerte",
+    "CHANGE": "Vuelto",
+    "ADJUSTMENT": "Ajuste",
+    "EXPENSE": "Gasto",
+    "OTHER": "Otro",
+}
+MOVEMENT_CATEGORIES = tuple(MOVEMENT_CATEGORY_LABELS)
+
+
+def movement_category_label(category: str) -> str:
+    return MOVEMENT_CATEGORY_LABELS.get((category or "").strip().upper(), "Otro")
 
 
 def now_ve() -> datetime:
@@ -459,12 +476,16 @@ def add_movement(
     reference: str,
     notes: str,
     created_by: str,
+    category: str = "",
 ) -> CashMovement:
     if shift.status != "OPEN":
         raise HTTPException(status_code=409, detail="La caja ya está cerrada")
     movement_type = (movement_type or "").upper()
     if movement_type not in ("CASH_IN", "CASH_OUT"):
         raise HTTPException(status_code=400, detail="Tipo de movimiento inválido")
+    category = (category or "").strip().upper()
+    if category and category not in MOVEMENT_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Categoría de movimiento inválida")
     currency = (currency or "USD").upper()
     if currency not in ("USD", "BS", "VES"):
         raise HTTPException(status_code=400, detail="Moneda inválida")
@@ -474,6 +495,8 @@ def add_movement(
     movement = CashMovement(
         shift_id=shift.id,
         movement_type=movement_type,
+        category=category,
+        terminal_id=shift.terminal_id or current_terminal_id(),
         amount=float(amount),
         currency="BS" if currency in ("BS", "VES") else "USD",
         exchange_rate=float(exchange_rate or 0),
@@ -773,6 +796,8 @@ def closed_snapshot_summary(shift: CashRegisterSession) -> Optional[dict]:
     out = dict(summary)
     if snap.get("difference_usd") is not None:
         out.setdefault("difference_usd", snap["difference_usd"])
+    out.setdefault("close_reason", snap.get("close_reason", "") or "")
+    out.setdefault("no_arqueo", bool(snap.get("no_arqueo")))
     return out
 
 
@@ -799,6 +824,8 @@ def freeze_closed_snapshot(
         "summary": summary,
         "scope_summary": scope_summary,
         "receivable_usd": round(float(receivable or 0), 2),
+        "close_reason": getattr(shift, "close_reason", "") or "",
+        "no_arqueo": (getattr(shift, "close_reason", "") or "") == "TRASPASO",
     }
     if difference_usd is not None:
         payload["difference_usd"] = round(float(difference_usd), 2)
@@ -954,6 +981,123 @@ def close_shift(
         logger.exception("终端日结重算失败 shift_id=%s", shift.id)
 
     return shift, summary
+
+
+CLOSE_REASON_TAKEOVER = "TRASPASO"
+
+
+def force_close_shift(
+    session: Session,
+    shift: CashRegisterSession,
+    *,
+    actor_name: str,
+    reason: str = "",
+    operator_name: Optional[str] = None,
+) -> tuple[CashRegisterSession, dict]:
+    """坏机接管/后台强制关班：只冻结 X 截账快照，不做 arqueo。
+
+    实盘字段保持 0 且 close_reason=TRASPASO，报告端据此显示「Cierre parcial」
+    并隐藏 arqueo 栏位；同一抽屉最终只在新班次做一次实际清点。
+    """
+    _require_closable(shift)
+    closed = _claim_closing(session, shift)
+    try:
+        summary = build_shift_summary(session, shift, end_ve=closed)
+        apply_summary_to_shift(shift, summary)
+        # 明确不是实盘：不写任何 actual_*，只保留系统 X 快照
+        shift.actual_cash_usd = 0.0
+        shift.actual_cash_bs = 0.0
+        shift.actual_card_pos = 0.0
+        shift.actual_biopago = 0.0
+        shift.actual_pago_movil = 0.0
+        shift.actual_transfer_bs = 0.0
+        shift.actual_zelle = 0.0
+        shift.actual_usdt = 0.0
+        shift.operator = operator_name or shift.operator or actor_name
+        shift.closed_by = actor_name
+        shift.authorized_by = actor_name
+        shift.difference_reason = (reason or "").strip()
+        shift.opening_float_pending = False
+        shift.close_reason = CLOSE_REASON_TAKEOVER
+        shift.notes = (reason or "").strip() or "Cierre parcial por traspaso de equipo"
+        shift.status = "CLOSED"
+        freeze_closed_snapshot(session, shift, summary, difference_usd=None)
+        session.add(shift)
+        session.flush()
+    except Exception:
+        _abort_closing(session, shift)
+        raise
+
+    summary["difference_usd"] = None
+    summary["close_reason"] = CLOSE_REASON_TAKEOVER
+    summary["no_arqueo"] = True
+    try:
+        from app.services.daily_settlement import rebuild_terminal_day
+
+        day = (shift.opened_at or "")[:10]
+        if day:
+            rebuild_terminal_day(session, day, shift.terminal_id or "")
+    except Exception:
+        logger.exception("终端日结重算失败 shift_id=%s", shift.id)
+    return shift, summary
+
+
+def takeover_shift(
+    session: Session,
+    source: CashRegisterSession,
+    *,
+    actor_name: str,
+    actor_role: str = "system",
+    terminal_id: str,
+    terminal_label: str = "",
+    opening_float_usd: float = 0.0,
+    opening_float_bs: float = 0.0,
+    notes: str = "",
+) -> tuple[CashRegisterSession, CashRegisterSession, dict]:
+    """坏机接管：源班截账后，在目标终端为同一收银员续开新班。"""
+    operator_name = (source.operator or source.opened_by or actor_name).strip()
+    source_id = source.id
+    source_terminal = source.terminal_id or ""
+    source_shift, summary = force_close_shift(
+        session,
+        source,
+        actor_name=actor_name,
+        reason=notes or "Traspaso por cambio de equipo",
+        operator_name=operator_name,
+    )
+    new_shift = _create_shift(
+        session,
+        actor_name,
+        opening_float_usd,
+        opening_float_bs,
+        notes=notes or f"Traspaso desde caja #{source_id}",
+        auto=False,
+        operator_name=operator_name,
+        terminal_id=terminal_id,
+        terminal_label=terminal_label,
+        counted=True,
+        handover_from_id=source_id,
+    )
+    session.add(new_shift)
+    session.flush()
+    log_action(
+        session,
+        actor_name,
+        actor_role,
+        "SHIFT_TAKEOVER",
+        audit_detail(
+            'Traspaso de caja #{old} ({tid}) a #{new} ({ntid}); operador {operator}; fondo ${opening_float_usd} / Bs {opening_float_bs}; ejecutado por {username}',
+            old=source_id,
+            tid=source_terminal or "-",
+            new=new_shift.id,
+            ntid=terminal_id or "-",
+            operator=operator_name,
+            opening_float_usd=format_money_ve(float(opening_float_usd)),
+            opening_float_bs=format_money_ve(float(opening_float_bs)),
+            username=actor_name,
+        ),
+    )
+    return source_shift, new_shift, summary
 
 
 def close_cash_shift(

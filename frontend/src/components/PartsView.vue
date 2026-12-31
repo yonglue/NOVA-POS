@@ -447,7 +447,7 @@
       default-format="xlsx"
       show-scope
       :scope-options="exportScopeOptions"
-      default-scope="all"
+      :default-scope="exportDefaultScope"
       @cancel="exportDialogVisible = false"
       @confirm="handleExportConfirm"
     />
@@ -513,6 +513,11 @@ import BaseSelect from "./ui/BaseSelect.vue";
 import ExportDialog from "./ui/ExportDialog.vue";
 import { useExports } from "../composables/useExports";
 import {
+  buildPartsExportParams,
+  defaultPartsExportScope,
+  partsExportScopeKeys,
+} from "../utils/partsExport";
+import {
   addLabelQueueItem,
   buildLabelPrintParts,
   buildLabelQueueEntries,
@@ -544,10 +549,16 @@ const { hasPermission } = usePermissions();
 const { exportPartsExcel, exportLowStock } = useExports();
 const exportDialogVisible = ref(false);
 const exportLang = computed(() => getLanguage());
-const exportScopeOptions = computed(() => [
-  { label: tExt.value.exportAll, value: "all" },
-  { label: tExt.value.lowStockList, value: "low" },
-]);
+const exportScopeOptions = computed(() => {
+  const labelsByKey = { all: tExt.value.exportAll, low: tExt.value.lowStockList };
+  return partsExportScopeKeys(hasPermission("data:cost_view")).map((key) => ({
+    label: labelsByKey[key],
+    value: key,
+  }));
+});
+const exportDefaultScope = computed(() =>
+  defaultPartsExportScope(hasPermission("data:cost_view")),
+);
 const openExportDialog = () => {
   exportDialogVisible.value = true;
 };
@@ -593,11 +604,16 @@ const restoreArchived = async (row) => {
 
 const handleExportConfirm = ({ lang, format, scope }) => {
   exportDialogVisible.value = false;
+  const params = buildPartsExportParams(scope, {
+    lang,
+    format,
+    q: props.searchQuery,
+  });
   if (scope === "low") {
-    exportLowStock({ lang, format });
+    exportLowStock(params);
     return;
   }
-  exportPartsExcel({ lang, format });
+  exportPartsExcel(params);
 };
 
 // 单位防乱码
@@ -1157,6 +1173,8 @@ const openInitialStockCorrection = async () => {
 const closeInitialStockCorrection = () => {
   if (initialCorrectionSaving.value) return;
   initialCorrectionVisible.value = false;
+  initialStockRequestKey = "";
+  initialStockRequestId = "";
 };
 
 const newInitialStockRequestId = () =>
@@ -1164,17 +1182,31 @@ const newInitialStockRequestId = () =>
     ? crypto.randomUUID()
     : `init-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
+// 同一份修正内容重试复用同一个幂等号，避免响应丢失后重试重复入账。
+let initialStockRequestKey = "";
+let initialStockRequestId = "";
+
+const initialStockRequestIdFor = (partId, payload) => {
+  const key = `${partId}|${payload?.new_quantity ?? ""}|${payload?.reason ?? ""}`;
+  if (!initialStockRequestId || key !== initialStockRequestKey) {
+    initialStockRequestKey = key;
+    initialStockRequestId = newInitialStockRequestId();
+  }
+  return initialStockRequestId;
+};
+
 const submitInitialStockCorrection = async (payload) => {
   if (initialCorrectionSaving.value || !initialCorrectionPartId.value) return;
   initialCorrectionSaving.value = true;
+  const partId = initialCorrectionPartId.value;
   try {
     const res = await apiFetch(
-      `/api/products/${initialCorrectionPartId.value}/initial-stock/correction`,
+      `/api/products/${partId}/initial-stock/correction`,
       {
         method: "POST",
         body: JSON.stringify({
           ...payload,
-          request_id: newInitialStockRequestId(),
+          request_id: initialStockRequestIdFor(partId, payload),
         }),
       },
     );
@@ -1183,6 +1215,8 @@ const submitInitialStockCorrection = async (payload) => {
       return;
     }
     const data = await res.json();
+    initialStockRequestKey = "";
+    initialStockRequestId = "";
     initialCorrectionVisible.value = false;
     if (editingPart.value?.id === initialCorrectionPartId.value) {
       editingPart.value.stock = data.new_stock;

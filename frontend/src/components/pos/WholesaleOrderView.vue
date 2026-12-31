@@ -9,6 +9,7 @@ import PosClientPicker from './PosClientPicker.vue';
 import ClientFormModal from '../clients/ClientFormModal.vue';
 import PosRecallModal from './PosRecallModal.vue';
 import PosPriceApprovalModal from './PosPriceApprovalModal.vue';
+import PagoMovilVerifyModal from './PagoMovilVerifyModal.vue';
 import PosMoneyInput from './PosMoneyInput.vue';
 import ConfirmDialog from '../ConfirmDialog.vue';
 import BaseModal from '../ui/BaseModal.vue';
@@ -23,7 +24,13 @@ import {
 } from '../../utils/pos/calc';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
-import { localize } from '../../composables/useI18n';
+import { localize, localizeTemplate } from '../../composables/useI18n';
+import {
+  checkPagoMovilReference,
+  hasLocalPagoMovilReference,
+  rememberLocalPagoMovilReference,
+  validatePagoMovilReference,
+} from '../../utils/pagoMovil';
 import { useClientCreditControl } from '../../composables/useClientCreditControl';
 import { usePosCart } from '../../composables/usePosCart';
 import { usePosPrint } from '../../composables/usePosPrint';
@@ -39,6 +46,12 @@ import {
   resolveUnitQtyPerBase,
 } from '../../utils/packaging';
 import { normalizeQty } from '../../utils/quantity';
+import {
+  customSplitKey,
+  fetchPaymentChannels,
+  isCustomSplitKey,
+  selectedCustomReferenceChannel,
+} from '../../utils/paymentChannels';
 
 const { hasPermission } = usePermissions();
 const { consumeMayorQuoteDraft } = usePosCart();
@@ -613,6 +626,48 @@ const manualPriceLines = computed(() =>
 const priceApprovalVisible = ref(false);
 const priceApprovalItems = ref([]);
 const priceApprovalError = ref('');
+const pagoMovilVerifyVisible = ref(false);
+const pendingPagoMovilSubmit = ref(null);
+
+const pagoMovilActive = computed(
+  () => Math.round((Number(paySplit.value.pagoMovil) || 0) * 100) > 0,
+);
+const pagoMovilReferenceError = computed(() => {
+  if (!pagoMovilActive.value) return '';
+  const check = validatePagoMovilReference(payReference.value);
+  return check.valid ? '' : check.code;
+});
+
+const customChannels = ref([]);
+const loadCustomChannels = async () => {
+  try {
+    customChannels.value = await fetchPaymentChannels();
+  } catch {
+    // 配置接口暂时不可用不影响原有五种支付方式
+  }
+};
+const activeCustomChannels = computed(() =>
+  (customChannels.value || []).filter((channel) => channel?.is_active !== false),
+);
+const customReferenceMissing = computed(
+  () =>
+    Boolean(selectedCustomReferenceChannel(activeCustomChannels.value, paySplit.value)) &&
+    !String(payReference.value || '').trim(),
+);
+
+const closePagoMovilVerify = () => {
+  if (submitting.value) return;
+  pagoMovilVerifyVisible.value = false;
+  pendingPagoMovilSubmit.value = null;
+};
+
+const confirmPagoMovilVerify = () => {
+  if (submitting.value) return;
+  pagoMovilVerifyVisible.value = false;
+  const pending = pendingPagoMovilSubmit.value || {};
+  pendingPagoMovilSubmit.value = null;
+  performSubmit(pending.pin || null, pending.reason || '', true);
+};
 
 const closePriceApproval = () => {
   if (submitting.value) return;
@@ -664,6 +719,7 @@ const submit = () => {
   }
   resetPayment();
   openPayment();
+  loadCustomChannels();
 };
 
 const confirmPayment = async () => {
@@ -681,11 +737,37 @@ const confirmPayment = async () => {
     payError.value = localize('El vuelto solo puede salir del efectivo.');
     return;
   }
+  if (customReferenceMissing.value) {
+    payError.value = localize('Indique la referencia para el canal seleccionado.');
+    return;
+  }
   if (creditUsd.value > 0 && clientCreditControlEnabled.value) {
     const creditLimit = Number(client.value?.credit_limit || 0);
     const currentDebt = Number(client.value?.debt || 0);
     if (creditLimit > 0 && currentDebt + creditUsd.value > creditLimit + 0.009) {
       payError.value = localize('Límite de crédito excedido') + ` (${formatMoney(currentDebt)} + ${formatMoney(creditUsd.value)} / ${formatMoney(creditLimit)})`;
+      return;
+    }
+  }
+  if (pagoMovilActive.value) {
+    const refCheck = validatePagoMovilReference(payReference.value);
+    if (!refCheck.valid) {
+      payError.value = localize(refCheck.message);
+      return;
+    }
+    const localHit = hasLocalPagoMovilReference(refCheck.normalized);
+    if (localHit) {
+      payError.value =
+        localize('Esta referencia ya se registró en este equipo. Revise antes de continuar.') +
+        (localHit.order_no ? ` (${localHit.order_no})` : '');
+      return;
+    }
+    const serverCheck = await checkPagoMovilReference(payReference.value);
+    if (serverCheck?.duplicate) {
+      payError.value = localizeTemplate(
+        'Referencia de Pago Móvil ya usada en el pedido {order_no}.',
+        { order_no: serverCheck.order?.order_no || '' },
+      );
       return;
     }
   }
@@ -699,8 +781,52 @@ const confirmPayment = async () => {
   performSubmit();
 };
 
-const performSubmit = async (approvalPin = null, priceReason = '') => {
+const performSubmit = async (approvalPin = null, priceReason = '', pagoMovilVerified = false) => {
   if (submitting.value) return;
+
+  if (
+    selectedCustomReferenceChannel(activeCustomChannels.value, paySplit.value) &&
+    !String(payReference.value || '').trim()
+  ) {
+    payError.value = localize('Indique la referencia para el canal seleccionado.');
+    payVisible.value = true;
+    return;
+  }
+
+  const pagoMovilAmountBs = Number(paySplit.value.pagoMovil) || 0;
+  const usesPagoMovil = pagoMovilAmountBs > 0.005;
+  let pagoMovilNormalized = '';
+  if (usesPagoMovil) {
+    const refCheck = validatePagoMovilReference(payReference.value);
+    if (!refCheck.valid) {
+      payError.value = localize(refCheck.message);
+      payVisible.value = true;
+      return;
+    }
+    pagoMovilNormalized = refCheck.normalized;
+    const localHit = hasLocalPagoMovilReference(pagoMovilNormalized);
+    if (localHit) {
+      payError.value =
+        localize('Esta referencia ya se registró en este equipo. Revise antes de continuar.') +
+        (localHit.order_no ? ` (${localHit.order_no})` : '');
+      payVisible.value = true;
+      return;
+    }
+    const serverCheck = await checkPagoMovilReference(payReference.value);
+    if (serverCheck?.duplicate) {
+      payError.value = localizeTemplate(
+        'Referencia de Pago Móvil ya usada en el pedido {order_no}.',
+        { order_no: serverCheck.order?.order_no || '' },
+      );
+      payVisible.value = true;
+      return;
+    }
+    if (!pagoMovilVerified) {
+      pendingPagoMovilSubmit.value = { pin: approvalPin, reason: priceReason };
+      pagoMovilVerifyVisible.value = true;
+      return;
+    }
+  }
 
   submitting.value = true;
   try {
@@ -715,9 +841,15 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
         pagoMovil: Number(paySplit.value.pagoMovil) || 0,
         cashBs: Number(paySplit.value.cashBs) || 0,
         cashUsd: Number(paySplit.value.cashUsd) || 0,
+        ...Object.fromEntries(
+          Object.entries(paySplit.value)
+            .filter(([key]) => isCustomSplitKey(key))
+            .map(([key, amount]) => [key, Number(amount) || 0]),
+        ),
       },
       igtf_amount: 0,
       payment_reference: payReference.value || null,
+      pago_movil_verified: usesPagoMovil && pagoMovilVerified,
       request_id:
         pendingRequestId.value ||
         (pendingRequestId.value = `wholesale-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`),
@@ -783,6 +915,10 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
     pendingQuoteId.value = null;
     const saldo = Math.round((Number(data.total_usd || 0) - Number(data.paid_amount_usd || 0)) * 100) / 100;
     notify(`Pedido ${data.order_no || ''} creado · saldo ${formatMoney(saldo)}`);
+
+    if (usesPagoMovil && pagoMovilNormalized) {
+      rememberLocalPagoMovilReference(pagoMovilNormalized, data.order_no || '');
+    }
 
     pendingRequestId.value = null;
     pendingHeldOrderId.value = null;
@@ -1219,10 +1355,39 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                   </div>
                 </div>
 
+                <!-- 自定义支付渠道（Cashea 等，按 Bs 录入） -->
+                <div
+                  v-for="channel in activeCustomChannels"
+                  :key="channel.id"
+                  class="group -mx-3 flex cursor-pointer flex-col gap-1 border-b border-line/40 px-3 py-3.5 transition-all hover:bg-surface-raised focus-within:bg-accent/[0.06]"
+                  :data-testid="`mayor-custom-channel-${channel.id}`"
+                >
+                  <div class="grid grid-cols-[minmax(0,1fr)_200px] items-center gap-2">
+                    <div class="flex min-w-0 items-center gap-2">
+                      <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-warning/10 text-warning"><Wallet :size="17" /></span>
+                      <span class="truncate text-[15px] font-bold text-primary group-hover:text-accent">{{ channel.name }}</span>
+                      <span v-if="channel.requires_reference" class="ml-1 text-danger font-black" aria-hidden="true">*</span>
+                    </div>
+                    <div class="flex items-baseline justify-end gap-1">
+                      <span class="text-xs font-bold text-muted">Bs</span>
+                      <PosMoneyInput
+                        :data-channel="customSplitKey(channel)"
+                        :data-testid="`mayor-custom-input-${channel.id}`"
+                        class="flex-1"
+                        :model-value="paySplit[customSplitKey(channel)] || 0"
+                        @update:model-value="paySplit[customSplitKey(channel)] = $event"
+                        :step="10"
+                        @space="fillPayRemaining(customSplitKey(channel))"
+                        @enter="handlePayEnter"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <!-- 参考号 -->
                 <div class="mt-2 -mx-3 flex flex-col px-3 py-3">
                   <div class="flex items-center justify-between">
-                    <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ $tv('Referencia') }}:<span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
+                    <span class="flex w-1/3 shrink-0 items-center text-sm font-bold text-muted">{{ $tv('Referencia') }}:<span v-if="pagoMovilActive" class="ml-0.5 text-danger" aria-hidden="true">*</span><span class="ml-1.5 pos-keycap inline-flex h-[18px] shrink-0 items-center rounded border border-line bg-surface px-1 font-mono text-[9px] font-black leading-none text-muted">F8</span></span>
                     <input
                       ref="referenceRef"
                       data-testid="mayor-pay-reference"
@@ -1230,9 +1395,30 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
                       type="text"
                       :placeholder="t.pos.refPlaceholder"
                       class="w-2/3 border-b bg-transparent pb-1.5 text-right text-base font-bold text-primary outline-none transition-colors placeholder:text-muted"
-                      :class="'border-line focus:border-accent'"
+                      :class="pagoMovilReferenceError ? 'border-danger focus:border-danger' : 'border-line focus:border-accent'"
                     />
                   </div>
+                  <p
+                    v-if="pagoMovilReferenceError === 'required'"
+                    data-testid="mayor-pago-movil-ref-error"
+                    class="mt-1.5 text-right text-[11px] font-bold text-danger"
+                  >
+                    {{ $tv('Indique el número de referencia de Pago Móvil.') }}
+                  </p>
+                  <p
+                    v-else-if="pagoMovilReferenceError === 'format'"
+                    data-testid="mayor-pago-movil-ref-error"
+                    class="mt-1.5 text-right text-[11px] font-bold text-danger"
+                  >
+                    {{ $tv('La referencia de Pago Móvil debe tener entre 4 y 24 caracteres alfanuméricos.') }}
+                  </p>
+                  <p
+                    v-else-if="customReferenceMissing"
+                    data-testid="mayor-custom-channel-ref-error"
+                    class="mt-1.5 text-right text-[11px] font-bold text-danger"
+                  >
+                    {{ $tv('Indique la referencia para el canal seleccionado.') }}
+                  </p>
                 </div>
               </div>
             </section>
@@ -1264,7 +1450,7 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
               type="button"
               data-testid="mayor-checkout-btn"
               class="inline-flex min-h-[52px] min-w-[240px] shrink-0 items-center justify-center rounded-lg bg-success px-6 text-base font-black text-white disabled:opacity-50"
-              :disabled="submitting || !payValid"
+              :disabled="submitting || !payValid || Boolean(pagoMovilReferenceError) || customReferenceMissing"
               @click="confirmPayment"
             >
               {{ submitting ? $tv('Procesando…') : $tv('Facturar') }}
@@ -1321,6 +1507,17 @@ const performSubmit = async (approvalPin = null, priceReason = '') => {
       :error="priceApprovalError"
       @cancel="closePriceApproval"
       @confirm="handlePriceApproval"
+    />
+
+    <PagoMovilVerifyModal
+      :visible="pagoMovilVerifyVisible"
+      :reference="payReference"
+      :amount-bs="Number(paySplit.pagoMovil) || 0"
+      :amount-usd="(Number(paySplit.pagoMovil) || 0) / (Number(payRate) || 1)"
+      :loading="submitting"
+      :error="payError"
+      @cancel="closePagoMovilVerify"
+      @confirm="confirmPagoMovilVerify"
     />
 
     <ConfirmDialog

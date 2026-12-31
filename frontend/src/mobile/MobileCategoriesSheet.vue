@@ -2,7 +2,8 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
+    body-class="p-4"
+    :before-close="requestClose"
     @close="$emit('close')"
   >
     <div class="space-y-3">
@@ -167,6 +168,17 @@
       @cancel="deleteTarget = null"
       @confirm="confirmDelete"
     />
+
+    <MobileConfirmDialog
+      :visible="confirmDiscard"
+      :title="labels.discardTitle"
+      :message="labels.discardMessage"
+      :cancel-text="labels.cancel"
+      :confirm-text="labels.discardConfirm"
+      danger
+      @cancel="confirmDiscard = false"
+      @confirm="confirmDiscardClose"
+    />
   </MobileDetailSheet>
 </template>
 
@@ -220,6 +232,9 @@ const labels = localizeReactive({
   offlineNote: "Sin conexión: las categorías son de solo lectura.",
   loadError: "No se pudieron cargar los datos.",
   required: "Obligatorio",
+  discardTitle: "Cambios sin guardar",
+  discardMessage: "Hay cambios sin guardar. ¿Descartar?",
+  discardConfirm: "Descartar",
 });
 
 const categories = ref([]);
@@ -233,6 +248,31 @@ const editName = ref("");
 const editNameError = ref("");
 const saving = ref(false);
 const deleteTarget = ref(null);
+const confirmDiscard = ref(false);
+
+const hasUnsavedChanges = computed(() => {
+  if (newName.value.trim() !== "") return true;
+  if (editingId.value === null) return false;
+  const current = categories.value.find((row) => row.id === editingId.value);
+  return Boolean(current) && editName.value.trim() !== String(current.name || "").trim();
+});
+
+function requestClose() {
+  if (saving.value || creating.value) return false;
+  if (hasUnsavedChanges.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
+  cancelEdit();
+  newName.value = "";
+  newNameError.value = "";
+  emit("close");
+}
 
 const deleteMessage = computed(() =>
   localizeTemplate('¿Eliminar la categoría "{name}"? Esta acción no se puede deshacer.', {
@@ -398,6 +438,7 @@ watch(
     if (!open) {
       cancelEdit();
       deleteTarget.value = null;
+      confirmDiscard.value = false;
       newNameError.value = "";
       return;
     }
@@ -409,6 +450,7 @@ watch(
 );
 
 onDeactivated(() => {
+  confirmDiscard.value = false;
   if (!saving.value && !creating.value) emit("close");
 });
 </script>

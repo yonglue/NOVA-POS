@@ -3,10 +3,20 @@
     :open="open"
     :title="$tv('Cambiar Contraseña')"
     body-class="p-4"
+    :before-close="requestClose"
     @close="handleClose"
   >
     <form id="mobile-change-password-form" class="space-y-3" @submit.prevent="submit">
       <p class="-mt-1 text-xs text-muted">{{ $tv("Actualiza tu clave de acceso") }}</p>
+
+      <p
+        v-if="!isMobileOnline"
+        data-testid="change-password-offline"
+        class="flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2.5 text-[11px] font-semibold leading-relaxed text-warning-dark"
+      >
+        <WifiOff :size="15" class="mt-0.5 shrink-0" />
+        <span>{{ $tv("Sin conexión: cambiar la contraseña requiere conexión.") }}</span>
+      </p>
 
       <div>
         <label for="mobile-old-password" class="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-muted">
@@ -88,30 +98,43 @@
 
     <template #footer>
       <div class="grid grid-cols-2 gap-2">
-        <MobileButton variant="secondary" block :disabled="isSubmitting" @click="handleClose">
+        <MobileButton variant="secondary" block :disabled="isSubmitting" @click="handleCloseClick">
           {{ $tv("Cancelar") }}
         </MobileButton>
         <MobileButton
           type="submit"
           form="mobile-change-password-form"
           block
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || !isMobileOnline"
         >
           <Loader2 v-if="isSubmitting" :size="16" class="animate-spin" />
           {{ $tv("Guardar") }}
         </MobileButton>
       </div>
     </template>
+
+    <MobileConfirmDialog
+      :visible="confirmDiscard"
+      :title="$tv('Cambios sin guardar')"
+      :message="$tv('Hay cambios sin guardar. ¿Descartar?')"
+      :cancel-text="$tv('Cancelar')"
+      :confirm-text="$tv('Descartar')"
+      danger
+      @cancel="confirmDiscard = false"
+      @confirm="confirmDiscardClose"
+    />
   </MobileDetailSheet>
 </template>
 
 <script setup>
-import { onUnmounted, ref, watch } from "vue";
-import { Eye, EyeOff, KeyRound, Loader2, Lock } from "lucide-vue-next";
+import { computed, onUnmounted, ref, watch } from "vue";
+import { Eye, EyeOff, KeyRound, Loader2, Lock, WifiOff } from "lucide-vue-next";
 import { apiFetch, clearAuthStorage, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import { isMobileOnline } from "./offline";
 import MobileButton from "./ui/MobileButton.vue";
+import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 
 const props = defineProps({
@@ -125,7 +148,10 @@ const showOld = ref(false);
 const showNew = ref(false);
 const showConfirm = ref(false);
 const form = ref({ old_password: "", new_password: "", confirm_password: "" });
+const confirmDiscard = ref(false);
 let reloadTimer = null;
+
+const isDirty = computed(() => Object.values(form.value).some((value) => Boolean(value)));
 
 const clearReloadTimer = () => {
   if (reloadTimer) {
@@ -134,8 +160,28 @@ const clearReloadTimer = () => {
   }
 };
 
+const requestClose = () => {
+  if (isSubmitting.value) return false;
+  if (isDirty.value) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+};
+
 const handleClose = () => {
   if (isSubmitting.value) return;
+  emit("close");
+};
+
+const handleCloseClick = () => {
+  if (requestClose() === false) return;
+  emit("close");
+};
+
+const confirmDiscardClose = () => {
+  confirmDiscard.value = false;
+  form.value = { old_password: "", new_password: "", confirm_password: "" };
   emit("close");
 };
 
@@ -145,6 +191,7 @@ watch(
     if (open) {
       clearReloadTimer();
       isSubmitting.value = false;
+      confirmDiscard.value = false;
       showOld.value = false;
       showNew.value = false;
       showConfirm.value = false;
@@ -155,6 +202,9 @@ watch(
 
 const submit = async () => {
   if (isSubmitting.value) return;
+  if (!isMobileOnline.value) {
+    return showToast(localize("Sin conexión: cambiar la contraseña requiere conexión."), "error");
+  }
   if (!form.value.old_password) {
     return showToast(localize("Ingresa tu contraseña actual"), "error");
   }

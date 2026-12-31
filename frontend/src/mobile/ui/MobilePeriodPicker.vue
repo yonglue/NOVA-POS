@@ -1,152 +1,166 @@
 <template>
-  <div ref="rootRef" class="relative z-30">
-    <!-- 前 4 个预设等宽；自定义按钮保留更宽的弹性列，避免 11px 西语 “Personalizar” 被截断 -->
-    <div class="grid grid-cols-[repeat(4,minmax(0,1fr))_minmax(4.75rem,auto)] gap-0.5">
+  <div ref="rootRef" class="relative min-w-0">
+    <!-- 周期预设全部使用本地化文字；窄屏横向滚动兜底，不截断文字 -->
+    <div ref="presetRowRef" class="flex min-w-0 gap-1.5 overflow-x-auto pb-0.5" data-testid="period-presets">
       <MobileChip
         v-for="preset in presetButtons"
         :key="preset.key"
         :data-testid="`period-preset-${preset.key}`"
         :active="isPresetActive(preset.key)"
-        class="!h-8 !w-full !min-w-0 !justify-center !overflow-hidden !whitespace-nowrap !px-0.5 !text-[11px] !tracking-tight"
+        :aria-label="preset.ariaLabel"
+        :title="preset.ariaLabel"
+        class="period-preset-chip !h-9 !justify-center !px-1 !text-[11px]"
         @click="choosePreset(preset.key)"
       >
-        {{ preset.key === "custom" ? customPresetLabel : preset.label }}
+        <span class="text-center text-[11px] font-black leading-none tabular-nums">{{ preset.label }}</span>
       </MobileChip>
     </div>
 
-    <Transition name="period-pop">
-      <div
-        v-if="customOpen"
-        data-testid="period-custom-panel"
-        class="absolute left-0 right-0 top-full z-30 mt-2 rounded-2xl border-2 border-accent/35 bg-surface p-3 shadow-2xl ring-1 ring-black/5"
-      >
-        <div class="mb-2.5 flex items-center gap-2">
-          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-            <CalendarDays :size="16" />
-          </span>
-          <div class="min-w-0">
-            <p class="text-[13px] font-black leading-tight text-primary">{{ $tv("Rango personalizado") }}</p>
-            <p class="mt-0.5 text-[10px] font-semibold text-muted">{{ $tv("Elija la fecha de inicio y la fecha final") }}</p>
-          </div>
-        </div>
-
-        <div class="space-y-2.5">
-          <div>
-            <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
-              <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
-              {{ $tv("Fecha inicial") }}
-            </span>
-            <button
-              type="button"
-              data-testid="period-custom-start"
-              aria-haspopup="dialog"
-              :aria-expanded="activeField === 'start'"
-              class="period-date-trigger flex h-11 w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-left transition-colors"
-              :class="activeField === 'start' ? 'border-accent bg-surface ring-2 ring-accent/15' : 'border-line bg-surface-raised'"
-              @click="openCalendar('start')"
-            >
-              <span class="flex min-w-0 items-center gap-2">
-                <CalendarDays :size="15" class="shrink-0 text-accent" />
-                <span class="truncate font-mono text-[15px] font-bold text-primary">{{ formatRangeDate(draftStart) }}</span>
-              </span>
-              <ChevronDown
-                :size="16"
-                class="shrink-0 transition-transform"
-                :class="activeField === 'start' ? 'rotate-180 text-accent' : 'text-muted'"
-              />
-            </button>
-          </div>
-
-          <div>
-            <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
-              <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
-              {{ $tv("Fecha final") }}
-            </span>
-            <button
-              type="button"
-              data-testid="period-custom-end"
-              aria-haspopup="dialog"
-              :aria-expanded="activeField === 'end'"
-              class="period-date-trigger flex h-11 w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-left transition-colors"
-              :class="activeField === 'end' ? 'border-accent bg-surface ring-2 ring-accent/15' : 'border-line bg-surface-raised'"
-              @click="openCalendar('end')"
-            >
-              <span class="flex min-w-0 items-center gap-2">
-                <CalendarDays :size="15" class="shrink-0 text-accent" />
-                <span class="truncate font-mono text-[15px] font-bold text-primary">{{ formatRangeDate(draftEnd) }}</span>
-              </span>
-              <ChevronDown
-                :size="16"
-                class="shrink-0 transition-transform"
-                :class="activeField === 'end' ? 'rotate-180 text-accent' : 'text-muted'"
-              />
-            </button>
-          </div>
-        </div>
-
+    <Teleport to="body">
+      <Transition name="period-pop">
         <div
-          v-if="activeField"
-          data-testid="period-calendar"
-          class="mt-2.5 rounded-xl border border-line bg-surface p-2 shadow-sm"
+          v-if="customOpen"
+          class="fixed inset-0 z-[var(--mobile-z-bottom-sheet)] flex items-end justify-center bg-scrim p-2 pb-[calc(8px+env(safe-area-inset-bottom))] pt-[calc(8px+env(safe-area-inset-top))] sm:items-center"
         >
-          <div class="mb-1.5 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              data-testid="calendar-prev-month"
-              :aria-label="$tv('Mes anterior')"
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95"
-              @click="shiftCalendarMonth(-1)"
-            >
-              <ChevronLeft :size="18" />
-            </button>
-            <span class="min-w-0 truncate text-center text-[13px] font-black text-primary">{{ calendarTitle }}</span>
-            <button
-              type="button"
-              data-testid="calendar-next-month"
-              :aria-label="$tv('Mes siguiente')"
-              :disabled="!canNextMonth"
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-primary transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-30"
-              @click="shiftCalendarMonth(1)"
-            >
-              <ChevronRight :size="18" />
-            </button>
-          </div>
-          <div class="grid grid-cols-7 gap-1 text-center">
-            <span
-              v-for="label in weekdayLabels"
-              :key="label"
-              class="py-1 text-[10px] font-bold uppercase text-muted"
-            >{{ label }}</span>
-            <template v-for="cell in calendarDays" :key="cell.key">
-              <span v-if="cell.blank" aria-hidden="true"></span>
-              <button
-                v-else
-                type="button"
-                :data-date="cell.key"
-                :disabled="cell.disabled"
-                :aria-label="formatLongDate(cell.key)"
-                :aria-pressed="cell.selected"
-                class="flex h-10 items-center justify-center rounded-lg text-[13px] font-bold transition-colors disabled:pointer-events-none disabled:opacity-25"
-                :class="
-                  cell.selected
-                    ? 'bg-accent text-white shadow-sm'
-                    : cell.today
-                      ? 'border border-accent/50 text-accent'
-                      : 'text-primary active:bg-accent/10'
-                "
-                @click="chooseDate(cell)"
-              >{{ cell.day }}</button>
-            </template>
-          </div>
-        </div>
+          <div
+            ref="panelRef"
+            data-testid="period-custom-panel"
+            class="flex max-h-full w-full max-w-md flex-col overflow-hidden rounded-2xl border-2 border-accent/35 bg-surface shadow-2xl ring-1 ring-black/5"
+          >
+            <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
+              <div class="mb-2.5 flex items-center gap-2">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent">
+                  <CalendarDays :size="16" />
+                </span>
+                <div class="min-w-0">
+                  <p class="text-[13px] font-black leading-tight text-primary">{{ $tv("Rango personalizado") }}</p>
+                  <p class="mt-0.5 text-[10px] font-semibold text-muted">{{ $tv("Elija la fecha de inicio y la fecha final") }}</p>
+                </div>
+              </div>
 
-        <p v-if="customError" class="mt-1.5 text-[11px] font-semibold text-danger">{{ customError }}</p>
-        <div class="mt-3 grid grid-cols-2 gap-2">
-          <MobileButton variant="secondary" size="md" block @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
-          <MobileButton size="md" block data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
+              <div class="space-y-2.5">
+                <div>
+                  <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
+                    <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+                    {{ $tv("Fecha inicial") }}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="period-custom-start"
+                    aria-haspopup="dialog"
+                    :aria-expanded="activeField === 'start'"
+                    class="period-date-trigger flex h-11 w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-left transition-colors"
+                    :class="activeField === 'start' ? 'border-accent bg-surface ring-2 ring-accent/15' : 'border-line bg-surface-raised'"
+                    @click="openCalendar('start')"
+                  >
+                    <span class="flex min-w-0 items-center gap-2">
+                      <CalendarDays :size="15" class="shrink-0 text-accent" />
+                      <span class="truncate font-mono text-[15px] font-bold text-primary">{{ formatRangeDate(draftStart) }}</span>
+                    </span>
+                    <ChevronDown
+                      :size="16"
+                      class="shrink-0 transition-transform"
+                      :class="activeField === 'start' ? 'rotate-180 text-accent' : 'text-muted'"
+                    />
+                  </button>
+                </div>
+
+                <div>
+                  <span class="mb-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-secondary">
+                    <span class="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>
+                    {{ $tv("Fecha final") }}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="period-custom-end"
+                    aria-haspopup="dialog"
+                    :aria-expanded="activeField === 'end'"
+                    class="period-date-trigger flex h-11 w-full items-center justify-between gap-2 rounded-xl border-2 px-3 text-left transition-colors"
+                    :class="activeField === 'end' ? 'border-accent bg-surface ring-2 ring-accent/15' : 'border-line bg-surface-raised'"
+                    @click="openCalendar('end')"
+                  >
+                    <span class="flex min-w-0 items-center gap-2">
+                      <CalendarDays :size="15" class="shrink-0 text-accent" />
+                      <span class="truncate font-mono text-[15px] font-bold text-primary">{{ formatRangeDate(draftEnd) }}</span>
+                    </span>
+                    <ChevronDown
+                      :size="16"
+                      class="shrink-0 transition-transform"
+                      :class="activeField === 'end' ? 'rotate-180 text-accent' : 'text-muted'"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <div
+                v-if="activeField"
+                data-testid="period-calendar"
+                class="mt-2.5 rounded-xl border border-line bg-surface p-1.5 shadow-sm"
+              >
+                <div class="mb-1.5 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    data-testid="calendar-prev-month"
+                    :aria-label="$tv('Mes anterior')"
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-primary transition-transform active:scale-95"
+                    @click="shiftCalendarMonth(-1)"
+                  >
+                    <ChevronLeft :size="18" />
+                  </button>
+                  <span class="min-w-0 flex-1 truncate text-center text-[13px] font-black text-primary">{{ calendarTitle }}</span>
+                  <button
+                    type="button"
+                    data-testid="calendar-next-month"
+                    :aria-label="$tv('Mes siguiente')"
+                    :disabled="!canNextMonth"
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-primary transition-transform active:scale-95 disabled:pointer-events-none disabled:opacity-30"
+                    @click="shiftCalendarMonth(1)"
+                  >
+                    <ChevronRight :size="18" />
+                  </button>
+                </div>
+                <div class="grid grid-cols-7 gap-0.5 text-center">
+                  <span
+                    v-for="label in weekdayLabels"
+                    :key="label"
+                    class="py-1 text-[10px] font-bold uppercase text-muted"
+                  >{{ label }}</span>
+                  <template v-for="cell in calendarDays" :key="cell.key">
+                    <span v-if="cell.blank" aria-hidden="true"></span>
+                    <button
+                      v-else
+                      type="button"
+                      :data-date="cell.key"
+                      :disabled="cell.disabled"
+                      :aria-label="formatLongDate(cell.key)"
+                      :aria-pressed="cell.selected"
+                      class="flex h-10 min-w-0 w-full items-center justify-center rounded-lg text-[13px] font-bold transition-colors disabled:pointer-events-none disabled:opacity-25"
+                      :class="
+                        cell.selected
+                          ? 'bg-accent text-white shadow-sm'
+                          : cell.today
+                            ? 'border border-accent/50 text-accent'
+                            : 'text-primary active:bg-accent/10'
+                      "
+                      @click="chooseDate(cell)"
+                    >{{ cell.day }}</button>
+                  </template>
+                </div>
+              </div>
+
+              <p v-if="customError" class="mt-1.5 text-[11px] font-semibold text-danger">{{ customError }}</p>
+            </div>
+
+            <div class="shrink-0 border-t border-line bg-surface px-3 py-2.5">
+              <div class="grid grid-cols-2 gap-2">
+                <MobileButton variant="secondary" size="md" block @click="closeCustom">{{ $tv("Cancelar") }}</MobileButton>
+                <MobileButton size="md" block data-testid="period-custom-apply" @click="applyCustom">{{ $tv("Aplicar") }}</MobileButton>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </Transition>
+      </Transition>
+    </Teleport>
 
     <p
       v-if="showRangeLabel"
@@ -156,11 +170,10 @@
     >{{ displayRangeLabel }}</p>
   </div>
 </template>
-
 <script setup>
 // 移动端统一时间筛选：今天 / 7天 / 本月 / 全部 / 自定义区间。
 // 首页报表和订单页共用，避免两处预设和自定义交互不一致。
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-vue-next";
 import MobileChip from "./MobileChip.vue";
 import MobileButton from "./MobileButton.vue";
@@ -179,6 +192,8 @@ const emit = defineEmits(["change"]);
 const { currentLang } = useI18n();
 const today = veDateKey();
 const rootRef = ref(null);
+const presetRowRef = ref(null);
+const panelRef = ref(null);
 const customOpen = ref(false);
 const activeField = ref(null);
 const calendarMonth = ref("");
@@ -192,21 +207,26 @@ const locale = computed(() => {
 });
 const currentPreset = computed(() => props.preset || "today");
 
+// 5 个预设全部使用可见文字：中文「1天 / 7天 / 本月 / 全部 / 自定义」，
+// 西语「1d / 7d / 1m / Todo / Rango」，英语「1d / 7d / 1m / All / Custom」。
+// 完整名称放 aria-label / title。注意：本月仍沿用自然月至今口径，不是滚动 30 天。
 const presetButtons = computed(() => {
   void currentLang.value;
+  const lang = currentLang.value;
+  const visible =
+    lang === "zh"
+      ? ["1天", "7天", "本月", "全部", "自定义"]
+      : lang === "en"
+        ? ["1d", "7d", "1m", "All", "Custom"]
+        : ["1d", "7d", "1m", "Todo", "Rango"];
   return [
-    { key: "today", label: localize("Hoy") },
-    { key: "7d", label: localize("7 días") },
-    { key: "month", label: localize("Este mes") },
-    { key: "all", label: localize("Todo") },
-    { key: "custom", label: localize("Personalizado") },
+    { key: "today", label: visible[0], ariaLabel: localize("Hoy") },
+    { key: "7d", label: visible[1], ariaLabel: localize("7 días") },
+    { key: "month", label: visible[2], ariaLabel: localize("Este mes") },
+    { key: "all", label: visible[3], ariaLabel: localize("Todo") },
+    { key: "custom", label: visible[4], ariaLabel: localize("Personalizar") },
   ];
 });
-const customPresetLabel = computed(() => {
-  void currentLang.value;
-  return localize("Personalizar");
-});
-
 const presetRange = (key) => {
   const base = veDateKey();
   if (key === "today") return { start: base, end: base };
@@ -418,7 +438,9 @@ function cleanupClickSuppressor() {
 
 function handleOutsidePress(event) {
   if (!customOpen.value) return;
-  if (rootRef.value && !rootRef.value.contains(event.target)) {
+  const inRoot = rootRef.value?.contains(event.target);
+  const inPanel = panelRef.value?.contains(event.target);
+  if (!inRoot && !inPanel) {
     closeCustom();
     // 这次点按只用来收起面板：吞掉随后的 click，避免误触下面的按钮或卡片。
     cleanupClickSuppressor();
@@ -427,8 +449,28 @@ function handleOutsidePress(event) {
   }
 }
 
+function ensureActivePresetVisible() {
+  nextTick(() => {
+    const row = presetRowRef.value;
+    if (!row) return;
+    const key = currentPreset.value;
+    const el = row.querySelector(`[data-testid="period-preset-${key}"]`);
+    if (!el) return;
+    const left = el.offsetLeft;
+    const right = left + el.offsetWidth;
+    if (left < row.scrollLeft) {
+      row.scrollLeft = Math.max(0, left - 4);
+    } else if (right > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = right - row.clientWidth + 4;
+    }
+  });
+}
+
+watch(() => [props.preset, currentLang.value], ensureActivePresetVisible);
+
 onMounted(() => {
   document.addEventListener("pointerdown", handleOutsidePress, true);
+  ensureActivePresetVisible();
 });
 
 onBeforeUnmount(() => {
@@ -450,6 +492,11 @@ useMobileBack(
 </script>
 
 <style scoped>
+/* 有富余宽度时预设胶囊等比例伸展撑满整行，避免右侧留出空位；空间不足时仍按原宽横向滚动 */
+.period-preset-chip {
+  flex: 1 1 0;
+  min-width: max-content;
+}
 .period-date-trigger {
   -webkit-tap-highlight-color: transparent;
 }
@@ -460,7 +507,7 @@ useMobileBack(
 .period-pop-enter-from,
 .period-pop-leave-to {
   opacity: 0;
-  transform: translateY(-4px);
+  transform: translateY(8px);
 }
 @media (prefers-reduced-motion: reduce) {
   .period-pop-enter-active,

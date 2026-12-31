@@ -91,10 +91,19 @@ export function buildReceiptModel(data = {}) {
 
   const rawPayment =
     data.payment || data.payment_splits || data.paymentSplits || {};
+  const customLabels =
+    data.custom_payment_channels ||
+    data.customPaymentChannels ||
+    data.custom_payment_labels ||
+    data.customPaymentLabels ||
+    {};
   const payments = Object.entries(rawPayment)
     .filter(([, value]) => num(value) !== 0)
     .map(([key, value]) => {
-      const meta = PAY_META[key] || { label: key, symbol: "Bs." };
+      const meta = PAY_META[key] ||
+        (/^custom_\d+$/.test(key)
+          ? { label: customLabels[key] || "Otro canal", symbol: "Bs." }
+          : { label: key, symbol: "Bs." });
       const raw = num(value);
       return {
         key,
@@ -105,7 +114,21 @@ export function buildReceiptModel(data = {}) {
     });
 
   const paid = num(data.paid_amount_usd ?? data.paidAmountUsd ?? data.paid ?? totalUsd);
-  const debt = Math.max(0, Math.round((totalUsd - paid) * 100) / 100);
+  const rawRefunded = num(
+    data.refunded_amount_usd ??
+      data.refundedAmountUsd ??
+      data.refunded_amount ??
+      data.refundedAmount,
+  );
+  const refunded = Math.max(0, Math.min(totalUsd, rawRefunded));
+  // 与旧移动端口径一致：历史 total_bs 按退款后的净额等比例折算，避免汇率尾差。
+  const refundedBs =
+    totalUsd > 0 && totalBs > 0
+      ? Math.round(((totalBs * refunded) / totalUsd) * 100) / 100
+      : Math.round(refunded * scale * 100) / 100;
+  const netTotalUsd = Math.max(0, Math.round((totalUsd - refunded) * 100) / 100);
+  const netTotalBs = Math.max(0, Math.round((totalBs - refundedBs) * 100) / 100);
+  const debt = Math.max(0, Math.round((totalUsd - refunded - paid) * 100) / 100);
 
   return {
     company: {
@@ -135,6 +158,19 @@ export function buildReceiptModel(data = {}) {
       cashier: data.cashier || data.operator || "",
       copyLabel: data.copy_label || "",
       reference: data.reference || "",
+      referenceVerified: Boolean(
+        data.reference_verified ||
+          data.referenceVerified ||
+          data.pago_movil_verified ||
+          data.pagoMovilVerified,
+      ),
+      referenceVerifiedBy: String(
+        data.reference_verified_by ||
+          data.referenceVerifiedBy ||
+          data.pago_movil_verified_by ||
+          data.pagoMovilVerifiedBy ||
+          "",
+      ),
       paymentMethod: data.payment_method || data.paymentMethod || "",
       offlinePending: Boolean(data.offline_pending || data.offlinePending),
       offlineNote: String(data.offline_note || data.offlineNote || ""),
@@ -155,6 +191,10 @@ export function buildReceiptModel(data = {}) {
       igtf: num(data.igtf_amount_usd ?? data.igtfAmountUsd ?? data.igtf_usd),
       totalUsd,
       totalBs,
+      refunded,
+      refundedBs,
+      netTotalUsd,
+      netTotalBs,
       rate,
       paid,
       debt,
@@ -197,6 +237,21 @@ function paymentRows(payments) {
       (payment) => `<div class="row"><span>${esc(payment.label)}</span><span class="b">${money(payment.amount, payment.symbol)}</span></div>`
     )
     .join("");
+}
+
+/** Pago Móvil 参考号行 + 人工核验标记（旧单无标记时不增加任何行）。 */
+function referenceRows(doc) {
+  if (!doc.reference) return "";
+  const rows = [
+    `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`,
+  ];
+  if (doc.referenceVerified) {
+    const by = doc.referenceVerifiedBy ? ` · ${esc(doc.referenceVerifiedBy)}` : "";
+    rows.push(
+      `<div class="row"><span>${esc("Verificación:")}</span><span>${esc("Verificado por caja")}${by}</span></div>`,
+    );
+  }
+  return rows.join("\n    ");
 }
 
 const THERMAL_BLOCKS = ["header", "meta", "items", "totals", "payments", "footer"];
@@ -348,6 +403,7 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     has(type) && opts[type] && opts[type][key] !== undefined ? opts[type][key] : fallback;
 
   const hasDebt = totals.debt > 0.01;
+  const hasRefund = totals.refunded > 0.009;
   // 内部单不再打印 "NO VÁLIDO COMO FACTURA" 横幅；只保留演练/测试票据的作废提示。
   const fiscalWarning = doc.isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
@@ -457,6 +513,10 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
       rows.push(`<div class="row"><span>IGTF:</span><span>${money(totals.igtfBs, "Bs.")}</span></div>`);
     }
     rows.push(`<div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>`);
+    if (hasRefund) {
+      rows.push(`<div class="row b"><span>${esc("Devuelto:")}</span><span>-${money(totals.refundedBs, "Bs.")}</span></div>`);
+      rows.push(`<div class="row total"><span>${esc("TOTAL NETO BS:")}</span><span>${money(totals.netTotalBs, "Bs.")}</span></div>`);
+    }
     if (opt("totals", "show_rate", true) && totals.rate > 0) {
       rows.push(`<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>`);
     }
@@ -486,16 +546,18 @@ function renderThermalTemplateHtml(model, blocks, is58, settings = {}) {
     const rows = [];
     if (hasPayments) {
       rows.push(...payments.map((p) => `<div class="row"><span>${esc(p.label)}</span><span class="b">${money(p.amount, p.symbol)}</span></div>`));
-      if (doc.reference && opt("payments", "show_reference", true)) {
-        rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
+      if (opt("payments", "show_reference", true)) {
+        const refHtml = referenceRows(doc);
+        if (refHtml) rows.push(refHtml);
       }
       if (opt("payments", "show_change", true) && totals.change > 0.01) {
         rows.push(`<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>`);
       }
     } else {
       rows.push(`<div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>`);
-      if (doc.reference && opt("payments", "show_reference", true)) {
-        rows.push(`<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>`);
+      if (opt("payments", "show_reference", true)) {
+        const refHtml = referenceRows(doc);
+        if (refHtml) rows.push(refHtml);
       }
     }
     const showTitle = Boolean(opt("payments", "show_title", true));
@@ -612,6 +674,7 @@ export function renderThermalHtml(data = {}, options = {}) {
   if (blocks) return renderThermalTemplateHtml(model, blocks, paper === "thermal58", template.settings || {});
   const { company, doc, client, items, totals, payments } = model;
   const hasDebt = totals.debt > 0.01;
+  const hasRefund = totals.refunded > 0.009;
   // 内部单不再打印 "NO VÁLIDO COMO FACTURA" 横幅；只保留演练/测试票据的作废提示。
   const fiscalWarning = doc.isMock
     ? "MOCK · NO VÁLIDO COMO FACTURA"
@@ -665,6 +728,10 @@ export function renderThermalHtml(data = {}, options = {}) {
     ${totals.taxBs > 0 ? `<div class="row"><span>${esc("IVA:")}</span><span>${money(totals.taxBs, "Bs.")}</span></div>` : ""}
     ${totals.igtfBs > 0 ? `<div class="row"><span>IGTF:</span><span>${money(totals.igtfBs, "Bs.")}</span></div>` : ""}
     <div class="row total"><span>${esc("TOTAL BS:")}</span><span>${money(totals.totalBs, "Bs.")}</span></div>
+    ${hasRefund ? `
+      <div class="row b"><span>${esc("Devuelto:")}</span><span>-${money(totals.refundedBs, "Bs.")}</span></div>
+      <div class="row total"><span>${esc("TOTAL NETO BS:")}</span><span>${money(totals.netTotalBs, "Bs.")}</span></div>
+    ` : ""}
     ${totals.rate > 0 ? `<div class="row"><span>${esc("Tasa BCV:")}</span><span>${formatNumber(totals.rate)} Bs/$</span></div>` : ""}
     ${hasDebt ? `
       <div class="row"><span>${esc("Abonado:")}</span><span>${money(totals.paidBs, "Bs.")}</span></div>
@@ -679,13 +746,13 @@ export function renderThermalHtml(data = {}, options = {}) {
   <div class="meta">
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     ${paymentRows(payments)}
-    ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
+    ${referenceRows(doc)}
     ${totals.change > 0.01 ? `<div class="row b"><span>${esc("Vuelto:")}</span><span>${money(totals.changeBs, "Bs.")}</span></div>` : ""}
   </div>` : doc.paymentMethod ? `<div class="divider"></div>
   <div class="meta">
     <div class="b" style="margin-bottom:2px">${esc("Métodos de Pago:")}</div>
     <div class="row"><span>${esc(doc.paymentMethod)}</span><span></span></div>
-    ${doc.reference ? `<div class="row"><span>${esc("Referencia:")}</span><span>${esc(doc.reference)}</span></div>` : ""}
+    ${referenceRows(doc)}
   </div>` : ""}
 
   <div class="divider"></div>

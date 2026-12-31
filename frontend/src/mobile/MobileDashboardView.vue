@@ -2,11 +2,11 @@
   <div class="min-h-full bg-surface-raised pb-24">
     <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
-      <MobilePageHeader :title="$tv('Inicio')" :icon="Home" center-max-width="100%">
+      <MobilePageHeader :title="$tv('Inicio')" :icon="Home">
         <template #center>
           <p
             v-if="storeName"
-            class="truncate text-center text-base font-black leading-tight text-primary"
+            class="truncate text-center text-[11px] font-bold leading-tight text-muted"
             :title="storeName"
             data-testid="mobile-header-company"
           >
@@ -21,7 +21,7 @@
             data-testid="btn-mobile-profile"
             class="flex shrink-0 items-center gap-1 rounded-full text-muted active:scale-95 transition-transform"
           >
-            <span class="relative flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised">
+            <span class="relative flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-accent to-accent-hover text-sm font-bold text-white shadow-md ring-1 ring-white/30 ring-offset-2 ring-offset-surface-raised">
               {{ userInitial }}
               <span class="absolute -bottom-0.5 -right-0.5 h-3.5 w-3.5 rounded-full border-2 border-surface-raised bg-success" aria-hidden="true"></span>
             </span>
@@ -73,7 +73,7 @@
             class="flex items-center justify-between gap-2 border-b border-line/50 p-3 last:border-0"
           >
             <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-bold text-primary">{{ payment.client_name || "—" }}</p>
+              <p class="truncate text-xs font-bold text-primary">{{ payment.client_name ? (isGenericClientName(payment.client_name) ? $tv("Cliente general") : payment.client_name) : "—" }}</p>
               <p class="truncate font-mono text-[10px] text-muted">
                 {{ paymentMethodLabel(payment.payment_method) || "—" }}<template v-if="payment.reference_no"> · {{ payment.reference_no }}</template>
               </p>
@@ -107,7 +107,7 @@
             class="flex items-center justify-between gap-2 border-b border-line/50 p-3 last:border-0 active:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:bg-surface-muted"
           >
             <div class="min-w-0 flex-1">
-              <p class="truncate text-xs font-bold text-primary">{{ order.clientName }}</p>
+              <p class="truncate text-xs font-bold text-primary">{{ isGenericClientName(order.clientName) ? $tv("Cliente general") : order.clientName }}</p>
               <p class="truncate font-mono text-[10px] text-muted">{{ order.orderId }} · {{ formatFeedTime(order.time) }}</p>
             </div>
             <p class="shrink-0 font-mono text-sm font-black tabular-nums" :class="order.status === 'REFUNDED' ? 'text-muted line-through' : 'text-accent'">{{ formatMoney(netOrderTotal(order)) }}</p>
@@ -148,17 +148,27 @@
         </div>
       </div>
     </section>
+
+    <MobileOrderDetailSheet
+      v-if="selectedOrder"
+      :order="selectedOrder"
+      :detail-title="$tv('Detalle del Pedido')"
+      :processing-label="$tv('Procesando...')"
+      @close="closeOrderDetail"
+      @refunded="handleOrderRefunded"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, ref, watch, onActivated } from "vue";
+import { computed, ref, watch, onActivated, onDeactivated, onUnmounted } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { ChevronRight, Home } from "lucide-vue-next";
 import { fetchMobileCached } from "./offline";
 import { useAuth } from "../composables/useAuth";
 import { formatMoney, formatNumber } from "../utils/money";
 import { paymentMethodLabel } from "../utils/paymentMethods";
+import { isGenericClientName } from "../utils/orderClient";
 import { localize, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileReportsView from "./MobileReportsView.vue";
@@ -168,18 +178,21 @@ import MobileEmpty from "./ui/MobileEmpty.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
+import { defineMobileAsyncSheet } from "./ui/asyncSheet";
 import { formatMobileDateTime } from "./dateFormat";
 import { notifyClientsChanged, useClientsChanged } from "../composables/useClientsSync";
 import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
 const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
+const MobileOrderDetailSheet = defineMobileAsyncSheet(() => import("./MobileOrderDetailSheet.vue"));
 
 const { currentUserObj } = useAuth();
 const userInitial = computed(() =>
   (currentUserObj.value?.username || "?").trim().slice(0, 1).toUpperCase() || "?",
 );
 const reportRef = ref(null);
+const selectedOrder = ref(null);
 const { currentLang } = useI18n();
 const { hasPermission } = usePermissions();
 const canViewPayments = computed(() => hasPermission("clients:view"));
@@ -288,11 +301,46 @@ const switchTab = (tabName) => {
 
 const openOrder = (order) => {
   if (!order?.orderId) return;
-  // 把整单数据一起带过去，订单页可直接打开详情，不必先闪一下列表或等待重新查询。
-  window.dispatchEvent(
-    new CustomEvent("navigate-to-order", { detail: { orderId: order.orderId, order } }),
-  );
+  // 订单详情直接叠加在首页之上，关闭后原路回到首页当前位置。
+  selectedOrder.value = order;
 };
+
+const closeOrderDetail = () => {
+  selectedOrder.value = null;
+};
+
+const handleOrderRefunded = async (payload) => {
+  const dbId = payload?.order?.dbId ?? selectedOrder.value?.dbId;
+  const response = payload?.response || {};
+  try {
+    await loadRecentOrders();
+  } catch (error) {
+    /* 列表刷新失败时仍保留详情中的最新退款状态 */
+  }
+  const fresh = recentOrders.value.find((item) => item?.dbId === dbId);
+  if (fresh) {
+    selectedOrder.value = fresh;
+    return;
+  }
+  const current = selectedOrder.value;
+  if (!current) return;
+  const refundedNow = Math.max(0, Number(response.refund_amount_usd || 0));
+  const status = response.order_status || (response.refund_status === "FULL" ? "REFUNDED" : current.status);
+  selectedOrder.value = {
+    ...current,
+    status,
+    refund_status: response.refund_status || current.refund_status,
+    refundedAmountUsd: Math.max(0, Number(current.refundedAmountUsd || 0) + refundedNow),
+  };
+};
+
+onDeactivated(() => {
+  selectedOrder.value = null;
+  if (activateRefreshTimer) {
+    clearTimeout(activateRefreshTimer);
+    activateRefreshTimer = null;
+  }
+});
 
 const handleQuickSaved = () => {
   notifyClientsChanged({ source: "mobile-quick-action" });
@@ -310,8 +358,10 @@ useClientsChanged(() => {
 });
 
 const ACTIVATE_REFRESH_MS = 15_000;
+const ACTIVATE_REFRESH_DELAY_MS = 200;
 let hasActivated = false;
 let lastActivatedRefreshAt = Date.now();
+let activateRefreshTimer = null;
 onActivated(() => {
   if (!hasActivated) {
     hasActivated = true;
@@ -320,12 +370,24 @@ onActivated(() => {
   // 15 秒内快速切回首页直接复用已有数字，避免每次切 Tab 都闪加载条和重算卡片。
   if (Date.now() - lastActivatedRefreshAt < ACTIVATE_REFRESH_MS) return;
   lastActivatedRefreshAt = Date.now();
-  // 切回首页静默刷新销售数字与流水；汇率只在首次/回到前台时刷新，避免每次切 Tab 都请求 BCV。
-  Promise.allSettled([
-    reportRef.value?.refreshReport?.(true),
-    loadRecentOrders(),
-    loadRecentPayments(),
-    loadHeader(),
-  ]);
+  // 先让首页从 KeepAlive 挂回并完成首帧绘制，再静默刷新销售数字与流水，
+  // 避免从订单详情返回时多个请求与首帧渲染抢主线程。
+  if (activateRefreshTimer) clearTimeout(activateRefreshTimer);
+  activateRefreshTimer = setTimeout(() => {
+    activateRefreshTimer = null;
+    Promise.allSettled([
+      reportRef.value?.refreshReport?.(true),
+      loadRecentOrders(),
+      loadRecentPayments(),
+      loadHeader(),
+    ]);
+  }, ACTIVATE_REFRESH_DELAY_MS);
+});
+
+onUnmounted(() => {
+  if (activateRefreshTimer) {
+    clearTimeout(activateRefreshTimer);
+    activateRefreshTimer = null;
+  }
 });
 </script>

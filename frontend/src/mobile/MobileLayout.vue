@@ -12,7 +12,7 @@
       type="button"
       data-testid="mobile-offline-bar"
       class="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 text-left text-[11px] font-bold"
-      :class="!isMobileOnline
+      :class="isMobileDataStale
         ? 'border-warning/25 bg-warning/10 text-warning'
         : 'border-accent/20 bg-accent/10 text-accent'"
       @click="offlineSheetOpen = true"
@@ -48,9 +48,7 @@
               :is="currentView"
               :key="activeTab"
               ref="currentViewRef"
-              :initialOrderId="activeTab === 'transactions' ? targetOrderId : null"
-              :initialOrder="activeTab === 'transactions' ? targetOrder : null"
-              :initialStockFilter="activeTab === 'products' ? targetStockFilter : null"
+              v-bind="currentViewBindings"
             />
           </KeepAlive>
         </div>
@@ -131,13 +129,15 @@ const MobileOfflineSheet = defineAsyncComponent(() => import("./MobileOfflineShe
 import {
   mobileOfflineState,
   isMobileOnline,
+  isMobileDataStale,
   initMobileOffline,
   stopMobileOffline,
   MOBILE_PAYMENT_SYNCED_EVENT,
 } from "./offline";
 import { useI18n, localize, localizeTemplate } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
-import { isTextEntryTarget } from "./ui/overlay";
+import { isTextEntryTarget, useMobileBack } from "./ui/overlay";
+import { MOBILE_SCROLL_TO_TOP_EVENT } from "./ui/mobileScroll";
 
 const offlineSheetOpen = ref(false);
 const offlineBarLabel = computed(() => {
@@ -156,10 +156,14 @@ const offlineBarLabel = computed(() => {
       ? localize("1 cobro por sincronizar")
       : localizeTemplate("{n} cobros por sincronizar", { n: count });
   }
+  if (isMobileDataStale.value) return localize("Mostrando datos guardados");
   return "";
 });
 const showOfflineBar = computed(
-  () => !isMobileOnline.value || Number(mobileOfflineState.pendingCount || 0) > 0 || mobileOfflineState.syncing,
+  () =>
+    isMobileDataStale.value ||
+    Number(mobileOfflineState.pendingCount || 0) > 0 ||
+    mobileOfflineState.syncing,
 );
 
 useTheme();
@@ -194,16 +198,35 @@ const handleFocusOut = (event) => {
 };
 
 const viewport = typeof window !== "undefined" ? window.visualViewport : null;
+let keyboardResizeFrame = null;
+
+const scheduleKeyboardSync = () => {
+  if (keyboardResizeFrame !== null) return;
+  if (typeof requestAnimationFrame === "function") {
+    keyboardResizeFrame = requestAnimationFrame(() => {
+      keyboardResizeFrame = null;
+      syncKeyboardState();
+    });
+    return;
+  }
+  syncKeyboardState();
+};
 
 onMounted(() => {
+  document.documentElement.classList.add("mobile-client");
   document.addEventListener("focusin", handleFocusIn, true);
   document.addEventListener("focusout", handleFocusOut, true);
-  viewport?.addEventListener("resize", syncKeyboardState);
+  viewport?.addEventListener("resize", scheduleKeyboardSync);
 });
 onUnmounted(() => {
+  document.documentElement.classList.remove("mobile-client");
   document.removeEventListener("focusin", handleFocusIn, true);
   document.removeEventListener("focusout", handleFocusOut, true);
-  viewport?.removeEventListener("resize", syncKeyboardState);
+  viewport?.removeEventListener("resize", scheduleKeyboardSync);
+  if (keyboardResizeFrame !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(keyboardResizeFrame);
+    keyboardResizeFrame = null;
+  }
   if (blurTimer) clearTimeout(blurTimer);
   if (scrollRestoreFrame) cancelAnimationFrame(scrollRestoreFrame);
 });
@@ -216,8 +239,8 @@ const refreshCurrentView = async () => {
       return;
     }
     window.dispatchEvent(new Event("mobile-refresh"));
-  } catch (error) {
-    console.error("Mobile refresh failed", error);
+  } catch {
+    /* 同源刷新事件失败时保持当前页面数据 */
   }
 };
 
@@ -225,6 +248,23 @@ const scrollToTop = () => {
   const container = scrollContainer.value;
   if (!container || container.scrollTop <= 0) return;
   container.scrollTo({ top: 0, behavior: "smooth" });
+};
+
+// 筛选/搜索/状态/周期变化属于新上下文：立即归零并清除该 Tab 记住的位置；
+// 切换 Tab 仍由 tabScrollPositions 恢复各自位置。
+const resetScrollToTop = (behavior = "auto") => {
+  const container = scrollContainer.value;
+  if (!container) return;
+  tabScrollPositions.set(activeTab.value, 0);
+  if (behavior === "smooth") {
+    scrollToTop();
+    return;
+  }
+  container.scrollTop = 0;
+};
+
+const handleScrollToTopRequest = (event) => {
+  resetScrollToTop(event?.detail?.behavior === "smooth" ? "smooth" : "auto");
 };
 
 // Tocar la franja superior de la pantalla (título/zona segura) vuelve arriba.
@@ -248,9 +288,11 @@ const handleTopEdgeTap = (event) => {
 
 onMounted(() => {
   document.addEventListener("click", handleTopEdgeTap, true);
+  window.addEventListener(MOBILE_SCROLL_TO_TOP_EVENT, handleScrollToTopRequest);
 });
 onUnmounted(() => {
   document.removeEventListener("click", handleTopEdgeTap, true);
+  window.removeEventListener(MOBILE_SCROLL_TO_TOP_EVENT, handleScrollToTopRequest);
 });
 
 // 从后台回到前台时静默刷新当前页；短暂切换不触发，避免打断输入和详情操作
@@ -262,6 +304,7 @@ const handleVisibilityChange = () => {
   }
   if (!hiddenAt || Date.now() - hiddenAt < 5000) return;
   hiddenAt = 0;
+  if (isKeyboardOpen.value || isTextEntryTarget(document.activeElement)) return;
   refreshCurrentView();
 };
 
@@ -287,21 +330,13 @@ onUnmounted(() => {
 });
 
 const handleTabChange = (key) => {
-  targetOrderId.value = null;
-  targetOrder.value = null;
   targetStockFilter.value = null;
+  if (activeTab.value === key) {
+    resetScrollToTop("smooth");
+    return;
+  }
   activeTab.value = key;
 };
-
-const handleNavigateToOrder = (e) => {
-  const detail = e.detail;
-  const orderId = typeof detail === "string" ? detail : detail?.orderId;
-  if (!orderId || !allTabs.value.some((tab) => tab.key === "transactions")) return;
-  targetOrderId.value = orderId;
-  targetOrder.value = typeof detail === "object" ? detail.order || null : null;
-  activeTab.value = 'transactions'; // 注意：底层 key 是 transactions (对应 Pedidos)
-};
-
 
 // 允许子页面通过触发事件来切换底部 Tab
 const handleSwitchTab = (e) => {
@@ -309,10 +344,9 @@ const handleSwitchTab = (e) => {
   if (!detail) return;
   const tabKey = typeof detail === "string" ? detail : detail.tab;
   if (!tabKey || !allTabs.value.some((tab) => tab.key === tabKey)) return;
-  targetOrderId.value = null;
-  targetOrder.value = null;
   targetStockFilter.value =
     typeof detail === "object" && tabKey === "products" ? detail.stockFilter || null : null;
+  if (targetStockFilter.value) tabScrollPositions.set(tabKey, 0);
   activeTab.value = tabKey;
 };
 onMounted(() => {
@@ -322,24 +356,33 @@ onUnmounted(() => {
   window.removeEventListener('switch-mobile-tab', handleSwitchTab);
 });
 
-onMounted(() => {
-  window.addEventListener('navigate-to-order', handleNavigateToOrder);
-});
-
-onUnmounted(() => {
-  window.removeEventListener('navigate-to-order', handleNavigateToOrder);
-});
-
 const { getMobileTabs } = usePlugins();
+const TAB_ALIASES = {
+  orders: "transactions",
+  inventory: "products",
+  settings: "mine",
+  profile: "mine",
+};
 const readInitialTabFromUrl = () => {
   if (typeof window === "undefined") return "home";
-  const tab = new URLSearchParams(window.location.search).get("tab");
-  return tab || "home";
+  const raw = new URLSearchParams(window.location.search).get("tab") || "home";
+  return TAB_ALIASES[raw] || raw;
 };
 const activeTab = ref(readInitialTabFromUrl());
-const targetOrderId = ref(null);
-const targetOrder = ref(null);
 const targetStockFilter = ref(null);
+
+// 非首页 Tab 占一条返回栈：系统返回键/浏览器返回先回首页，而不是直接退出应用。
+// 覆盖我的页（Mi Perfil），由这里统一处理，其他 Tab 与弹层按顺序共用同一套标记。
+useMobileBack(
+  () => activeTab.value !== "home",
+  () => {
+    if (activeTab.value !== "home") {
+      targetStockFilter.value = null;
+      activeTab.value = "home";
+    }
+    return true;
+  },
+);
 
 // icon 组件表（lucide 依赖保持在 MobileLayout 内，不进 registry）
 const ICON_MAP = {
@@ -405,6 +448,13 @@ watch(allTabs, (availableTabs) => {
 const currentView = computed(() => {
   const tab = allTabs.value.find((t) => t.key === activeTab.value);
   return tab ? VIEW_MAP[tab.componentKey] : null;
+});
+
+const currentViewBindings = computed(() => {
+  if (activeTab.value === "products") {
+    return { initialStockFilter: targetStockFilter.value };
+  }
+  return {};
 });
 
 watch(activeTab, (tab, oldTab) => {

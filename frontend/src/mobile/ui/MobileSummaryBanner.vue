@@ -1,9 +1,8 @@
 <template>
   <div
-    class="relative flex items-center overflow-hidden rounded-xl border shadow-sm"
-    :class="[toneClasses, compact ? 'min-h-[44px] px-3 py-1.5' : 'min-h-[78px] px-3 py-2.5']"
+    class="relative flex h-[92px] shrink-0 items-center overflow-hidden rounded-xl border px-3 py-2.5 shadow-sm"
+    :class="toneClasses"
     :data-tone="tone"
-    :data-compact="compact ? 'true' : undefined"
   >
     <div
       v-if="tone === 'hero'"
@@ -20,7 +19,7 @@
         </div>
         <div
           v-if="showMeta && $slots.meta"
-          class="flex shrink-0 items-center gap-3 border-l pl-3"
+          class="flex min-w-0 max-w-[46%] shrink items-center gap-3 border-l pl-3"
           :class="dividerClass"
         >
           <slot name="meta" />
@@ -33,7 +32,7 @@
 <script setup>
 import { computed } from "vue";
 
-// 移动端顶部汇总横幅：各页统一高度、内边距、圆角和主数字字号。
+// 移动端顶部汇总横幅：各页统一固定高度（92px）、内边距、圆角和主数字字号。
 // tone 只负责底色：hero 品牌深蓝 / danger 欠款 / success 库存。
 const props = defineProps({
   tone: {
@@ -44,11 +43,6 @@ const props = defineProps({
   showMeta: {
     type: Boolean,
     default: true,
-  },
-  // 紧凑单行变体：用于库存价值等只需一个主指标的顶部摘要。
-  compact: {
-    type: Boolean,
-    default: false,
   },
 });
 

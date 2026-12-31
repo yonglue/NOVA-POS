@@ -5,7 +5,7 @@
     body-class="px-4 py-4"
     @close="$emit('close')"
   >
-    <div v-if="groups.length > 0" class="space-y-4" data-testid="inventory-more-sheet">
+    <div v-if="groups.length > 0" class="space-y-3" data-testid="inventory-more-sheet">
       <section v-for="group in groups" :key="group.key" class="space-y-2">
         <h3 class="px-1 text-[11px] font-black uppercase tracking-wider text-muted">
           {{ group.title }}

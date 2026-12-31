@@ -28,6 +28,7 @@ from app.services.numbering import make_order_no
 from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
 from app.services.inventory_kind import classify_inventory_kind
+from app.services.payment_channels import custom_split_keys
 from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
 from app.services.refund_math import item_base_usd as _refund_item_base_usd
 from app.services.pos_pricing import (
@@ -809,7 +810,10 @@ def _normalize_splits_after_change(
 
 
 def derive_payment_method(
-    payment_splits: Optional[dict], bcv_rate, fallback: str = "Cash_USD"
+    payment_splits: Optional[dict],
+    bcv_rate,
+    fallback: str = "Cash_USD",
+    custom_names: Optional[dict[str, str]] = None,
 ) -> str:
     """按实际拆分推导付款方式，不信客户端标签。
 
@@ -838,7 +842,19 @@ def derive_payment_method(
         "Biopago": money(biopago),
         "Pago_Movil": money(movil),
     }
-    active = [name for name, value in equivalents.items() if value > 0]
+    active: list[str] = [name for name, value in equivalents.items() if value > 0]
+    # 自定义渠道（Cashea 等）：全部按 Bs 渠道处理；单一自定义渠道直接用成交时名称，
+    # 与其他渠道混付则统一记 Pago_Mixto。
+    names = custom_names or {}
+    for key in custom_split_keys(payment_splits):
+        try:
+            value = Decimal(str(payment_splits.get(key, 0) or 0))
+        except (InvalidOperation, TypeError, ValueError):
+            return fallback or "Cash_USD"
+        if not value.is_finite() or value < 0:
+            return fallback or "Cash_USD"
+        if value > 0:
+            active.append(str(names.get(key) or "Otro"))
     if not active:
         return fallback or "Cash_USD"
     if len(active) == 1:
@@ -860,10 +876,11 @@ def validate_and_sum_payment_splits(
     if bcv_rate <= 0:
         raise HTTPException(status_code=400, detail=t("RATE_POSITIVE"))
 
+    extra_keys = custom_split_keys(splits)
     try:
         amounts = {
             key: Decimal(str(splits.get(key, 0)))
-            for key in ("cashUsd", "cardPos", "biopago", "pagoMovil", "cashBs")
+            for key in ("cashUsd", "cardPos", "biopago", "pagoMovil", "cashBs", *extra_keys)
         }
     except (InvalidOperation, TypeError, ValueError):
         raise HTTPException(
@@ -882,6 +899,7 @@ def validate_and_sum_payment_splits(
         + amounts["biopago"]
         + amounts["pagoMovil"]
         + amounts["cashBs"]
+        + sum((amounts[key] for key in extra_keys), Decimal("0"))
     )
     tendered_exact = amounts["cashUsd"] + bs_tendered / bcv_rate
     tendered_usd = money(tendered_exact)

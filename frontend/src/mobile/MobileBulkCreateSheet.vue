@@ -2,8 +2,9 @@
   <MobileDetailSheet
     :open="open"
     :title="labels.title"
-    body-class="px-4 pb-4 pt-3"
-    @close="requestClose"
+    body-class="p-4"
+    :before-close="guardClose"
+    @close="emit('close')"
   >
     <template #actions>
       <MobileIconButton
@@ -34,94 +35,17 @@
       </p>
 
       <!-- 上传 / 粘贴 / 手工开始 -->
-      <div v-if="!loaded" class="space-y-3">
-        <button
-          type="button"
-          class="flex w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-line bg-surface px-4 py-6 text-center transition-all active:scale-[0.99] disabled:opacity-50"
-          :disabled="!isMobileOnline || parsing"
-          data-testid="bulk-dropzone"
-          @click="fileInput?.click()"
-        >
-          <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-accent/10 text-accent">
-            <Loader2 v-if="parsing" :size="22" class="animate-spin" />
-            <Upload v-else :size="22" />
-          </span>
-          <span class="mt-2.5 text-sm font-bold text-primary">
-            {{ parsing ? labels.reading : labels.uploadTitle }}
-          </span>
-          <span class="mt-1 text-[11px] text-muted">{{ labels.uploadHint }}</span>
-          <span class="mt-2 flex flex-wrap justify-center gap-1.5">
-            <span class="rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-secondary">.xlsx</span>
-            <span class="rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-secondary">.csv</span>
-            <span class="rounded-md border border-line bg-surface-raised px-1.5 py-0.5 text-[10px] font-bold text-secondary">{{ $tv("Máx. 5 MB") }}</span>
-          </span>
-        </button>
-        <input
-          ref="fileInput"
-          data-testid="bulk-file-input"
-          type="file"
-          accept=".csv,.xlsx"
-          class="hidden"
-          @change="handleFileSelect"
-        />
-
-        <div class="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-secondary">
-            <FileSpreadsheet :size="17" />
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="line-clamp-2 text-xs font-bold leading-tight text-primary">{{ $tv("Plantilla de creación masiva") }}</p>
-            <p class="mt-0.5 line-clamp-2 text-[10px] leading-relaxed text-muted">{{ labels.templateHint }}</p>
-          </div>
-          <MobileButton
-            variant="secondary"
-            size="sm"
-            :disabled="!isMobileOnline"
-            data-testid="bulk-template-download"
-            @click="downloadTemplate"
-          >
-            <Download :size="14" />
-            {{ labels.download }}
-          </MobileButton>
-        </div>
-
-        <section class="space-y-2.5 rounded-2xl border border-line bg-surface p-3 shadow-sm">
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-xs font-bold text-primary">{{ $tv("Pegar lista de productos") }}</p>
-            <span class="text-[10px] text-muted">{{ $tv("Una línea por producto") }}</span>
-          </div>
-          <textarea
-            v-model="pasteText"
-            data-testid="bulk-paste-input"
-            rows="5"
-            spellcheck="false"
-            class="min-h-[120px] w-full resize-none rounded-xl border border-line bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-primary outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
-            :placeholder="$tv('ABC-123, Producto de ejemplo\nDEF-456, Artículo de ejemplo, GENÉRICA, Varios')"
-          ></textarea>
-          <p class="text-[10px] leading-relaxed text-muted">
-            {{ $tv("Si pegas desde Excel, la primera fila puede incluir los encabezados.") }}
-          </p>
-          <MobileButton
-            variant="secondary"
-            size="sm"
-            block
-            :disabled="!pasteText.trim()"
-            data-testid="bulk-paste-analyze"
-            @click="applyPaste"
-          >
-            <ListPlus :size="14" />
-            {{ labels.analyze }}
-          </MobileButton>
-          <button
-            type="button"
-            class="w-full py-1 text-center text-xs font-bold text-accent active:opacity-70"
-            data-testid="bulk-start-manual"
-            @click="startManual"
-          >
-            {{ labels.manualStart }}
-          </button>
-        </section>
-      </div>
+      <MobileBulkCreateSourcePicker
+        v-if="!loaded"
+        v-model:paste-text="pasteText"
+        :online="isMobileOnline"
+        :parsing="parsing"
+        :labels="labels"
+        @file-selected="readFile"
+        @download-template="downloadTemplate"
+        @apply-paste="applyPaste"
+        @start-manual="startManual"
+      />
 
       <!-- 已加载：来源信息 + 批量应用 + 行卡片 -->
       <div v-else class="space-y-3">
@@ -250,185 +174,27 @@
         </div>
 
         <div v-else class="space-y-2.5">
-          <article
+          <MobileBulkCreateRowCard
             v-for="(row, index) in rows"
             :key="row.uid"
-            class="overflow-hidden rounded-2xl border bg-surface shadow-sm"
-            :class="rowStatus(row).type === 'error' ? 'border-danger/30' : rowStatus(row).type === 'existing' ? 'border-warning/30' : 'border-line'"
-            :data-testid="`bulk-row-${index}`"
-          >
-            <button
-              type="button"
-              class="flex w-full items-start gap-2.5 p-3 text-left active:bg-surface-muted/60"
-              :aria-expanded="expandedUid === row.uid"
-              :data-testid="`bulk-row-toggle-${index}`"
-              @click="toggleRow(row)"
-            >
-              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-muted font-mono text-[11px] font-black text-muted">{{ index + 1 }}</span>
-              <span class="min-w-0 flex-1">
-                <span class="block truncate text-sm font-bold text-primary">{{ row.name || row.code || labels.newRow }}</span>
-                <span class="mt-1 flex flex-wrap items-center gap-1.5">
-                  <span class="truncate font-mono text-[10px] text-muted">{{ row.code || "—" }}</span>
-                  <span class="text-[10px] text-muted">· {{ row.brand }}</span>
-                  <MobileBadge :tone="badgeTone(rowStatus(row).type)">{{ rowStatus(row).label }}</MobileBadge>
-                </span>
-              </span>
-              <span class="shrink-0 text-right">
-                <span class="block font-mono text-sm font-black tabular-nums text-accent">{{ formatMoney(parseBulkNum(row.price) || 0) }}</span>
-                <ChevronDown :size="16" class="mt-1 inline-block text-muted transition-transform" :class="expandedUid === row.uid ? 'rotate-180' : ''" />
-              </span>
-            </button>
-
-            <div v-if="expandedUid === row.uid" class="space-y-3 border-t border-line px-3 py-3" :data-testid="`bulk-row-editor-${index}`">
-              <p
-                v-if="rowStatus(row).detail"
-                class="rounded-lg px-2.5 py-2 text-[11px] font-semibold leading-relaxed"
-                :class="rowStatus(row).type === 'existing' ? 'bg-warning/10 text-warning-dark' : 'bg-danger/10 text-danger'"
-              >
-                {{ rowStatus(row).detail }}
-              </p>
-
-              <div class="grid grid-cols-2 gap-3">
-                <div class="col-span-2">
-                  <label :for="`bulk-code-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.code }} *</label>
-                  <input
-                    :id="`bulk-code-${row.uid}`"
-                    v-model="row.code"
-                    type="text"
-                    spellcheck="false"
-                    autocapitalize="characters"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 font-mono text-sm font-bold uppercase text-primary outline-none focus:border-accent"
-                    :data-testid="`bulk-code-${index}`"
-                    @blur="normalizeRowCode(row)"
-                  />
-                </div>
-                <div class="col-span-2">
-                  <label :for="`bulk-name-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.name }} *</label>
-                  <input
-                    :id="`bulk-name-${row.uid}`"
-                    v-model="row.name"
-                    type="text"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-semibold text-primary outline-none focus:border-accent"
-                    :data-testid="`bulk-name-${index}`"
-                  />
-                </div>
-                <div>
-                  <label :for="`bulk-brand-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.brand }}</label>
-                  <input
-                    :id="`bulk-brand-${row.uid}`"
-                    v-model="row.brand"
-                    type="text"
-                    spellcheck="false"
-                    autocapitalize="characters"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 font-mono text-sm font-bold uppercase text-primary outline-none focus:border-accent"
-                    @blur="normalizeRowBrand(row)"
-                  />
-                </div>
-                <div>
-                  <label :for="`bulk-category-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.category }}</label>
-                  <select
-                    :id="`bulk-category-${row.uid}`"
-                    v-model="row.category"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-primary outline-none focus:border-accent"
-                  >
-                    <option v-for="cat in categoryOptions" :key="cat" :value="cat">{{ cat }}</option>
-                  </select>
-                </div>
-                <div>
-                  <label :for="`bulk-unit-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.baseUnit }}</label>
-                  <select
-                    :id="`bulk-unit-${row.uid}`"
-                    v-model="row.base_unit"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-primary outline-none focus:border-accent"
-                  >
-                    <option v-for="unit in optionWith(unitOptions, row.base_unit)" :key="unit" :value="unit">{{ unit }}</option>
-                  </select>
-                </div>
-                <div>
-                  <label :for="`bulk-pack-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.packaging }}</label>
-                  <select
-                    :id="`bulk-pack-${row.uid}`"
-                    v-model="row.packaging_unit"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-xs font-semibold text-primary outline-none focus:border-accent"
-                    @change="onPackagingChange(row)"
-                  >
-                    <option value="">{{ $tv("Sin empaque") }}</option>
-                    <option v-for="pack in optionWith(packagingOptions, row.packaging_unit)" :key="pack" :value="pack">{{ pack }}</option>
-                  </select>
-                </div>
-                <div>
-                  <label :for="`bulk-pack-qty-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.packagingQty }}</label>
-                  <input
-                    :id="`bulk-pack-qty-${row.uid}`"
-                    v-model="row.packaging_qty"
-                    type="number"
-                    min="1"
-                    step="1"
-                    :disabled="!row.packaging_unit"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 text-center font-mono text-sm font-bold text-primary outline-none focus:border-accent disabled:bg-surface-muted disabled:text-muted"
-                  />
-                </div>
-                <div>
-                  <label :for="`bulk-iva-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.iva }}</label>
-                  <select
-                    :id="`bulk-iva-${row.uid}`"
-                    v-model="row.iva_pct"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-2 font-mono text-xs font-bold text-primary outline-none focus:border-accent"
-                  >
-                    <option v-for="iva in ivaOptionsFor(row)" :key="iva" :value="iva">{{ iva === "0" ? "0%" : iva + "%" }}</option>
-                  </select>
-                </div>
-                <template v-if="includeCost">
-                  <div>
-                    <label :for="`bulk-cost-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.cost }}</label>
-                    <input
-                      :id="`bulk-cost-${row.uid}`"
-                      v-model="row.cost_price"
-                      type="text"
-                      inputmode="decimal"
-                      class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-right font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-                      @input="onCostInput(row)"
-                    />
-                  </div>
-                  <div>
-                    <label :for="`bulk-margin-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.margin }}</label>
-                    <input
-                      :id="`bulk-margin-${row.uid}`"
-                      v-model="row.margin_pct"
-                      type="text"
-                      inputmode="decimal"
-                      class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-right font-mono text-sm font-bold tabular-nums text-primary outline-none focus:border-accent"
-                      @input="onMarginInput(row)"
-                    />
-                  </div>
-                </template>
-                <div class="col-span-2">
-                  <label :for="`bulk-price-${row.uid}`" class="block text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.price }} *</label>
-                  <input
-                    :id="`bulk-price-${row.uid}`"
-                    v-model="row.price"
-                    type="text"
-                    inputmode="decimal"
-                    class="mt-1 h-11 w-full rounded-xl border border-line bg-surface px-3 text-right font-mono text-base font-black tabular-nums text-primary outline-none focus:border-accent"
-                    :data-testid="`bulk-price-${index}`"
-                    @input="onPriceInput(row)"
-                  />
-                </div>
-              </div>
-
-              <MobileButton
-                variant="ghost"
-                size="sm"
-                block
-                class="!text-danger"
-                :data-testid="`bulk-remove-${index}`"
-                @click="removeRow(index)"
-              >
-                <Trash2 :size="14" />
-                {{ labels.removeRow }}
-              </MobileButton>
-            </div>
-          </article>
+            :row="row"
+            :index="index"
+            :expanded="expandedUid === row.uid"
+            :status="rowStatus(row)"
+            :include-cost="includeCost"
+            :category-options="categoryOptions"
+            :unit-options="unitOptions"
+            :packaging-options="packagingOptions"
+            :labels="labels"
+            @toggle="toggleRow"
+            @remove="removeRow"
+            @normalize-code="normalizeRowCode"
+            @normalize-brand="normalizeRowBrand"
+            @packaging-change="onPackagingChange"
+            @cost-input="onCostInput"
+            @margin-input="onMarginInput"
+            @price-input="onPriceInput"
+          />
         </div>
 
         <p class="px-0.5 text-[10px] leading-relaxed text-muted">
@@ -468,6 +234,15 @@
     @cancel="confirmOpen = false"
     @confirm="submit"
   />
+  <MobileConfirmDialog
+    :visible="confirmDiscard"
+    :title="labels.discardTitle"
+    :message="labels.discardMessage"
+    :cancel-text="labels.cancel"
+    :confirm-text="labels.discardConfirm"
+    @cancel="confirmDiscard = false"
+    @confirm="confirmDiscardClose"
+  />
 </template>
 
 <script setup>
@@ -480,13 +255,10 @@ import {
   Download,
   FileSpreadsheet,
   Layers,
-  ListPlus,
   Loader2,
   PackagePlus,
   Plus,
   RefreshCw,
-  Trash2,
-  Upload,
   Wand2,
   WifiOff,
 } from "lucide-vue-next";
@@ -496,12 +268,13 @@ import MobileButton from "./ui/MobileButton.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
 import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
+import MobileBulkCreateSourcePicker from "./MobileBulkCreateSourcePicker.vue";
+import MobileBulkCreateRowCard from "./MobileBulkCreateRowCard.vue";
 import { localize, localizeReactive, localizeTemplate } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { apiDownload } from "../utils/download";
 import { apiFetch, readApiError } from "../utils/api";
-import { formatMoney } from "../utils/money";
 import { isMobileOnline } from "./offline";
 import { useMobileCatalogMeta } from "./useMobileCatalogMeta";
 import {
@@ -576,9 +349,11 @@ const labels = localizeReactive({
   review: "Revisar",
   noFileDownload: "No se pudo descargar la plantilla",
   creating: "Creando...",
+  discardTitle: "Cambios sin guardar",
+  discardMessage: "Hay cambios sin guardar. ¿Descartar?",
+  discardConfirm: "Descartar",
 });
 
-const fileInput = ref(null);
 const parsing = ref(false);
 const submitting = ref(false);
 const loaded = ref(false);
@@ -589,6 +364,7 @@ const rows = ref([]);
 const expandedUid = ref(null);
 const applyOpen = ref(false);
 const confirmOpen = ref(false);
+const confirmDiscard = ref(false);
 const {
   categoryNames: categoriesFromApi,
   unitNames: unitsFromApi,
@@ -634,16 +410,6 @@ const packagingOptions = computed(() => {
   for (const row of rows.value) if (row.packaging_unit) set.add(row.packaging_unit);
   return Array.from(set);
 });
-const optionWith = (options, current) => {
-  const list = [...options];
-  if (current && !list.includes(current)) list.push(current);
-  return list;
-};
-const ivaOptionsFor = (row) => {
-  const base = ["16", "8", "0"];
-  const current = String(parseBulkNum(row.iva_pct) ?? 16);
-  return base.includes(current) ? base : [...base, current];
-};
 
 const sourceCountLabel = computed(() =>
   rows.value.length === 1
@@ -674,7 +440,6 @@ const statusMeta = (row) => {
   };
 };
 const rowStatus = (row) => statusMeta(row);
-const badgeTone = (type) => (type === "ready" ? "success" : type === "existing" ? "warning" : "danger");
 
 const footerTone = computed(() => {
   if (!loaded.value) return "text-muted";
@@ -726,7 +491,6 @@ const resetApplyForm = () => {
 };
 
 const resetAll = () => {
-  if (fileInput.value) fileInput.value.value = "";
   parsing.value = false;
   submitting.value = false;
   loaded.value = false;
@@ -737,6 +501,7 @@ const resetAll = () => {
   expandedUid.value = null;
   applyOpen.value = false;
   confirmOpen.value = false;
+  confirmDiscard.value = false;
   resetApplyForm();
 };
 
@@ -749,8 +514,23 @@ watch(
   { immediate: true },
 );
 
+function guardClose() {
+  if (submitting.value) return false;
+  if (loaded.value || rows.value.length > 0 || pasteText.value.trim()) {
+    confirmDiscard.value = true;
+    return false;
+  }
+  return true;
+}
+
 function requestClose() {
-  if (submitting.value) return;
+  if (!guardClose()) return;
+  emit("close");
+}
+
+function confirmDiscardClose() {
+  confirmDiscard.value = false;
+  resetAll();
   emit("close");
 }
 
@@ -790,12 +570,6 @@ function toggleRow(row) {
   expandedUid.value = expandedUid.value === row.uid ? null : row.uid;
 }
 
-function handleFileSelect(event) {
-  const file = event.target?.files?.[0];
-  if (event.target) event.target.value = "";
-  if (file) readFile(file);
-}
-
 async function readFile(file) {
   if (!file) return;
   if (!isMobileOnline.value) {
@@ -833,7 +607,6 @@ async function readFile(file) {
     expandedUid.value = parsedRows[0].uid;
     resetApplyForm();
   } catch (error) {
-    console.error("[mobile-bulk-create] parse file failed", error);
     showToast(localize("No se pudo leer el archivo"), "error");
   } finally {
     parsing.value = false;
@@ -959,7 +732,6 @@ async function submit() {
     emit("created", created, result);
     shouldClose = true;
   } catch (error) {
-    console.error("[mobile-bulk-create] submit failed", error);
     showToast(localize("No se pudieron crear los productos"), "error");
   } finally {
     submitting.value = false;

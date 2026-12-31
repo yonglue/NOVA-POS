@@ -1,12 +1,8 @@
 <template>
-  <div 
-    class="min-h-full bg-surface-raised relative"
-  >
+  <div class="min-h-full bg-surface-raised relative">
     <!-- 内容包裹层 -->
-    <div 
-      class="relative z-10 bg-surface-raised flex flex-col min-h-full"
-    >
-      <!-- 顶部固定区：仅 69px 标题栏吸顶；库存看板、筛选和搜索随内容滚动 -->
+    <div class="relative z-10 bg-surface-raised flex flex-col min-h-full">
+      <!-- 顶部固定区：仅标题栏固定；库存看板随内容滚动，状态筛选 + 搜索吸顶 -->
       <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
         <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
@@ -67,7 +63,7 @@
       </header>
       </Teleport>
 
-      <div v-if="!selectionMode" class="flex flex-col gap-2 px-3 pt-2.5">
+      <div v-if="!selectionMode" class="px-3 pt-2.5">
         <MobileSummaryBanner v-if="hasPermission('data:cost_view')" tone="success" :show-meta="inventoryStats.costValue != null">
           <div class="min-w-0">
             <p class="truncate text-[10px] font-bold uppercase tracking-wider text-white/75">{{ labels.inventoryValue }}</p>
@@ -80,7 +76,9 @@
             </div>
           </template>
         </MobileSummaryBanner>
+      </div>
 
+      <div v-if="!selectionMode" class="sticky top-0 z-10 flex flex-col gap-2 border-b border-line/60 bg-surface-raised px-3 pb-2 pt-2 shadow-xs">
         <!-- 状态筛选：与订单/客户页共用 MobileSegment，避免窄屏胶囊截断 -->
         <MobileSegment
           stacked
@@ -100,7 +98,7 @@
           <template #trailing>
             <button
               type="button"
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent transition-colors active:scale-90 active:bg-accent/20"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent transition-colors active:scale-90 active:bg-accent/20"
               :aria-label="$tv('Escanear producto')"
               :title="$tv('Escanear producto')"
               data-testid="btn-mobile-inventory-scan"
@@ -110,7 +108,9 @@
             </button>
           </template>
         </MobileSearchInput>
+      </div>
 
+      <div v-if="!selectionMode" class="px-3 pt-2">
         <!-- 高频入口一行四个：流水 / 盘点 / 调价 / 更多；其余按业务分组收进底部弹层 -->
         <div v-if="quickActionCount > 0" class="grid gap-2" :class="quickActionGridClass">
           <MobileButton
@@ -165,7 +165,7 @@
         </div>
       </div>
 
-      <div v-if="selectionMode" class="px-4 pt-4" data-testid="inventory-selection-hint">
+      <div v-if="selectionMode" class="px-3 pt-4" data-testid="inventory-selection-hint">
         <div class="flex items-start gap-2 rounded-xl border border-accent/25 bg-accent/5 px-3 py-2 text-[11px] font-semibold leading-snug text-secondary">
           <Info :size="14" class="mt-0.5 shrink-0 text-accent" />
           <span>{{ $tv("Toca los productos para seleccionarlos. Los productos con stock se omitirán.") }}</span>
@@ -206,64 +206,15 @@
         />
 
         <template v-else>
-          <div
+          <MobileProductCard
             v-for="part in parts"
             :key="part.id"
-            :role="selectionMode ? 'checkbox' : 'button'"
-            :aria-checked="selectionMode ? isPartSelected(part) : undefined"
-            :data-selected="selectionMode ? (isPartSelected(part) ? 'true' : 'false') : undefined"
-            tabindex="0"
-            @click="handlePartCardClick(part)"
-            @keydown.enter.prevent="handlePartCardClick(part)"
-            @keydown.space.prevent="handlePartCardClick(part)"
-            data-testid="part-card"
-            class="relative flex cursor-pointer flex-col rounded-xl border bg-surface p-2.5 shadow-sm transition-transform active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-            :class="selectionMode && isPartSelected(part) ? 'border-accent bg-accent/5 ring-2 ring-accent/25' : 'border-line'"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                <span
-                  v-if="selectionMode"
-                  class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors"
-                  :class="isPartSelected(part) ? 'border-accent bg-accent text-white' : 'border-line bg-surface'"
-                  data-testid="part-select-box"
-                >
-                  <Check v-if="isPartSelected(part)" :size="13" :stroke-width="3" />
-                </span>
-                <div class="min-w-0 flex-1">
-                  <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="truncate font-mono text-[11px] font-bold text-muted">{{ part.code }}</span>
-                    <MobileBadge v-if="hasBrandBadge(part)" tone="accent">{{ part.brand }}</MobileBadge>
-                  </div>
-                  <h3 class="mt-1 text-sm font-bold leading-snug text-primary line-clamp-2">{{ part.name }}</h3>
-                </div>
-              </div>
-              <div class="flex max-w-[48%] shrink-0 flex-col items-end text-right">
-                <p class="text-[10px] font-bold uppercase leading-none tracking-wider text-muted">{{ labels.stock }}</p>
-                <p class="mt-1 max-w-full break-words font-mono text-sm font-black leading-tight tabular-nums" :class="getStockClass(part)">{{ formatStockBreakdown(part) }}</p>
-                <span
-                  v-if="isLowStock(part)"
-                  class="mt-1 inline-flex items-center gap-0.5 rounded-md bg-warning/10 px-1.5 py-0.5 text-[10px] font-black leading-none text-warning"
-                >
-                  <AlertTriangle :size="9" /> {{ labels.lowStockBadge }}
-                </span>
-              </div>
-            </div>
-            <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span class="inline-flex min-w-0 items-baseline gap-1">
-                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.regular }}</span>
-                <span class="truncate font-mono text-[13px] font-black tabular-nums text-primary" :title="formatMoney(part.price)">{{ formatMoney(part.price) }}</span>
-              </span>
-              <span v-if="hasPositivePrice(part.mayor2_price)" class="inline-flex min-w-0 items-baseline gap-1">
-                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.mayor2 }}</span>
-                <span class="truncate font-mono text-[13px] font-black tabular-nums text-info" :title="formatMoney(part.mayor2_price)">{{ formatMoney(part.mayor2_price) }}</span>
-              </span>
-              <span v-if="hasPositivePrice(part.mayorista_price)" class="inline-flex min-w-0 items-baseline gap-1">
-                <span class="shrink-0 text-[10px] font-bold uppercase tracking-tight text-muted">{{ labels.mayor }}</span>
-                <span class="truncate font-mono text-[13px] font-black tabular-nums text-success" :title="formatMoney(part.mayorista_price)">{{ formatMoney(part.mayorista_price) }}</span>
-              </span>
-            </div>
-          </div>
+            :part="part"
+            :labels="labels"
+            :selection-mode="selectionMode"
+            :selected="selectionMode && isPartSelected(part)"
+            @select="handlePartCardClick"
+          />
         </template>
 
         <!-- 加载更多 loading -->
@@ -272,168 +223,49 @@
         </div>
 
         <div v-if="parts.length > 0" ref="partsSentinel" data-testid="list-end-sentinel" class="h-10 w-full"></div>
-        <ListEndHint v-if="parts.length > 0" :has-data="true" />
+        <MobileButton
+          v-if="partError && parts.length > 0"
+          variant="secondary"
+          size="sm"
+          block
+          class="mb-2"
+          :disabled="partIsLoadingMore || partIsRefreshing"
+          data-testid="parts-load-retry"
+          @click="retryParts"
+        >
+          {{ $tv("Reintentar") }}
+        </MobileButton>
+        <ListEndHint v-if="parts.length > 0" :has-data="true" :has-more="partHasMore" :loading="partIsLoadingMore" />
       </div>
-
     </div>
 
-    <!-- 详情全屏页 -->
-    <MobileDetailSheet
+    <MobileProductDetailSheet
+      v-if="openedSheets.productDetail"
       :open="!!selectedPart"
-      :title="labels.detailTitle"
-      body-class="p-4 space-y-4"
+      :part="selectedPart"
+      :labels="labels"
+      :first-image="firstImage"
+      :show-image-zoom="showImageZoom"
+      :total-value="selectedPartTotalValue"
+      :can-view-cost-price="canViewCostPrice"
+      :can-view-profit="canViewProfit"
+      :profit="selectedPartProfit"
+      :profit-section-title="profitSectionTitle"
+      :margin-pct="selectedPartMarginPct"
+      :price-margin="priceMargin"
+      :can-print-labels="canPrintLabels"
+      :can-manage-products="canManageProducts"
+      :can-stock-adjust="hasPermission('parts:stock_adjust')"
+      :delete-busy="deleteBusy"
       @close="closeDetail"
-    >
-      <template v-if="canPrintLabels" #actions>
-        <MobileIconButton
-          :aria-label="$tv('Etiqueta')"
-          data-testid="btn-mobile-product-label"
-          @click="openSingleLabel(selectedPart)"
-        >
-          <Printer :size="18" />
-        </MobileIconButton>
-      </template>
-      <div
-        class="flex w-full aspect-[16/9] max-h-48 bg-surface-muted rounded-xl border border-line items-center justify-center overflow-hidden"
-        :class="firstImage ? 'cursor-pointer active:opacity-90' : ''"
-        @click="firstImage && (showImageZoom = true)"
-      >
-        <img v-if="firstImage" :src="firstImage" :alt="labels.productImage" class="w-full h-full object-contain" />
-        <Package v-else :size="48" class="text-muted" />
-      </div>
-      <div>
-        <div class="flex items-center gap-2 mb-1.5">
-          <MobileBadge tone="accent">{{ selectedPart.brand || labels.general }}</MobileBadge>
-        </div>
-        <h1 class="text-lg font-black leading-tight text-primary">{{ selectedPart.name }}</h1>
-        <p class="text-sm font-mono text-muted mt-0.5">{{ selectedPart.code }}</p>
-      </div>
-      <div class="grid grid-cols-2 gap-3">
-        <div class="bg-surface p-3 rounded-xl border border-line">
-          <p class="text-[10px] font-bold text-muted uppercase tracking-wider">{{ labels.stock }}</p>
-          <div class="flex items-center justify-between mt-1">
-            <p class="text-xl font-black font-mono leading-tight tabular-nums" :class="getStockClass(selectedPart)">{{ formatStockBreakdown(selectedPart) }}</p>
-          </div>
-          <button
-            v-if="hasPermission('parts:stock_adjust')"
-            type="button"
-            class="mt-1.5 inline-flex text-[11px] font-bold text-accent active:opacity-70"
-            data-testid="btn-mobile-initial-stock-correction"
-            @click="openInitialStockCorrection"
-          >
-            {{ labels.correctInitialStock }}
-          </button>
-        </div>
-        <div class="rounded-xl border border-line bg-surface p-3">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.salePrice }}</p>
-          <p class="mt-1 truncate font-mono text-xl font-black tabular-nums text-success" :title="formatMoney(selectedPart.price)">{{ formatMoney(selectedPart.price) }}</p>
-          <p
-            v-if="priceMargin(selectedPart.price) != null"
-            class="mt-0.5 font-mono text-[10px] font-semibold text-muted"
-            data-testid="detail-regular-margin"
-          >{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.price)) }}</p>
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
-        <div class="min-w-0">
-          <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalValue }}</p>
-          <p class="mt-0.5 text-[10px] text-muted">{{ labels.totalValueHint }}</p>
-        </div>
-        <p class="shrink-0 truncate font-mono text-xl font-black tabular-nums text-primary" :title="formatMoney(selectedPartTotalValue)">{{ formatMoney(selectedPartTotalValue) }}</p>
-      </div>
-
-      <div
-        v-if="canViewCostPrice || canViewProfit"
-        class="rounded-2xl border border-line bg-surface p-3 shadow-sm"
-        data-testid="detail-profit-card"
-      >
-        <MobileSectionTitle :title="profitSectionTitle" />
-        <div class="mt-2.5 grid gap-2.5" :class="canViewCostPrice && canViewProfit ? 'grid-cols-2' : 'grid-cols-1'">
-          <div v-if="canViewCostPrice" class="rounded-xl bg-surface-raised p-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.cost }}</p>
-            <p class="mt-1 font-mono text-lg font-black tabular-nums text-warning" data-testid="detail-cost">{{ formatMoney(selectedPart.cost_price) }}</p>
-          </div>
-          <div v-if="canViewProfit" class="rounded-xl bg-surface-raised p-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.profit }}</p>
-            <p
-              class="mt-1 font-mono text-lg font-black tabular-nums"
-              :class="selectedPartProfit != null && selectedPartProfit < 0 ? 'text-danger' : 'text-success'"
-              data-testid="detail-profit"
-            >{{ selectedPartProfit == null ? "—" : formatMoney(selectedPartProfit) }}</p>
-            <p v-if="selectedPartMarginPct != null" class="mt-0.5 text-[10px] font-semibold text-muted">
-              {{ labels.marginMarkup }}: <span class="font-mono font-bold text-secondary">{{ selectedPartMarginPct.toFixed(1) }}%</span>
-            </p>
-          </div>
-        </div>
-      </div>
-      <div v-if="hasSpecialPrices(selectedPart)" class="bg-surface rounded-xl border border-line overflow-hidden">
-        <div class="border-b border-line bg-surface-raised px-3 py-2.5">
-          <MobileSectionTitle :title="labels.specialPrices" />
-        </div>
-        <div class="divide-y divide-line">
-          <div v-if="hasPositivePrice(selectedPart.mayorista_price)" class="p-3 flex justify-between gap-2 text-xs">
-            <span class="shrink-0 font-bold text-primary">{{ labels.mayor }}</span>
-            <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums text-success" :title="formatMoney(selectedPart.mayorista_price)">{{ formatMoney(selectedPart.mayorista_price) }}</span>
-              <span v-if="priceMargin(selectedPart.mayorista_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayorista_price)) }}</span>
-            </span>
-          </div>
-          <div v-if="hasPositivePrice(selectedPart.mayor2_price)" class="p-3 flex justify-between gap-2 text-xs">
-            <span class="shrink-0 font-bold text-primary">{{ labels.mayor2 }}</span>
-            <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums text-info" :title="formatMoney(selectedPart.mayor2_price)">{{ formatMoney(selectedPart.mayor2_price) }}</span>
-              <span v-if="priceMargin(selectedPart.mayor2_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayor2_price)) }}</span>
-            </span>
-          </div>
-          <div v-if="hasPositivePrice(selectedPart.mayor3_price)" class="p-3 flex justify-between gap-2 text-xs">
-            <span class="shrink-0 font-bold text-primary">{{ labels.mayor3 }}</span>
-            <span class="min-w-0 text-right">
-              <span class="block truncate font-mono font-bold tabular-nums text-warning" :title="formatMoney(selectedPart.mayor3_price)">{{ formatMoney(selectedPart.mayor3_price) }}</span>
-              <span v-if="priceMargin(selectedPart.mayor3_price) != null" class="mt-0.5 block font-mono text-[10px] font-semibold text-muted">{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(selectedPart.mayor3_price)) }}</span>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <template v-if="canManageProducts || hasPermission('parts:stock_adjust')" #footer>
-        <div class="space-y-2">
-          <div v-if="hasPermission('parts:stock_adjust')" class="grid grid-cols-3 gap-2">
-            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('in', selectedPart)">
-              <ArrowDownToLine :size="15" />
-              {{ $tv("Entrada") }}
-            </MobileButton>
-            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('out', selectedPart)">
-              <ArrowUpFromLine :size="15" />
-              {{ $tv("Salida") }}
-            </MobileButton>
-            <MobileButton variant="secondary" size="sm" block @click="openInventoryOps('count', selectedPart)">
-              <ClipboardList :size="15" />
-              {{ $tv("Conteo") }}
-            </MobileButton>
-          </div>
-          <div v-if="canManageProducts" class="grid grid-cols-2 gap-2">
-            <MobileButton
-              variant="danger"
-              block
-              :disabled="deleteBusy"
-              data-testid="btn-mobile-delete-product"
-              @click="askDeleteProduct"
-            >
-              <Trash2 :size="16" />
-              {{ $tv("Eliminar") }}
-            </MobileButton>
-            <MobileButton
-              block
-              data-testid="btn-mobile-edit-product"
-              @click="openProductEdit"
-            >
-              <Pencil :size="16" />
-              {{ labels.editProduct }}
-            </MobileButton>
-          </div>
-        </div>
-      </template>
-    </MobileDetailSheet>
+      @open-label="openSingleLabel"
+      @zoom-image="showImageZoom = true"
+      @close-zoom="showImageZoom = false"
+      @open-initial-stock="openInitialStockCorrection"
+      @open-ops="openInventoryOps"
+      @edit="openProductEdit"
+      @delete="askDeleteProduct"
+    />
 
     <MobileInventoryOps
       v-if="openedSheets.inventoryOps"
@@ -466,6 +298,7 @@
     />
 
     <MobileExportSheet
+      v-if="openedSheets.export"
       :open="exportSheetOpen"
       :default-lang="exportLang"
       :default-scope="exportDefaultScope"
@@ -517,6 +350,7 @@
     />
 
     <MobileInventoryMoreSheet
+      v-if="openedSheets.more"
       :open="moreSheetOpen"
       :groups="moreGroups"
       @close="moreSheetOpen = false"
@@ -559,32 +393,28 @@
       @close="scannerOpen = false"
       @detected="handleInventoryScan"
     />
-
-    <!-- 图片全屏预览 -->
-    <Teleport to="body">
-      <div v-if="showImageZoom && firstImage" class="fixed inset-0 z-[var(--mobile-z-image-zoom)] flex items-center justify-center bg-black/90 backdrop-blur-sm p-4" @click="showImageZoom = false">
-        <img :src="firstImage" :alt="labels.productImage" class="max-w-full max-h-full object-contain rounded-lg" />
-        <button type="button" :aria-label="$tv('Cerrar')" @click.stop="showImageZoom = false" class="absolute top-[calc(1.5rem+env(safe-area-inset-top))] right-5 p-3 text-white bg-white/10 rounded-full active:scale-90"><XCircle :size="24" /></button>
-      </div>
-    </Teleport>
   </div>
 </template>
 
 <script setup>
 import { formatMoney } from "../utils/money";
-import { formatStockBreakdown } from "../utils/packaging";
-import { formatGrossMarginPct } from "../utils/margin";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from 'vue';
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/vue-query";
-import { Package, PackagePlus, Plus, Printer, XCircle, AlertTriangle, Download, ScanBarcode, ArrowDownToLine, ArrowUpFromLine, ClipboardList, History, Pencil, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Check, Info, ListChecks, Loader2, X } from 'lucide-vue-next';
+import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
+import { Package, PackagePlus, Plus, Printer, Download, ScanBarcode, ClipboardList, History, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Info, ListChecks, Loader2, X } from "lucide-vue-next";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
+import { mergeRefreshedFirstPage } from "./refreshInfinite";
 import { cleanScannedCode, findExactCodeMatch } from "./inventoryOps";
 import { searchByBarcode } from "./scanLookup";
 import { useNotifications } from "../composables/useNotifications";
 import { usePermissions } from "../composables/usePermissions";
 import { useExports } from "../composables/useExports";
+import {
+  buildPartsExportParams,
+  defaultPartsExportScope,
+  partsExportScopeKeys,
+} from "../utils/partsExport";
 import ListEndHint from "../components/ui/ListEndHint.vue";
 import MobilePageHeader from "./ui/MobilePageHeader.vue";
 import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
@@ -593,26 +423,26 @@ const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHead
 import MobileIconButton from "./ui/MobileIconButton.vue";
 import MobileSegment from "./ui/MobileSegment.vue";
 import MobileSummaryBanner from "./ui/MobileSummaryBanner.vue";
-import MobileBadge from "./ui/MobileBadge.vue";
+import { resetMobileScrollTop } from "./ui/mobileScroll";
 import MobileSearchInput from "./ui/MobileSearchInput.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
-import MobileSectionTitle from "./ui/MobileSectionTitle.vue";
-import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileLoadingIndicator from "./ui/MobileLoadingIndicator.vue";
+import MobileProductCard from "./MobileProductCard.vue";
 import { defineMobileAsyncSheet } from "./ui/asyncSheet";
+const MobileProductDetailSheet = defineMobileAsyncSheet(() => import("./MobileProductDetailSheet.vue"));
 const MobileInventoryOps = defineMobileAsyncSheet(() => import("./MobileInventoryOps.vue"));
 const MobileInventoryHistorySheet = defineMobileAsyncSheet(() => import("./MobileInventoryHistorySheet.vue"));
 const MobileInventoryAuditRecordsSheet = defineMobileAsyncSheet(() => import("./MobileInventoryAuditRecordsSheet.vue"));
 const MobileProductEditSheet = defineMobileAsyncSheet(() => import("./MobileProductEditSheet.vue"));
-import MobileExportSheet from "./ui/MobileExportSheet.vue";
+const MobileExportSheet = defineMobileAsyncSheet(() => import("./ui/MobileExportSheet.vue"));
 const MobileUnitsSheet = defineMobileAsyncSheet(() => import("./MobileUnitsSheet.vue"));
 const MobileCategoriesSheet = defineMobileAsyncSheet(() => import("./MobileCategoriesSheet.vue"));
 const MobilePriceAdjustSheet = defineMobileAsyncSheet(() => import("./MobilePriceAdjustSheet.vue"));
 const MobileArchivedProductsSheet = defineMobileAsyncSheet(() => import("./MobileArchivedProductsSheet.vue"));
 const MobileBulkCreateSheet = defineMobileAsyncSheet(() => import("./MobileBulkCreateSheet.vue"));
 const MobileLabelsSheet = defineMobileAsyncSheet(() => import("./MobileLabelsSheet.vue"));
-import MobileInventoryMoreSheet from "./MobileInventoryMoreSheet.vue";
+const MobileInventoryMoreSheet = defineMobileAsyncSheet(() => import("./MobileInventoryMoreSheet.vue"));
 const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
@@ -670,6 +500,7 @@ const { exportPartsExcel, exportLowStock } = useExports();
 // ====== 分页与 UI 状态 ======
 const PAGE_SIZE = 20;
 const parts = ref([]);
+const isViewActive = ref(true);
 const searchQuery = ref("");
 const debouncedSearchQuery = ref("");
 const scanNotice = ref("");
@@ -684,35 +515,44 @@ const stockFilter = ref(
     : "all",
 );
 
+const queryClient = useQueryClient();
+const partsQueryKey = computed(() => [
+  "mobile",
+  "products",
+  debouncedSearchQuery.value.trim(),
+  stockFilter.value,
+]);
+
+const fetchPartsPage = async (pageParam) => {
+  const params = new URLSearchParams({ page: String(pageParam), page_size: String(PAGE_SIZE) });
+  const q = debouncedSearchQuery.value.trim();
+  if (q) params.set("q", q);
+  if (stockFilter.value === "in") params.set("in_stock", "true");
+  if (stockFilter.value === "low") params.set("low_stock", "true");
+  if (stockFilter.value === "out") params.set("out_of_stock", "true");
+
+  const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`);
+  if (!res.ok) throw new Error("products_load_failed");
+  const data = res.data || {};
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(() => putParts(items).catch(() => {}), { timeout: 2000 });
+  } else {
+    setTimeout(() => putParts(items).catch(() => {}), 1200);
+  }
+  return {
+    items,
+    total: Number(data.total || 0),
+    stats: data.stats || null,
+  };
+};
+
 const partsQuery = useInfiniteQuery({
-  queryKey: computed(() => [
-    "mobile",
-    "products",
-    debouncedSearchQuery.value.trim(),
-    stockFilter.value,
-  ]),
+  queryKey: partsQueryKey,
   initialPageParam: 1,
   staleTime: 30_000,
   placeholderData: keepPreviousData,
-  queryFn: async ({ pageParam }) => {
-    const params = new URLSearchParams({ page: String(pageParam), page_size: String(PAGE_SIZE) });
-    const q = debouncedSearchQuery.value.trim();
-    if (q) params.set("q", q);
-    if (stockFilter.value === "in") params.set("in_stock", "true");
-    if (stockFilter.value === "low") params.set("low_stock", "true");
-    if (stockFilter.value === "out") params.set("out_of_stock", "true");
-
-    const res = await fetchMobileCached(`/api/products/paginated?${params.toString()}`);
-    if (!res.ok) throw new Error("products_load_failed");
-    const data = res.data || {};
-    const items = Array.isArray(data.items) ? data.items : [];
-    setTimeout(() => putParts(items).catch(() => {}), 1200);
-    return {
-      items,
-      total: Number(data.total || 0),
-      stats: data.stats || null,
-    };
-  },
+  queryFn: ({ pageParam }) => fetchPartsPage(pageParam),
   getNextPageParam: (lastPage, allPages) => {
     const seen = new Set();
     for (const page of allPages) {
@@ -724,24 +564,38 @@ const partsQuery = useInfiniteQuery({
 
 const partStats = computed(() => {
   const pages = partsQuery.data.value?.pages || [];
-  const latest = pages.length ? pages[pages.length - 1].stats : null;
+  const latest = pages.length ? (pages[0].stats || pages[pages.length - 1].stats) : null;
   return latest || { total_skus: 0, total_value: 0, in_stock_count: 0, low_stock_count: 0, out_of_stock_count: 0 };
 });
+
+const flattenPartsPages = (data) => {
+  if (!data) return [];
+  const seen = new Set();
+  const list = [];
+  for (const page of data.pages || []) {
+    for (const item of page.items || []) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      list.push(item);
+    }
+  }
+  return list;
+};
+
+const restorePartsFromQuery = () => {
+  const cached = queryClient.getQueryData(partsQueryKey.value);
+  if (cached?.pages?.length) {
+    parts.value = flattenPartsPages(cached);
+    return;
+  }
+  partsQuery.refetch();
+};
 
 watch(
   () => partsQuery.data.value,
   (data) => {
     if (isScanMode.value || !data) return;
-    const seen = new Set();
-    const list = [];
-    for (const page of data.pages || []) {
-      for (const item of page.items || []) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        list.push(item);
-      }
-    }
-    parts.value = list;
+    parts.value = flattenPartsPages(data);
   },
   { immediate: true },
 );
@@ -760,7 +614,6 @@ watch(
   () => partsQuery.error.value,
   (err) => {
     if (!err || isScanMode.value) return;
-    console.error(err);
     if (parts.value.length > 0) {
       showToast(localize("No se pudieron cargar los datos."), "error");
     }
@@ -777,6 +630,8 @@ const fetchParts = async (reset = false) => {
   }
 };
 
+const retryParts = () => fetchParts(!partsQuery.isFetchNextPageError?.value);
+
 const exportSheetOpen = ref(false);
 const canViewProducts = computed(() => hasPermission("parts:view"));
 const canManageProducts = computed(() => hasPermission("parts:manage"));
@@ -784,12 +639,13 @@ const canViewExportCost = computed(
   () => hasPermission("parts:view") && hasPermission("data:cost_view"),
 );
 const exportScopeOptions = computed(() => {
-  const options = [];
-  if (canViewExportCost.value) options.push({ key: "all", label: labels.exportAllProducts });
-  options.push({ key: "low", label: labels.exportLowStock });
-  return options;
+  const labelsByKey = { all: labels.exportAllProducts, low: labels.exportLowStock };
+  return partsExportScopeKeys(canViewExportCost.value).map((key) => ({
+    key,
+    label: labelsByKey[key],
+  }));
 });
-const exportDefaultScope = computed(() => (canViewExportCost.value ? "all" : "low"));
+const exportDefaultScope = computed(() => defaultPartsExportScope(canViewExportCost.value));
 const exportLang = computed(() => String(currentLang.value || "es").slice(0, 2));
 const hasActiveProductFilters = computed(
   () => Boolean(searchQuery.value.trim()) || stockFilter.value !== "all",
@@ -840,6 +696,9 @@ const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const openedSheets = reactive({});
 const lazySheetMap = [
+  ["productDetail", selectedPart],
+  ["export", exportSheetOpen],
+  ["more", moreSheetOpen],
   ["inventoryOps", inventoryOpsOpen],
   ["inventoryHistory", inventoryHistoryOpen],
   ["inventoryAudits", inventoryAuditsOpen],
@@ -948,43 +807,40 @@ const stockSegmentOptions = computed(() => [
   { key: "out", label: labels.outOfStock, count: inventoryStats.value.outOfStock, tone: "danger" },
 ]);
 
-const reorderPoint = (part) => Math.max(Number(part?.min_stock) || 0, 5);
-const isLowStock = (part) => {
-  const stock = Number(part?.stock || 0);
-  return stock > 0 && stock <= reorderPoint(part);
-};
-const getStockClass = (part) => {
-  const stock = Number(part?.stock || 0);
-  if (stock <= 0) return "text-danger";
-  return isLowStock(part) ? "text-warning" : "text-success";
-};
-const hasPositivePrice = (value) => Number(value) > 0;
-const hasBrandBadge = (part) => {
-  const brand = String(part?.brand || "").trim();
-  return Boolean(brand) && brand.toUpperCase() !== "GENERAL";
-};
-const hasSpecialPrices = (part) =>
-  hasPositivePrice(part?.mayorista_price) ||
-  hasPositivePrice(part?.mayor2_price) ||
-  hasPositivePrice(part?.mayor3_price);
-
 const handleExportConfirm = async ({ lang, format, scope }) => {
   exportSheetOpen.value = false;
-  const params = { lang, format };
-  const q = searchQuery.value.trim();
-  if (scope === "low" && q) params.q = q;
+  const params = buildPartsExportParams(scope, {
+    lang,
+    format,
+    q: searchQuery.value,
+  });
   try {
     const ok = scope === "low"
       ? await exportLowStock(params)
       : await exportPartsExcel(params);
     if (ok) showToast(localize("Lista descargada"), "success");
   } catch (error) {
-    console.error(error);
     showToast(localize("Error de descarga"), "error");
   }
 };
 
-const refresh = () => fetchParts(true);
+const refreshFirstPage = async () => {
+  if (isScanMode.value || !partsQuery.data.value?.pages?.length) return;
+  try {
+    const firstPage = await fetchPartsPage(1);
+    queryClient.setQueryData(partsQueryKey.value, (old) => mergeRefreshedFirstPage(old, firstPage));
+  } catch (error) {
+    if (parts.value.length > 0) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  }
+};
+
+const refresh = () => {
+  if (isScanMode.value) return Promise.resolve();
+  if (!partsQuery.data.value?.pages?.length) return fetchParts(true);
+  return refreshFirstPage();
+};
 defineExpose({ refresh });
 
 let searchTimeout = null;
@@ -1018,7 +874,6 @@ const runScanLookup = async (code) => {
     return { items, error: result.error || null, offline: Boolean(result.offline) };
   } catch (error) {
     if (requestId !== scanRequestId) return null;
-    console.error(error);
     parts.value = [];
     scanNotice.value = localize("No se pudo buscar el producto.");
     return null;
@@ -1030,7 +885,9 @@ const runScanLookup = async (code) => {
 const handleSearchInput = () => {
   clearSearchTimeout();
   scanNotice.value = "";
+  const wasScanMode = isScanMode.value;
   isScanMode.value = false;
+  if (wasScanMode) restorePartsFromQuery();
   searchTimeout = setTimeout(() => {
     searchTimeout = null;
     debouncedSearchQuery.value = searchQuery.value;
@@ -1040,8 +897,10 @@ const handleSearchInput = () => {
 const clearSearch = () => {
   clearSearchTimeout();
   scanNotice.value = "";
+  const wasScanMode = isScanMode.value;
   isScanMode.value = false;
   debouncedSearchQuery.value = "";
+  if (wasScanMode) restorePartsFromQuery();
 };
 
 const openInventoryScanner = () => {
@@ -1081,6 +940,13 @@ watch(
     }
   },
 );
+
+watch(stockFilter, () => {
+  if (isViewActive.value) resetMobileScrollTop();
+});
+watch(debouncedSearchQuery, () => {
+  if (isViewActive.value) resetMobileScrollTop();
+});
 
 // ====== 列表多选批量删除 ======
 const {
@@ -1201,22 +1067,42 @@ onMounted(() => {
 });
 
 let hasActivated = false;
+let activateRefreshTimer = null;
+const ACTIVATE_REFRESH_DELAY_MS = 200;
+const scheduleActivatedRefresh = () => {
+  if (activateRefreshTimer) clearTimeout(activateRefreshTimer);
+  activateRefreshTimer = setTimeout(() => {
+    activateRefreshTimer = null;
+    if (!isScanMode.value && partsQuery.isStale.value) refresh();
+  }, ACTIVATE_REFRESH_DELAY_MS);
+};
 onActivated(() => {
+  isViewActive.value = true;
   if (!hasActivated) {
     hasActivated = true;
     return;
   }
   if (!isScanMode.value && partsQuery.isStale.value) {
-    refresh();
+    // 先完成从 KeepAlive 挂回的首帧渲染，再静默刷新商品列表。
+    scheduleActivatedRefresh();
   }
 });
 
 onUnmounted(() => {
+  if (activateRefreshTimer) {
+    clearTimeout(activateRefreshTimer);
+    activateRefreshTimer = null;
+  }
   if (partsObserver) partsObserver.disconnect();
   if (searchTimeout) clearTimeout(searchTimeout);
 });
 
 onDeactivated(() => {
+  isViewActive.value = false;
+  if (activateRefreshTimer) {
+    clearTimeout(activateRefreshTimer);
+    activateRefreshTimer = null;
+  }
   scannerOpen.value = false;
   showImageZoom.value = false;
   selectedPart.value = null;

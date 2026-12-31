@@ -97,12 +97,15 @@
 
 <script setup>
 import { computed, ref, watch, onDeactivated } from "vue";
+import { useQuery } from "@tanstack/vue-query";
 import { Download, Loader2, MessageCircle } from "lucide-vue-next";
 import { apiFetch, readApiError } from "../utils/api";
 import { fetchMobileCached } from "./offline";
 import { formatMoney } from "../utils/money";
+import { formatMobileDateTime } from "./dateFormat";
 import { localize, useI18n } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
+import { clientStatementPdfFilename, clientStatementPdfUrl } from "../utils/print/documentLinks";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileBadge from "./ui/MobileBadge.vue";
@@ -118,12 +121,32 @@ const emit = defineEmits(["close"]);
 const { showToast } = useNotifications();
 const { currentLang } = useI18n();
 
-const statement = ref(null);
-const isLoading = ref(false);
-const loadError = ref(false);
 const isSharing = ref(false);
-const statementCache = new Map();
-let requestId = 0;
+
+const statementQuery = useQuery({
+  queryKey: computed(() => ["mobile", "client-statement", props.client?.id ?? null]),
+  enabled: computed(() => props.open && Boolean(props.client?.id)),
+  staleTime: 0,
+  queryFn: async () => {
+    const clientId = props.client?.id;
+    const res = await fetchMobileCached(`/api/clients/${clientId}/statement-data`);
+    if (!res.ok) throw new Error(await readApiError(res.response));
+    return res.data;
+  },
+});
+
+const statement = computed(() => (props.open ? statementQuery.data.value ?? null : null));
+const isLoading = computed(() => statementQuery.isPending.value && !statement.value);
+const loadError = computed(() => statementQuery.isError.value && !statement.value);
+
+watch(
+  () => statementQuery.error.value,
+  (err) => {
+    if (err && statement.value) {
+      showToast(localize("No se pudieron cargar los datos."), "error");
+    }
+  },
+);
 
 const transactions = computed(() => statement.value?.transactions || []);
 const hasBalanceDifference = computed(
@@ -152,64 +175,17 @@ const formatSigned = (value) => {
   return `${amount > 0 ? "+" : "-"}${formatMoney(Math.abs(amount))}`;
 };
 
-const formatTimestamp = (value) => {
-  const raw = String(value || "");
-  const match = raw.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
-  if (!match) return raw;
-  const lang = currentLang.value;
-  const datePart = lang === "zh"
-    ? `${match[1]}-${match[2]}-${match[3]}`
-    : lang === "en"
-      ? `${match[2]}/${match[3]}/${match[1]}`
-      : `${match[3]}/${match[2]}/${match[1]}`;
-  return `${datePart} ${match[4]}:${match[5]}`;
-};
+const formatTimestamp = (value) => formatMobileDateTime(value, currentLang.value);
 
-const loadStatement = async () => {
-  const clientId = props.client?.id;
-  if (!clientId) return;
-  const id = ++requestId;
-  const cached = statementCache.get(clientId);
-  const background = Boolean(cached);
-  if (cached) {
-    // 再次打开先显示上次的对账单，后台更新，避免反复闪骨架屏。
-    statement.value = cached;
-    isLoading.value = false;
-  } else {
-    isLoading.value = true;
-    statement.value = null;
-  }
-  loadError.value = false;
-  try {
-    const res = await fetchMobileCached(`/api/clients/${clientId}/statement-data`);
-    if (!res.ok) throw new Error(await readApiError(res.response));
-    const data = res.data;
-    if (id !== requestId) return;
-    statement.value = data;
-    statementCache.set(clientId, data);
-  } catch (error) {
-    if (id !== requestId) return;
-    console.error(error);
-    if (background) {
-      showToast(localize("No se pudieron cargar los datos."), "error");
-    } else {
-      loadError.value = true;
-    }
-  } finally {
-    if (id === requestId) isLoading.value = false;
-  }
-};
+const loadStatement = () => statementQuery.refetch();
 
-const statementFilename = () => {
-  const code = props.client?.client_code || props.client?.id || "cliente";
-  return `Estado_Cuenta_${code}.pdf`;
-};
+const statementFilename = () => clientStatementPdfFilename(props.client || {});
 
 const fetchPdfBlob = async () => {
   if (!props.client?.id) return null;
   void currentLang.value;
   const res = await apiFetch(
-    `/api/clients/${props.client.id}/statement?lang=${encodeURIComponent(currentLang.value || "es")}`,
+    clientStatementPdfUrl(props.client.id, { lang: currentLang.value || "es" }),
   );
   if (!res.ok) throw new Error(await readApiError(res));
   return res.blob();
@@ -267,20 +243,6 @@ const shareWeChat = async () => {
     isSharing.value = false;
   }
 };
-
-watch(
-  () => [props.open, props.client?.id],
-  ([open, clientId]) => {
-    if (open && clientId) loadStatement();
-    if (!open) {
-      requestId += 1;
-      isLoading.value = false;
-      loadError.value = false;
-      statement.value = null;
-    }
-  },
-  { immediate: true },
-);
 
 onDeactivated(() => {
   if (props.open) emit("close");

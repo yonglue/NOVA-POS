@@ -20,7 +20,7 @@ import { API_BASE, authStorage, AUTH_CURRENT_USER_KEY } from "../utils/api";
 export const LEGACY_DB_NAME = "tostiyk_offline";
 export const DB_NAME = LEGACY_DB_NAME;
 export const DB_NAME_PREFIX = "tos_erp_offline_v1";
-export const DB_VERSION = 4; // v4: 缓存商品字段通用化（code / mayor2_price）
+export const DB_VERSION = 5; // v5: mobile_snapshots 增加 updated_at 索引，便于裁剪旧快照
 export const STORE_ORDERS = "pending_orders";
 export const STORE_PARTS = "cached_parts";
 export const STORE_META = "meta";
@@ -159,6 +159,13 @@ export function openDB() {
           };
         }
       }
+      // v5: 快照按 updated_at 建立索引（旧的 v4 库不会重建快照 store，需补建）。
+      if (req.transaction && db.objectStoreNames.contains(STORE_MOBILE_SNAPSHOTS)) {
+        const snapshots = req.transaction.objectStore(STORE_MOBILE_SNAPSHOTS);
+        if (!snapshots.indexNames.contains("updated_at")) {
+          snapshots.createIndex("updated_at", "updated_at", { unique: false });
+        }
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {
@@ -249,11 +256,64 @@ export async function getMeta(key) {
 }
 
 // ═══════ mobile_snapshots ═══════
+// 只读快照按 URL 累积（搜索词、客户详情 ID 都会生成 key），限制数量与过期时间，
+// 避免 IndexedDB 无限增长；快照只是缓存，被裁掉后下次联网会重新写入。
+export const MOBILE_SNAPSHOT_MAX_ENTRIES = 120;
+export const MOBILE_SNAPSHOT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let snapshotWritesSincePrune = 0;
+
+export async function pruneMobileSnapshots({
+  maxEntries = MOBILE_SNAPSHOT_MAX_ENTRIES,
+  maxAgeMs = MOBILE_SNAPSHOT_MAX_AGE_MS,
+} = {}) {
+  if (typeof indexedDB === "undefined" || typeof IDBKeyRange === "undefined") return 0;
+  const db = await openDB();
+  return await new Promise((resolve, reject) => {
+    let removed = 0;
+    const tx = db.transaction(STORE_MOBILE_SNAPSHOTS, "readwrite");
+    const store = tx.objectStore(STORE_MOBILE_SNAPSHOTS);
+    const index = store.index("updated_at");
+    const cutoff = new Date(Date.now() - Math.max(0, maxAgeMs)).toISOString();
+    const deleteOld = index.openCursor(IDBKeyRange.upperBound(cutoff));
+    deleteOld.onsuccess = () => {
+      const cursor = deleteOld.result;
+      if (cursor) {
+        removed += 1;
+        cursor.delete();
+        cursor.continue();
+        return;
+      }
+      const countReq = store.count();
+      countReq.onsuccess = () => {
+        let extra = countReq.result - Math.max(0, maxEntries);
+        if (extra <= 0) return;
+        const deleteNewestOverflow = index.openCursor();
+        deleteNewestOverflow.onsuccess = () => {
+          const oldest = deleteNewestOverflow.result;
+          if (!oldest || extra <= 0) return;
+          removed += 1;
+          extra -= 1;
+          oldest.delete();
+          if (extra > 0) oldest.continue();
+        };
+      };
+    };
+    tx.oncomplete = () => resolve(removed);
+    tx.onerror = () => reject(tx.error || new Error("IndexedDB prune failed"));
+    tx.onabort = () => reject(tx.error || new Error("IndexedDB prune aborted"));
+  });
+}
+
 export async function putMobileSnapshot(key, data) {
   if (!key) return;
   const db = await openDB();
   const row = { key, data, updated_at: new Date().toISOString() };
   await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readwrite").put(row));
+  snapshotWritesSincePrune += 1;
+  if (snapshotWritesSincePrune === 1 || snapshotWritesSincePrune >= 20) {
+    if (snapshotWritesSincePrune >= 20) snapshotWritesSincePrune = 0;
+    void pruneMobileSnapshots().catch(() => {});
+  }
   return row;
 }
 
@@ -272,6 +332,20 @@ export async function getAllMobileSnapshots() {
 export async function clearMobileSnapshots() {
   const db = await openDB();
   await _req(_store(db, STORE_MOBILE_SNAPSHOTS, "readwrite").clear());
+}
+
+/**
+ * 退出登录时清理只读缓存：快照与商品缓存可丢（下次联网重建），
+ * 待同步回款队列、离线订单与 meta 保留，避免丢用户数据。
+ * 必须在 clearAuthStorage 删除 current_user 之前调用，才能定位到原账号作用域。
+ */
+export async function clearMobileReadCache() {
+  const db = await openDB();
+  const tx = db.transaction([STORE_MOBILE_SNAPSHOTS, STORE_PARTS], "readwrite");
+  await Promise.all([
+    _req(tx.objectStore(STORE_MOBILE_SNAPSHOTS).clear()),
+    _req(tx.objectStore(STORE_PARTS).clear()),
+  ]);
 }
 
 // ═══════ pending_mobile_payments ═══════

@@ -2,6 +2,17 @@
 // src/utils/pos/calc.js
 // POS 所有金额计算纯函数。保留原有的“分(cents)”计算以避免浮点误差。
 
+const CUSTOM_SPLIT_RE = /^custom_\d+$/;
+
+/** 自定义支付渠道（Cashea 等）均按 Bs 录入，这里汇总其原币金额。 */
+export function customBsPart(split) {
+  const s = split || {};
+  return Object.keys(s).reduce(
+    (sum, key) => (CUSTOM_SPLIT_RE.test(key) ? sum + (Number(s[key]) || 0) : sum),
+    0,
+  );
+}
+
 const normPct = (value) => Math.min(100, Math.max(0, Number(value) || 0));
 
 /** 单行折扣：先算毛额到分，再按折扣率舍入到分，与后端完全同口径。 */
@@ -65,6 +76,7 @@ export function paidTotalUsd(split, rate) {
     (Number(split.biopago) || 0) / r +
     (Number(split.pagoMovil) || 0) / r +
     (Number(split.cashBs) || 0) / r +
+    customBsPart(split) / r +
     (Number(split.cashUsd) || 0);
   return Math.round(totalUsd * 100) / 100;
 }
@@ -77,7 +89,8 @@ export function paidTotalBs(split, rate) {
     (Number(s.cardPos) || 0) +
     (Number(s.biopago) || 0) +
     (Number(s.pagoMovil) || 0) +
-    (Number(s.cashBs) || 0);
+    (Number(s.cashBs) || 0) +
+    customBsPart(s);
   const totalBs = bsPart + (r > 0 ? (Number(s.cashUsd) || 0) * r : 0);
   return Math.round((totalBs + Number.EPSILON) * 100) / 100;
 }
@@ -132,7 +145,7 @@ export function settledIgtfUsd(goodsTotal, split, bcvRate, igtfRate) {
   const card = cents(s.cardPos || 0);
   const biopago = cents(s.biopago || 0);
   const movil = cents(s.pagoMovil || 0);
-  const bsTotal = cashBs + card + biopago + movil;
+  const bsTotal = cashBs + card + biopago + movil + customBsPart(s);
   const rawIgtf = cents(Math.min(cashUsd, goods) * rate);
   let total = cents(goods + rawIgtf);
   for (let step = 0; step < 32; step += 1) {

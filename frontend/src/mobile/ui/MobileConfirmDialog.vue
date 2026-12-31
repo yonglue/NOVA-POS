@@ -4,6 +4,7 @@
       <div
         v-if="visible"
         class="fixed inset-0 z-[var(--mobile-z-confirm)] flex items-center justify-center bg-scrim p-4"
+        :style="viewportFrame"
         role="presentation"
         @click.self="$emit('cancel')"
       >
@@ -33,7 +34,7 @@
 <script setup>
 import { nextTick, onDeactivated, onUnmounted, ref, watch } from "vue";
 import MobileButton from "./MobileButton.vue";
-import { lockMobileScroll, useMobileBack } from "./overlay";
+import { lockMobileScroll, useDialogFocusTrap, useMobileBack, useVisualViewportFrame } from "./overlay";
 
 // 移动端轻量确认框：沿用移动端圆角卡片与 44px 主按钮，替代桌面居中弹窗。
 const props = defineProps({
@@ -47,6 +48,8 @@ const props = defineProps({
 const emit = defineEmits(["cancel", "confirm"]);
 
 const panelEl = ref(null);
+const { frame: viewportFrame } = useVisualViewportFrame();
+useDialogFocusTrap(panelEl, () => props.visible);
 let releaseScrollLock = null;
 
 watch(

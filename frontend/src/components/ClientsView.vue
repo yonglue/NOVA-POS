@@ -393,6 +393,8 @@ import ReceivablesView from "./ReceivablesView.vue";
 import { apiFetch, readApiError } from "../utils/api";
 import { filterByFuzzySearch } from "../utils/searchUtils";
 import { printStatement as printStatementDoc } from "../utils/print/statement";
+import { clientStatementPdfFilename, clientStatementPdfUrl } from "../utils/print/documentLinks";
+import { buildClientWhatsAppUrl } from "../utils/clientWhatsApp";
 import { formatMoney } from "../utils/money";
 import { clientDisplayName, clientSecondaryName } from "../utils/clientDisplay";
 import { useInventory } from "../composables/useInventory";
@@ -1019,13 +1021,13 @@ const openStatementFor = (client) => {
 const downloadStatementPdf = async () => {
   if (!currentClient.value?.id) return;
   try {
-    const res = await apiFetch(`/api/clients/${currentClient.value.id}/statement`);
+    const res = await apiFetch(clientStatementPdfUrl(currentClient.value.id));
     if (!res.ok) throw new Error("Error al descargar PDF");
     const blob = await res.blob();
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `client_statement_${currentClient.value.id}.pdf`;
+    a.download = clientStatementPdfFilename(currentClient.value);
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1039,25 +1041,12 @@ const printStatement = () => printStatementDoc();
 
 const sendWhatsApp = (client) => {
   if (!client) return;
-  let phone = (client.phone || "").replace(/[^0-9]/g, "");
-  if (!phone) {
+  const url = buildClientWhatsAppUrl(client, { lang: getLanguage() });
+  if (!url) {
     showToast(t.clients_extra.noPhone);
     return;
   }
-  if (phone.startsWith("0")) phone = "58" + phone.substring(1);
-  else if (!phone.startsWith("58")) phone = "58" + phone;
-
-  const storeName = client.store_name || client.name;
-  const debtStr = formatMoney(client.debt, { withSymbol: false });
-  const message =
-    `*Estimado(a) ${client.name},*%0A%0A` +
-    `Le saluda *NOVA POS*.%0A` +
-    `Le escribimos para recordarle su estado de cuenta actual.%0A%0A` +
-    `*Cliente:* ${storeName}%0A` +
-    `*Saldo Pendiente:* $ ${debtStr}%0A%0A` +
-    `Si ya realizó el pago, por favor ignore este mensaje.%0A%0A` +
-    `¡Muchas gracias por su preferencia!`;
-  window.open(`https://wa.me/${phone}?text=${message}`, "_blank");
+  window.open(url, "_blank");
 };
 
 /* ==================== 批量删除 ==================== */

@@ -346,6 +346,7 @@ import {
   reportCellClass,
 } from "../utils/reportFormat";
 import { apiDownload } from "../utils/download";
+import { buildReportExportUrl } from "../composables/useExports";
 import { useI18n } from "../composables/useI18n";
 import { usePagedList } from "../composables/usePagedList";
 import { usePermissions } from "../composables/usePermissions";
@@ -1099,17 +1100,18 @@ function openExportCenter() {
 async function handleExportCenter({ targets, lang: exportLang, format, startDate: exportStart, endDate: exportEnd, mode: exportMode }) {
   exportCenterVisible.value = false;
   try {
-    const params = new URLSearchParams({
-      reports: targets,
-      format,
-      lang: exportLang,
-    });
-    if (exportStart) params.set("start_date", exportStart);
-    if (exportEnd) params.set("end_date", exportEnd);
-    if (exportMode) params.set("mode", exportMode);
-    appendActiveFilters(params);
+    const filterParams = new URLSearchParams();
+    appendActiveFilters(filterParams);
     const ok = await apiDownload(
-      `/api/export/reportes?${params.toString()}`,
+      buildReportExportUrl({
+        reports: targets,
+        format,
+        lang: exportLang,
+        startDate: exportStart,
+        endDate: exportEnd,
+        mode: exportMode,
+        filters: Object.fromEntries(filterParams.entries()),
+      }),
       `TOS_Reportes_Seleccion.${format}`,
     );
     if (ok) showToast(text.value.exportStarted, "success");
@@ -1121,21 +1123,25 @@ async function handleExportCenter({ targets, lang: exportLang, format, startDate
 async function downloadReport(section, exportLang, format) {
   try {
     const exportSection = section === "cartera" ? dataSection.value : section;
-    const params = new URLSearchParams({
-      section: exportSection,
-      format,
-      lang: exportLang,
-    });
-    if (startDate.value) params.set("start_date", startDate.value);
-    if (endDate.value) params.set("end_date", endDate.value);
-    if (exportSection !== "all" && search.value.trim()) params.set("q", search.value.trim());
-    if (section === currentSection.value) appendActiveFilters(params);
-    if (section === currentSection.value && isAnalysisSection.value && currentReport.value && !isDetailReport.value) {
-      params.set("report", currentReport.value);
-      if (currentMode.value) params.set("mode", currentMode.value);
-    }
+    const filterParams = new URLSearchParams();
+    if (section === currentSection.value) appendActiveFilters(filterParams);
+    const isAnalysisExport =
+      section === currentSection.value &&
+      isAnalysisSection.value &&
+      currentReport.value &&
+      !isDetailReport.value;
     const ok = await apiDownload(
-      `/api/export/reportes?${params.toString()}`,
+      buildReportExportUrl({
+        section: exportSection,
+        format,
+        lang: exportLang,
+        startDate: startDate.value,
+        endDate: endDate.value,
+        q: exportSection !== "all" ? search.value.trim() : "",
+        filters: Object.fromEntries(filterParams.entries()),
+        report: isAnalysisExport ? currentReport.value : "",
+        mode: isAnalysisExport ? currentMode.value : "",
+      }),
       `TOS_Reporte_${exportSection}.${format}`,
     );
     if (ok) showToast(text.value.exportStarted, "success");

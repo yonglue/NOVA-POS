@@ -18,7 +18,7 @@ const props = defineProps({
   // button 普通按钮 / a 链接（href、target 等透传）
   tag: { type: String, default: "button" },
   ariaLabel: { type: String, required: true },
-  // plain 无底色 / accent 主色淡底 / success 成功淡底 / solid 主色实底
+  // plain 无底色 / outline 描边白底胶囊 / accent 主色淡底 / success 成功淡底 / solid 主色实底
   tone: { type: String, default: "plain" },
   disabled: { type: Boolean, default: false },
 });
@@ -31,6 +31,8 @@ const toneClass = computed(() => {
       return "bg-success/10 text-success";
     case "solid":
       return "bg-accent text-white";
+    case "outline":
+      return "border border-line bg-surface text-primary shadow-xs hover:bg-surface-muted";
     case "overlay":
       return "border border-white/15 bg-black/45 text-white shadow-lg backdrop-blur-sm hover:bg-black/55";
     default:
