@@ -109,7 +109,7 @@
         <span class="text-[11px] text-muted font-mono">{{ tExt.chartRange }}</span>
       </div>
       <div class="h-72 w-full">
-        <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" />
+        <TrendChart :dates="chartData.dates" :amounts="chartData.amounts" :aria-label="tExt.chartTitle" />
       </div>
     </div>
 

@@ -120,7 +120,20 @@
         >
           <span></span> {{ tExt.chartTrendTitle }}
         </h3>
-        <div v-if="hasTrendData" ref="trendChartRef" class="w-full h-72"></div>
+        <div v-if="hasTrendData" class="w-full h-72">
+          <FinancialTrendChart
+            :dates="trendChartData.dates"
+            :revenue="trendChartData.revenue"
+            :profit="trendChartData.profit"
+            :revenue-label="tExt.chartRevenue"
+            :profit-label="tExt.chartProfit"
+            :amount-label="tExt.chartAmount"
+            :format-value="formatChartValue"
+            :empty-label="tExt.emptyData"
+            :aria-label="tExt.chartTrendTitle"
+            :colors="chartColors"
+          />
+        </div>
         <div v-else class="flex h-72 items-center justify-center">
           <AppEmptyState :icon="TrendingUp" :title="tExt.emptyData" />
         </div>
@@ -136,7 +149,17 @@
             <span></span> {{ tExt.paymentBreakdown }}
           </h3>
         </div>
-        <div v-if="hasPaymentData" ref="pieChartRef" class="w-full h-72"></div>
+        <div v-if="hasPaymentData" class="w-full h-72">
+          <DonutChart
+            :data="paymentChartData"
+            :palette="piePalette"
+            :text-color="chartColors.textColor"
+            :surface-color="chartColors.pieBorderColor"
+            :tooltip-bg="chartColors.tooltipBg"
+            :format-value="formatChartValue"
+            :aria-label="tExt.paymentBreakdown"
+          />
+        </div>
         <div v-if="!hasPaymentData" class="flex h-72 items-center justify-center">
           <AppEmptyState :icon="PieChartIcon" :title="tExt.emptyData" />
         </div>
@@ -228,20 +251,6 @@
 </template>
 
 <script setup>
-
-
-import * as echarts from "echarts/core";
-import { BarChart, LineChart, PieChart } from "echarts/charts";
-import { TooltipComponent, GridComponent, LegendComponent } from "echarts/components";
-import { CanvasRenderer } from "echarts/renderers";
-echarts.use([
-  BarChart, LineChart, PieChart, 
-  TooltipComponent, GridComponent, LegendComponent, 
-  CanvasRenderer
-]);
-
-
-
 import {
   TrendingUp,
   ClipboardList,
@@ -255,12 +264,11 @@ import {
 } from "lucide-vue-next";
 import AppButton from "./ui/AppButton.vue";
 import AppEmptyState from "./ui/AppEmptyState.vue";
+import FinancialTrendChart from "./charts/FinancialTrendChart.vue";
+import DonutChart from "./charts/DonutChart.vue";
 
-
-import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
+import { ref, onMounted, computed, watch, nextTick } from "vue";
 import { keepPreviousData, useQuery } from "@tanstack/vue-query";
-
-// 按需引入 ECharts 核心模块
 
 
 import { localize, localizeTemplate, getLanguage } from "../composables/useI18n";
@@ -636,18 +644,35 @@ const {
   items: paginatedAuditList,
 } = usePagedList(dailyAuditList, { pageSize: 20 });
 
-// ==================== ECharts 图表逻辑 ====================
-const trendChartRef = ref(null);
-const pieChartRef = ref(null);
-let trendChartInstance = null;
-let pieChartInstance = null;
+// ==================== 轻量 SVG 图表逻辑 ====================
+const trendChartData = computed(() => {
+  const dateMap = {};
+  dailyAuditList.value.forEach((o) => {
+    const d = String(o.date || "").substring(0, 10);
+    if (!d) return;
+    if (!dateMap[d]) dateMap[d] = { rev: 0, profit: 0 };
+    dateMap[d].rev += Number(o.revenue_usd || 0);
+    dateMap[d].profit += Number(o.profit_usd || 0);
+  });
+  const sortedDates = Object.keys(dateMap).sort().slice(-15);
+  return {
+    dates: sortedDates,
+    revenue: sortedDates.map((d) => dateMap[d].rev),
+    profit: costIncomplete.value
+      ? sortedDates.map(() => null)
+      : sortedDates.map((d) => dateMap[d].profit),
+  };
+});
 
-const renderCharts = () => {
-  renderTrendChart();
-  renderPieChart();
-};
+const paymentChartData = computed(() =>
+  paymentBreakdown.value
+    .map((item) => ({
+      value: Number(item.amount_usd || 0),
+      name: getPaymentMethodLabel(item.method),
+    }))
+    .filter((item) => item.value > 0),
+);
 
-// 读取 CSS 语义令牌供 ECharts 画布渲染使用（明暗主题切换后自动取新值）
 const readCssToken = (name, fallback) => {
   if (typeof window === "undefined") return fallback;
   const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -669,229 +694,34 @@ const getChartColors = () => {
   };
 };
 
-const renderTrendChart = () => {
-  if (!hasTrendData.value) {
-    if (trendChartInstance) {
-      trendChartInstance.dispose();
-      trendChartInstance = null;
-    }
-    return;
-  }
-  if (!trendChartRef.value) return;
-  if (!trendChartInstance) {
-    trendChartInstance = echarts.init(trendChartRef.value);
-  }
-
-  const dateMap = {};
-  dailyAuditList.value.forEach((o) => {
-    const d = o.date.substring(0, 10);
-    if (!dateMap[d]) dateMap[d] = { rev: 0, profit: 0 };
-    dateMap[d].rev += Number(o.revenue_usd);
-    dateMap[d].profit += Number(o.profit_usd);
-  });
-
-  const sortedDates = Object.keys(dateMap).sort().slice(-15);
-  const revData = sortedDates.map((d) => dateMap[d].rev);
-  const profitData = costIncomplete.value
-    ? sortedDates.map(() => null)
-    : sortedDates.map((d) => dateMap[d].profit);
-  const colors = getChartColors();
-
-  const option = {
-    tooltip: {
-      trigger: "axis",
-      confine: true,
-      appendToBody: true,
-      axisPointer: { type: "shadow" },
-      backgroundColor: colors.tooltipBg,
-      textStyle: { color: "#fff", fontSize: 12 },
-      formatter: function (params) {
-        if (!params || params.length === 0) return tExt.value.emptyData;
-        let res = params[0].axisValue + "<br/>";
-        params.forEach((item) => {
-          res += `${item.marker} ${item.seriesName}: $${formatMoney(item.value, { withSymbol: false })}<br/>`;
-        });
-        return res;
-      },
-    },
-    legend: {
-      data: [tExt.value.chartRevenue, tExt.value.chartProfit],
-      bottom: 0,
-      icon: "roundRect",
-      textStyle: { color: colors.textColor, fontSize: 11, fontWeight: "bold" },
-    },
-    grid: {
-      left: "3%",
-      right: "4%",
-      bottom: "15%",
-      top: "10%",
-      outerBoundsMode: "same",
-      outerBoundsContain: "axisLabel",
-    },
-    xAxis: {
-      type: "category",
-      data: sortedDates,
-      axisLine: { lineStyle: { color: colors.axisLineColor } },
-      axisLabel: {
-        color: colors.textColor,
-        fontSize: 10,
-        fontFamily: "monospace",
-      },
-    },
-    yAxis: {
-      type: "value",
-      name: tExt.value.chartAmount,
-      nameTextStyle: { color: colors.textColor, fontSize: 10, align: "left" },
-      axisLabel: {
-        color: colors.textColor,
-        fontSize: 10,
-        fontFamily: "monospace",
-      },
-      splitLine: {
-        lineStyle: { type: "dashed", color: colors.splitLineColor },
-      },
-    },
-    series: [
-      {
-        name: tExt.value.chartRevenue,
-        type: "bar",
-        barWidth: "30%",
-        itemStyle: { color: colors.accentColor, borderRadius: [4, 4, 0, 0] },
-        data: revData,
-        emphasis: {
-          focus: "series",
-          itemStyle: { shadowBlur: 10, shadowColor: "rgba(59,130,246,0.5)" },
-        },
-      },
-      {
-        name: tExt.value.chartProfit,
-        type: "line",
-        smooth: true,
-        symbol: "circle",
-        symbolSize: 6,
-        itemStyle: { color: colors.successColor },
-        lineStyle: { width: 3, color: colors.successColor },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: "rgba(16, 185, 129, 0.2)" },
-            { offset: 1, color: "rgba(16, 185, 129, 0)" },
-          ]),
-        },
-        data: profitData,
-        emphasis: { focus: "series", scale: 1.5 },
-      },
-    ],
-  };
-  trendChartInstance.setOption(option);
+const chartColors = ref(getChartColors());
+const refreshChartColors = () => {
+  chartColors.value = getChartColors();
 };
 
-const renderPieChart = () => {
-  if (!hasPaymentData.value) {
-    if (pieChartInstance) {
-      pieChartInstance.dispose();
-      pieChartInstance = null;
-    }
-    return;
-  }
-  if (!pieChartRef.value) return;
-  if (!pieChartInstance) {
-    pieChartInstance = echarts.init(pieChartRef.value);
-  }
-
-  const data = paymentBreakdown.value
-    .map((item) => ({
-      value: Number(item.amount_usd || 0),
-      name: getPaymentMethodLabel(item.method),
-    }))
-    .filter((item) => item.value > 0);
-
-  const colors = getChartColors();
-
-  const option = {
-    tooltip: {
-      trigger: "item",
-      confine: true,
-      appendToBody: true,
-      backgroundColor: colors.tooltipBg,
-      textStyle: { color: "#fff", fontSize: 12 },
-      formatter: function (params) {
-        if (params.name === tExt.value.emptyData) return tExt.value.emptyData;
-        return `${params.marker} ${params.name}<br/>$${formatMoney(params.value, { withSymbol: false })} (${params.percent}%)`;
-      },
-    },
-    legend: {
-      orient: "vertical",
-      right: "5%",
-      top: "center",
-      icon: "circle",
-      textStyle: { color: colors.textColor, fontSize: 11, fontWeight: "bold" },
-    },
-    color: [colors.accentColor, colors.successColor, colors.warningColor, colors.dangerColor, "#8b5cf6", "#6366f1", "#14b8a6", "#a855f7", colors.textColor],
-    series: [
-      {
-        name: tExt.value.paymentBreakdown,
-        type: "pie",
-        radius: ["40%", "70%"],
-        center: ["35%", "50%"],
-        avoidLabelOverlap: false,
-        itemStyle: {
-          borderRadius: 6,
-          borderColor: colors.pieBorderColor,
-          borderWidth: 2,
-        },
-        label: { show: false },
-        labelLine: { show: false },
-        data: data,
-        emphasis: {
-          itemStyle: {
-            shadowBlur: 10,
-            shadowOffsetX: 0,
-            shadowColor: "rgba(0, 0, 0, 0.5)",
-          },
-        },
-      },
-    ],
-  };
-  pieChartInstance.setOption(option, true);
-};
-
-// 监听数据变化、语言变化和主题变化，重新渲染图表
-watch(
-  [dailyAuditList, paymentBreakdown, isDark],
-  () => {
-    nextTick(() => {
-      renderCharts();
-    });
-  },
-  { deep: true },
-);
-
-const handleResize = () => {
-  if (trendChartInstance) trendChartInstance.resize();
-  if (pieChartInstance) pieChartInstance.resize();
-};
-
-let resizeObserver = null;
-
-onMounted(() => {
-  nextTick(() => {
-    renderCharts();
-    if (trendChartRef.value) {
-      resizeObserver = new ResizeObserver(() => {
-        handleResize();
-      });
-      resizeObserver.observe(trendChartRef.value);
-    }
-  });
-
-  window.addEventListener("resize", handleResize);
+const piePalette = computed(() => {
+  const colors = chartColors.value;
+  return [
+    colors.accentColor,
+    colors.successColor,
+    colors.warningColor,
+    colors.dangerColor,
+    "#8b5cf6",
+    "#6366f1",
+    "#14b8a6",
+    "#a855f7",
+    colors.textColor,
+  ];
 });
 
-onUnmounted(() => {
-  window.removeEventListener("resize", handleResize);
-  if (resizeObserver) resizeObserver.disconnect();
-  if (trendChartInstance) trendChartInstance.dispose();
-  if (pieChartInstance) pieChartInstance.dispose();
+const formatChartValue = (value) => formatMoney(value, { withSymbol: false });
+
+watch(isDark, () => {
+  nextTick(refreshChartColors);
+});
+
+onMounted(() => {
+  nextTick(refreshChartColors);
 });
 
 const confirmFinancialExport = ({ lang, format }) => {
