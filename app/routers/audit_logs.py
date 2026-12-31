@@ -156,7 +156,8 @@ def sample_spot_checks(
 ):
     """随机抽样本期订单/班次供审计复核；使用数据库随机排序，不按固定序号抽。"""
     now_ve = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
-    cutoff = (now_ve - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+    cutoff_dt = now_ve - timedelta(days=days)
+    cutoff = cutoff_dt.strftime("%Y-%m-%d %H:%M:%S")
     if target_type == "SHIFT":
         rows = session.exec(
             select(CashRegisterSession)
@@ -168,7 +169,7 @@ def sample_spot_checks(
     else:
         rows = session.exec(
             select(Order)
-            .where(Order.created_at >= cutoff)
+            .where(Order.created_at >= cutoff_dt)
             .order_by(func.random())
             .limit(count)
         ).all()

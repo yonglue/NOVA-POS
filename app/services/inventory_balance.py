@@ -14,6 +14,8 @@ from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import func
+from sqlalchemy.dialects import postgresql as pg_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlmodel import Session, select
 
 from app.models import InventoryBalance, Ledger, Product, Store, VENEZUELA_TZ, Warehouse
@@ -40,63 +42,103 @@ def _dec(value) -> Decimal:
         return Decimal("0.0000")
 
 
+def _insert_default_row(session: Session, model, values: dict) -> None:
+    """按 code 幂等插入默认上下文行，并发冲突由数据库 ON CONFLICT 吃掉。"""
+    table = model.__table__
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        stmt = pg_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["code"]
+        )
+    elif dialect == "sqlite":
+        stmt = sqlite_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["code"]
+        )
+    else:
+        if session.exec(select(model).where(model.code == values["code"])).first() is None:
+            session.add(model(**values))
+    if dialect in ("postgresql", "sqlite"):
+        session.execute(stmt)
+    session.flush()
+
+
 def ensure_default_context(session: Session) -> tuple[Store, Warehouse, Ledger]:
     """幂等补齐默认账套 / 门店 / 门店仓，并建立绑定关系。"""
     store_ledger = session.exec(
         select(Ledger).where(Ledger.code == DEFAULT_STORE_LEDGER_CODE)
     ).first()
     if store_ledger is None:
-        store_ledger = Ledger(
-            code=DEFAULT_STORE_LEDGER_CODE,
-            name="Cuenta Tienda Principal",
-            kind="STORE",
-            is_active=True,
-            created_at=_now_str(),
+        _insert_default_row(
+            session,
+            Ledger,
+            {
+                "code": DEFAULT_STORE_LEDGER_CODE,
+                "name": "Cuenta Tienda Principal",
+                "kind": "STORE",
+                "is_active": True,
+                "created_at": _now_str(),
+            },
         )
-        session.add(store_ledger)
-        session.flush()
+        store_ledger = session.exec(
+            select(Ledger).where(Ledger.code == DEFAULT_STORE_LEDGER_CODE)
+        ).first()
 
     hq_ledger = session.exec(
         select(Ledger).where(Ledger.code == DEFAULT_HQ_LEDGER_CODE)
     ).first()
     if hq_ledger is None:
-        hq_ledger = Ledger(
-            code=DEFAULT_HQ_LEDGER_CODE,
-            name="Cuenta Casa Matriz",
-            kind="HQ",
-            is_active=True,
-            created_at=_now_str(),
+        _insert_default_row(
+            session,
+            Ledger,
+            {
+                "code": DEFAULT_HQ_LEDGER_CODE,
+                "name": "Cuenta Casa Matriz",
+                "kind": "HQ",
+                "is_active": True,
+                "created_at": _now_str(),
+            },
         )
-        session.add(hq_ledger)
-        session.flush()
 
     warehouse = session.exec(
         select(Warehouse).where(Warehouse.code == DEFAULT_WAREHOUSE_CODE)
     ).first()
     if warehouse is None:
-        warehouse = Warehouse(
-            code=DEFAULT_WAREHOUSE_CODE,
-            name=DEFAULT_WAREHOUSE_NAME,
-            kind="STORE",
-            ledger_id=store_ledger.id,
-            is_active=True,
-            created_at=_now_str(),
+        _insert_default_row(
+            session,
+            Warehouse,
+            {
+                "code": DEFAULT_WAREHOUSE_CODE,
+                "name": DEFAULT_WAREHOUSE_NAME,
+                "kind": "STORE",
+                "ledger_id": store_ledger.id,
+                "transit_target_warehouse_id": None,
+                "is_active": True,
+                "created_at": _now_str(),
+            },
         )
-        session.add(warehouse)
-        session.flush()
+        warehouse = session.exec(
+            select(Warehouse).where(Warehouse.code == DEFAULT_WAREHOUSE_CODE)
+        ).first()
 
     store = session.exec(select(Store).where(Store.code == DEFAULT_STORE_CODE)).first()
     if store is None:
-        store = Store(
-            code=DEFAULT_STORE_CODE,
-            name=DEFAULT_STORE_NAME,
-            default_warehouse_id=warehouse.id,
-            ledger_id=store_ledger.id,
-            is_active=True,
-            created_at=_now_str(),
+        _insert_default_row(
+            session,
+            Store,
+            {
+                "code": DEFAULT_STORE_CODE,
+                "name": DEFAULT_STORE_NAME,
+                "rif": "",
+                "address": "",
+                "phone": "",
+                "logo": "",
+                "default_warehouse_id": warehouse.id,
+                "ledger_id": store_ledger.id,
+                "is_active": True,
+                "created_at": _now_str(),
+            },
         )
-        session.add(store)
-        session.flush()
+        store = session.exec(select(Store).where(Store.code == DEFAULT_STORE_CODE)).first()
     elif store.default_warehouse_id is None:
         store.default_warehouse_id = warehouse.id
         if store.ledger_id is None:

@@ -1,5 +1,7 @@
+from sqlalchemy.dialects import postgresql as pg_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.exc import IntegrityError
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from app.config import IS_MIRROR
 from app.models import SystemSettings
@@ -67,29 +69,66 @@ def get_client_credit_control_enabled(session: Session = None) -> bool:
         return True
 
 
+def _insert_default_settings(session: Session) -> bool:
+    """幂等插入默认配置行，不提交当前事务；返回是否由本次插入。"""
+    table = SystemSettings.__table__
+    default = SystemSettings(id=1)
+    values = {
+        column.name: getattr(default, column.name)
+        for column in table.columns
+        if column.name != "id"
+    }
+    values["id"] = 1
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        stmt = pg_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["id"]
+        )
+    elif dialect == "sqlite":
+        stmt = sqlite_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["id"]
+        )
+    else:
+        if session.get(SystemSettings, 1) is None:
+            session.add(default)
+            session.flush()
+            return True
+        return False
+    result = session.execute(stmt)
+    session.flush()
+    return bool(result.rowcount)
+
+
+def _get_or_create_settings(session: Session) -> tuple[SystemSettings, bool]:
+    settings = session.get(SystemSettings, 1)
+    if settings:
+        return settings, False
+    if IS_MIRROR:
+        # 镜像库只读，绝不能为读配置而补默认行。
+        return SystemSettings(id=1), False
+    created = _insert_default_settings(session)
+    settings = session.get(SystemSettings, 1)
+    if settings is None:
+        settings = session.exec(
+            select(SystemSettings).where(SystemSettings.id == 1)
+        ).first()
+    if settings is None:
+        raise IntegrityError("SystemSettings default row unavailable", None, None)
+    return settings, created
+
+
 def get_system_settings(session: Session = None) -> SystemSettings:
     """获取系统配置，如果没有则初始化默认配置（单行表）。
 
     首次初始化可能被多个请求同时触发：插入方在 UNIQUE(id=1) 上竞争，
-    输的一方回滚后重新读取赢家写入的行，而不是把 500 抛给业务接口。
+    输的一方不抛 500；且绝不在外部传入事务中 commit，避免提前释放业务锁。
     """
     if session is not None:
-        settings = session.get(SystemSettings, 1)
-        if not settings:
-            if IS_MIRROR:
-                # 镜像库只读，绝不能为读配置而补默认行。
-                return SystemSettings(id=1)
-            settings = SystemSettings(id=1)
-            session.add(settings)
-            try:
-                session.commit()
-                session.refresh(settings)
-            except IntegrityError:
-                session.rollback()
-                settings = session.get(SystemSettings, 1)
-                if settings is None:
-                    raise
+        settings, _created = _get_or_create_settings(session)
         return settings
-    else:
-        with Session(engine) as new_session:
-            return get_system_settings(new_session)
+    with Session(engine) as new_session:
+        settings, created = _get_or_create_settings(new_session)
+        if created:
+            new_session.commit()
+            new_session.refresh(settings)
+        return settings
