@@ -152,6 +152,8 @@ class ReceivePurchaseOrderItem(BaseModel):
 class ReceivePurchaseOrderRequest(BaseModel):
     # 兼容旧调用：POST body 为 {} 或缺省 items 时按“收剩余全部”处理。
     items: List[ReceivePurchaseOrderItem] = Field(default_factory=list)
+    # 入库仓：门店仓 / 总部仓 / 区域仓；不传时用采购单默认仓（再退默认 W-S01）。
+    warehouse_id: Optional[int] = None
     notes: Optional[str] = Field(default=None, max_length=1000)
     # 采购价异常：前端确认后传 true；超过管理员红线时还需 approval_pin。
     confirm_price_anomaly: bool = False

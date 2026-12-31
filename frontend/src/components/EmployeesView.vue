@@ -132,6 +132,67 @@
             {{ $tv('La cuenta de sistema es opcional: puede vincularse después o quedar solo como ficha de nómina.') }}
           </p>
         </FormSection>
+
+        <FormSection v-if="canManageUsers" :icon="Building2" :title="$tv('Tiendas autorizadas')" class="xl:col-span-2">
+          <p v-if="!form.user_id" class="text-[11px] leading-relaxed text-muted">
+            {{ $tv('Vincule una cuenta de sistema para asignar tiendas autorizadas.') }}
+          </p>
+          <template v-else>
+            <div class="space-y-2">
+              <div
+                v-for="store in stores"
+                :key="store.id"
+                class="rounded-lg border px-3 py-2 transition-colors"
+                :class="assignedStoreIds.includes(store.id) ? 'border-accent bg-accent/5' : 'border-line bg-surface-raised'"
+              >
+                <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold text-secondary">
+                  <input v-model="assignedStoreIds" type="checkbox" :value="store.id" class="shrink-0" @change="syncStoreDrafts" />
+                  <span class="font-mono">{{ store.code }}</span>
+                  <span>{{ store.name }}</span>
+                </label>
+                <div v-if="assignedStoreIds.includes(store.id) && storeDrafts[store.id]" class="mt-2 space-y-2 pl-6">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-semibold text-muted">{{ $tv('Rol en esta tienda') }}</span>
+                    <BaseSelect
+                      v-model="storeDrafts[store.id].role"
+                      :options="storeRoleOptions"
+                      :placeholder="$tv('Igual que la cuenta')"
+                      size="sm"
+                      clearable
+                      class="min-w-[180px]"
+                      @change="storeDrafts[store.id].roleTouched = true"
+                    />
+                  </div>
+                  <details class="text-[11px]">
+                    <summary class="cursor-pointer font-semibold text-muted">
+                      {{ $tv('Permisos en esta tienda') }} ({{ (storeDrafts[store.id].permissions || []).length }})
+                    </summary>
+                    <div class="mt-2 space-y-2 rounded-md border border-line bg-surface p-2">
+                      <div v-for="group in permissionGroups" :key="group.title">
+                        <p class="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted">{{ group.title }}</p>
+                        <div class="flex flex-wrap gap-x-3 gap-y-1">
+                          <label v-for="perm in group.permissions" :key="perm.key" class="flex cursor-pointer items-center gap-1 text-secondary">
+                            <input
+                              v-model="storeDrafts[store.id].permissions"
+                              type="checkbox"
+                              :value="perm.key"
+                              class="shrink-0"
+                              @change="storeDrafts[store.id].permTouched = true"
+                            />
+                            <span>{{ perm.label }}</span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              </div>
+            </div>
+            <p class="mt-2 text-[11px] leading-relaxed text-muted">
+              {{ $tv('Sin tiendas marcadas, el usuario solo podrá operar la tienda principal S01.') }}
+            </p>
+          </template>
+        </FormSection>
       </div>
 
       <template #footer>
@@ -161,17 +222,18 @@
 </template>
 
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import BaseTable from "./ui/BaseTable.vue";
 import BaseInput from "./ui/BaseInput.vue";
 import BaseSelect from "./ui/BaseSelect.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import AppButton from "./ui/AppButton.vue";
 import FormSection from "./ui/FormSection.vue";
-import { Briefcase, Pencil, Phone, User, Users, UserPlus } from "lucide-vue-next";
+import { Briefcase, Building2, Pencil, Phone, User, Users, UserPlus } from "lucide-vue-next";
 import { useI18n, localize } from "../composables/useI18n";
 import { useNotifications } from "../composables/useNotifications";
 import { apiFetch, readApiError } from "../utils/api";
+import { buildPermissionGroups, buildRoleOptions } from "./usersConfig";
 
 const props = defineProps({
   canManage: { type: Boolean, default: false },
@@ -187,6 +249,29 @@ const staffUsers = ref([]);
 const editVisible = ref(false);
 const editing = ref(null);
 const saving = ref(false);
+const stores = ref([]);
+const assignedStoreIds = ref([]);
+const storeDrafts = ref({});
+const storeRoleOptions = computed(() => buildRoleOptions());
+const permissionGroups = computed(() => buildPermissionGroups(t));
+
+const ensureStoreDraft = (storeId) => {
+  if (!storeDrafts.value[storeId]) {
+    storeDrafts.value[storeId] = {
+      role: "",
+      permissions: [],
+      roleTouched: false,
+      permTouched: false,
+    };
+  }
+  return storeDrafts.value[storeId];
+};
+
+const syncStoreDrafts = () => {
+  assignedStoreIds.value.forEach((id) => ensureStoreDraft(id));
+};
+
+watch(assignedStoreIds, syncStoreDrafts, { deep: true });
 
 const columns = computed(() => [
   { key: "employee", label: localize("Empleado / Código"), headerClass: "px-3", cellClass: "px-3" },
@@ -303,6 +388,7 @@ const openCreate = () => {
     user_id: "",
     notes: "",
   };
+  assignedStoreIds.value = [];
   editVisible.value = true;
 };
 
@@ -326,6 +412,46 @@ const openEdit = (row) => {
     notes: row.notes || "",
   };
   editVisible.value = true;
+  loadStoreAccess(row);
+};
+
+const fetchStores = async () => {
+  try {
+    const res = await apiFetch("/api/stores", { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    stores.value = data.items || [];
+  } catch {
+    stores.value = [];
+  }
+};
+
+const loadStoreAccess = async (row) => {
+  assignedStoreIds.value = [];
+  storeDrafts.value = {};
+  if (!props.canManageUsers || !row?.id || !row?.user_id) return;
+  try {
+    const res = await apiFetch(`/api/employees/${row.id}/stores`, { silent: true });
+    if (!res.ok) return;
+    const data = await res.json();
+    const nextDrafts = {};
+    (data.stores || []).forEach((st) => {
+      if (st.assigned) {
+        nextDrafts[st.id] = {
+          role: st.role || "",
+          permissions: Array.isArray(st.permissions) ? [...st.permissions] : [],
+          roleTouched: false,
+          permTouched: false,
+        };
+      }
+    });
+    storeDrafts.value = nextDrafts;
+    assignedStoreIds.value = Array.isArray(data.store_ids) ? [...data.store_ids] : [];
+    syncStoreDrafts();
+  } catch {
+    assignedStoreIds.value = [];
+    storeDrafts.value = {};
+  }
 };
 
 const saveEmployee = async () => {
@@ -348,6 +474,21 @@ const saveEmployee = async () => {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(await readApiError(res));
+    const saved = await res.json().catch(() => null);
+    if (props.canManageUsers && saved?.id && saved?.user_id) {
+      const grants = assignedStoreIds.value.map((id) => {
+        const d = ensureStoreDraft(id);
+        const grant = { store_id: id };
+        if (d.roleTouched && d.role) grant.role = d.role;
+        if (d.permTouched) grant.permissions = [...(d.permissions || [])];
+        return grant;
+      });
+      const storesRes = await apiFetch(`/api/employees/${saved.id}/stores`, {
+        method: "PUT",
+        body: JSON.stringify({ store_ids: assignedStoreIds.value, stores: grants }),
+      });
+      if (!storesRes.ok) throw new Error(await readApiError(storesRes));
+    }
     editVisible.value = false;
     await fetchEmployees();
     emit("changed");
@@ -358,6 +499,8 @@ const saveEmployee = async () => {
     saving.value = false;
   }
 };
+
+onMounted(fetchStores);
 
 const removeEmployee = async () => {
   if (!editing.value || saving.value) return;

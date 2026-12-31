@@ -20,6 +20,12 @@ from app.services.sync_state import read_sync_state
 router = APIRouter(tags=["capabilities"])
 
 
+def _entitlements_snapshot() -> dict:
+    from app.services import entitlements
+
+    return entitlements.status_fields()
+
+
 def _cash_control_mode(session: Session) -> str:
     """只读读取管控模式；镜像库只做 SELECT，无记录/未迁移回退 strict。"""
     try:
@@ -61,6 +67,7 @@ def get_capabilities(session: Session = Depends(get_session)):
             "version": __version__,
             "cash_control_mode": cash_control_mode,
             "client_credit_control_enabled": client_credit_control_enabled,
+            "entitlements": _entitlements_snapshot(),
         }
 
     now = datetime.now(timezone.utc).isoformat()
@@ -76,4 +83,5 @@ def get_capabilities(session: Session = Depends(get_session)):
         "version": __version__,
         "cash_control_mode": cash_control_mode,
         "client_credit_control_enabled": client_credit_control_enabled,
+        "entitlements": _entitlements_snapshot(),
     }

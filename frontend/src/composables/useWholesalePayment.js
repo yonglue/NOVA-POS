@@ -10,6 +10,7 @@ import { formatMoney, toMoney } from "../utils/money";
 /** 批发收银台当场收款面板：收款拆分、汇率、币种、键盘快捷键与金额自适应。 */
 export function useWholesalePayment({
   getBcvRate,
+  resolveLiveRate,
   totalUsd,
   getSubmitting,
   onConfirmPayment,
@@ -186,7 +187,11 @@ export function useWholesalePayment({
       const res = await apiFetch("/api/settings/bcv-rate");
       if (res.ok) {
         const data = await res.json();
-        const rate = Number(data.rate) || 0;
+        const globalRate = Number(data.rate) || 0;
+        const rate =
+          typeof resolveLiveRate === "function"
+            ? Number(resolveLiveRate(globalRate)) || 0
+            : globalRate;
         if (rate > 0 && !data.stale) {
           if (Math.abs(rate - payRate.value) > 0.0001) {
             livePayRate.value = rate;

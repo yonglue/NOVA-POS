@@ -41,12 +41,22 @@
         class="absolute inset-0 overflow-y-auto pb-[calc(68px+env(safe-area-inset-bottom))]"
         @scroll.passive="handleScroll"
       >
+        <!-- 全部门店模式只读：库存页放开全司低库存与跨仓调拨，其余模块需先选具体门店 -->
+        <div v-if="allStoresMode && !['home', 'products'].includes(activeTab)" class="px-4 py-10 text-center" data-testid="mobile-all-stores-gate">
+          <div class="mx-auto max-w-xs rounded-xl border border-line bg-surface p-5 shadow-sm">
+            <p class="text-sm font-bold text-primary">{{ $tv("Vista consolidada de casa matriz") }}</p>
+            <p class="mt-1 text-xs leading-relaxed text-muted">{{ $tv("Selecciona una tienda en Inicio para operar esta sección") }}</p>
+            <MobileButton variant="primary" size="md" class="mt-3" block @click="goHomeToPickStore">
+              {{ $tv("Ir a Inicio") }}
+            </MobileButton>
+          </div>
+        </div>
         <!-- 页面容器必须是单根元素；子页面可能含 Teleport 多根节点，因此加一层壳 -->
-        <div v-if="currentView" class="min-h-full">
+        <div v-else-if="currentView" class="min-h-full">
           <KeepAlive :max="6">
             <component
               :is="currentView"
-              :key="activeTab"
+              :key="`${activeTab}:${storeEpoch}`"
               ref="currentViewRef"
               v-bind="currentViewBindings"
             />
@@ -119,6 +129,8 @@ import { isPosOnlyOperator } from "../utils/operatorScope";
 import { usePlugins } from "../composables/usePlugins";
 
 import MobileDashboardView from "./MobileDashboardView.vue";
+import MobileButton from "./ui/MobileButton.vue";
+import { syncStoreSelection, useStoreContext } from "../composables/useStoreContext";
 
 // 首屏默认进入 Inicio；其余 Tab 与离线详情弹层按需懒加载，减轻弱网首屏包体积
 const MobileProductsView = defineAsyncComponent(() => import("./MobileProductsView.vue"));
@@ -356,6 +368,14 @@ onUnmounted(() => {
   window.removeEventListener('switch-mobile-tab', handleSwitchTab);
 });
 
+onMounted(() => {
+  window.addEventListener('mobile-store-changed', handleStoreChanged);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('mobile-store-changed', handleStoreChanged);
+});
+
 const { getMobileTabs } = usePlugins();
 const TAB_ALIASES = {
   orders: "transactions",
@@ -370,6 +390,16 @@ const readInitialTabFromUrl = () => {
 };
 const activeTab = ref(readInitialTabFromUrl());
 const targetStockFilter = ref(null);
+const storeEpoch = ref(0);
+const { allStoresMode } = useStoreContext();
+const handleStoreChanged = () => {
+  syncStoreSelection();
+  if (allStoresMode.value && activeTab.value !== "home") activeTab.value = "home";
+  storeEpoch.value += 1;
+};
+const goHomeToPickStore = () => {
+  activeTab.value = "home";
+};
 
 // 非首页 Tab 占一条返回栈：系统返回键/浏览器返回先回首页，而不是直接退出应用。
 // 覆盖我的页（Mi Perfil），由这里统一处理，其他 Tab 与弹层按顺序共用同一套标记。

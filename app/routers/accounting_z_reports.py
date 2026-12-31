@@ -50,6 +50,7 @@ def list_accounting_terminals(
                 "id": terminal.id,
                 "code": terminal.code,
                 "name": terminal.name,
+                "store_id": terminal.store_id,
                 "is_default": terminal.is_default,
                 "enabled": terminal.enabled,
                 "status": terminal.status,

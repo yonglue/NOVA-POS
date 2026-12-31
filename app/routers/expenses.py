@@ -5,7 +5,7 @@ import os
 from uuid import uuid4
 from datetime import datetime, timezone
 import unicodedata
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from app.i18n import t
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select, desc
@@ -153,6 +153,7 @@ def get_expenses(
     start_date: Optional[str] = Query(None, description="起始日期 YYYY-MM-DD"),
     end_date: Optional[str] = Query(None, description="结束日期 YYYY-MM-DD（含当天）"),
     include_voided: bool = Query(False, description="包含已作废（默认只看有效）"),
+    store_id: Optional[int] = Query(None, description="按门店过滤"),
     limit: int = Query(500, ge=1, le=5000, description="单页条数"),
     offset: int = Query(0, ge=0, description="分页偏移"),
     session: Session = Depends(get_session),
@@ -173,6 +174,8 @@ def get_expenses(
         query = query.where(Expense.expense_date >= start_date)
     if end_date:
         query = query.where(Expense.expense_date <= end_date)
+    if store_id:
+        query = query.where(Expense.store_id == store_id)
         
     return session.exec(query.offset(offset).limit(limit)).all()
 
@@ -181,9 +184,14 @@ def get_expenses(
 def create_expense(
     payload: ExpenseCreatePayload,
     session: Session = Depends(get_session),
-    actor: Actor = Depends(expense_write_guard)
+    actor: Actor = Depends(expense_write_guard),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """新增一条日常开支"""
+    from app.services.store_context import attribution_for_store, resolve_active_store
+
+    store = resolve_active_store(session, actor=actor, requested=x_store_id)
+    store_id, ledger_id = attribution_for_store(session, store)
     _reject_salary_category(payload.category)
     data = payload.model_dump()
     data.pop("created_by", None)  # 记账人只看登录身份
@@ -203,6 +211,8 @@ def create_expense(
         # 否则任何人都能把开支记到别人名下。
         created_by=actor.username,
         shift_id=shift.id if shift else None,
+        store_id=store_id,
+        ledger_id=ledger_id,
     )
     session.add(new_expense)
 

@@ -20,8 +20,11 @@ import { pickPrice } from '../../utils/pricing';
 import {
   baseTotalUsd,
   goodsTotalUsd,
+  lineAmountCents,
   taxTotalUsd,
 } from '../../utils/pos/calc';
+import { effectiveBsRate, totalBsFromLines } from '../../utils/bsPricing';
+import { fetchJsonWithCache } from '../../offline/cache';
 import { formatMoney, toMoney } from '../../utils/money';
 import { usePermissions } from '../../composables/usePermissions';
 import { localize, localizeTemplate } from '../../composables/useI18n';
@@ -508,6 +511,40 @@ const effectiveDiscountPercent = computed(() => {
 });
 const totalUsd = computed(() => goodsTotalUsd(cartItems.value, effectiveDiscountPercent.value));
 
+// 分类级 Bs 汇率与取整：与后端 app/services/bs_pricing.py 同口径。
+const bsRules = ref({});
+fetchJsonWithCache(apiFetch, '/api/categories/bs-rules', 'category_bs_rules')
+  .then((data) => {
+    if (data && data.categories) bsRules.value = data.categories;
+  })
+  .catch(() => {});
+const categoryForRow = (row) => {
+  if (!row) return '';
+  if (row.category) return row.category;
+  const list = props.partsList || [];
+  const part =
+    (row.id != null && list.find((p) => String(p.id) === String(row.id))) ||
+    list.find(
+      (p) =>
+        p.code === row.code &&
+        String(p.brand || 'GENERAL').toUpperCase() ===
+          String(row.brand || 'GENERAL').toUpperCase(),
+    );
+  return part?.category || '';
+};
+const cartBsLines = computed(() =>
+  cartItems.value.map((item) => ({
+    usd: lineAmountCents(item, effectiveDiscountPercent.value) / 100,
+    category: categoryForRow(item),
+  })),
+);
+const cartTotalBs = computed(() =>
+  totalBsFromLines(cartBsLines.value, bsRules.value, props.bcvRate),
+);
+const effectiveRate = computed(() =>
+  effectiveBsRate(totalUsd.value, cartTotalBs.value, props.bcvRate),
+);
+
 /* ───────── 客显（第二块屏）───────── */
 // 客显窗口由父级 PosView 统一打开；这里只把 Mayor 的购物车整理成 payload。
 function displayState() {
@@ -527,8 +564,8 @@ function displayState() {
     mode: 'cart',
     items,
     totalUsd: totalUsd.value,
-    totalBs: Math.round(totalUsd.value * Number(props.bcvRate || 0) * 100) / 100,
-    bcvRate: Number(props.bcvRate || 0),
+    totalBs: cartTotalBs.value,
+    bcvRate: effectiveRate.value,
     customerName: ['Cliente general', 'Cliente General', 'Consumidor final'].includes(customerName)
       ? ''
       : customerName,
@@ -590,7 +627,13 @@ const {
   resetPayment,
   refreshBcvRate,
 } = useWholesalePayment({
-  getBcvRate: () => props.bcvRate,
+  getBcvRate: () => effectiveRate.value,
+  resolveLiveRate: (globalRate) =>
+    effectiveBsRate(
+      totalUsd.value,
+      totalBsFromLines(cartBsLines.value, bsRules.value, globalRate),
+      globalRate,
+    ),
   totalUsd,
   getSubmitting: () => submitting,
   getSubmittingRef: () => submitting,
@@ -1078,7 +1121,9 @@ const performSubmit = async (approvalPin = null, priceReason = '', pagoMovilVeri
         <div class="relative flex flex-1 min-h-0 flex-col">
           <PosCartTable
             ref="cartTableRef"
-            :bcvRate="payRate"
+            :bcvRate="bcvRate"
+            :bsRules="bsRules"
+            :getCategory="categoryForRow"
             :cartItems="cartItems"
             :partsList="partsList"
             :clientType="clientPriceTier"

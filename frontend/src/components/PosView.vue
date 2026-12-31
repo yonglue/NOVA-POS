@@ -135,6 +135,8 @@
             :partsList="partsList"
             :clientType="'Normal'"
             :bcvRate="bcvRate"
+            :bsRules="bsRules"
+            :getCategory="categoryForRow"
             :discountPercent="effectiveDiscountPercent"
             :selectedCartIndex="selectedCartIndex"
             :showDiscount="true"
@@ -167,7 +169,7 @@
           :discountPercent="effectiveDiscountPercent"
           :discountAmountUsd="discountAmountUsd"
           :totalUsd="totalUsd"
-          :bcvRate="bcvRate"
+          :bcvRate="effectiveRate"
           :hasItems="cartItems.length > 0"
               :checkoutLabel="footerCheckoutLabel"
           checkoutVariant="success"
@@ -192,7 +194,7 @@
         <PosPaymentPanel
           ref="paymentPanelRef"
           :cartItems="cartItems"
-          :bcvRate="bcvRate"
+          :bcvRate="effectiveRate"
           :rateReady="rateReady"
           :paymentSplit="paymentSplit"
           :primaryCurrency="primaryCurrency"
@@ -544,6 +546,10 @@ import { usePosCheckoutLabels } from "../composables/usePosCheckoutLabels";
 import { usePosKeyboard } from "../composables/usePosKeyboard";
 import { usePosScanAdd } from "../composables/usePosScanAdd";
 import { usePosCartTotals } from "../composables/usePosCartTotals";
+import { apiFetch } from "../utils/api";
+import { lineAmountCents } from "../utils/pos/calc";
+import { effectiveBsRate, totalBsFromLines } from "../utils/bsPricing";
+import { fetchJsonWithCache } from "../offline/cache";
 import { usePosModeSwitch } from "../composables/usePosModeSwitch";
 import { useInventory } from "../composables/useInventory";
 import {
@@ -805,6 +811,46 @@ const selectedClientDetails = computed(() => {
 // 只有 Mayor（WholesaleOrderView）才按客户档位取价。
 const isRetailSale = computed(() => true);
 
+// 分类级 Bs 汇率与取整：分类规则由后台维护，收银端取回后按行换算 Bs。
+const paymentMethodsConfig = ref([]);
+fetchJsonWithCache(apiFetch, "/api/payment-methods", "payment_methods")
+  .then((data) => {
+    paymentMethodsConfig.value = Array.isArray(data?.methods) ? data.methods : [];
+  })
+  .catch(() => {});
+const cashUsdIgtfEnabled = computed(() => {
+  const row = paymentMethodsConfig.value.find((m) => m.code === "CASH_USD");
+  return row ? row.igtf_enabled !== false : true;
+});
+
+const bsRules = ref({});
+fetchJsonWithCache(apiFetch, "/api/categories/bs-rules", "category_bs_rules")
+  .then((data) => {
+    if (data && data.categories) bsRules.value = data.categories;
+  })
+  .catch(() => {});
+
+const findPartForRow = (row) => {
+  if (!row) return null;
+  const list = props.partsList || [];
+  if (row.id != null) {
+    const byId = list.find((p) => String(p.id) === String(row.id));
+    if (byId) return byId;
+  }
+  return (
+    list.find(
+      (p) =>
+        p.code === row.code &&
+        String(p.brand || "GENERAL").toUpperCase() ===
+          String(row.brand || "GENERAL").toUpperCase(),
+    ) || null
+  );
+};
+const categoryForRow = (row) => {
+  if (!row) return "";
+  return row.category || findPartForRow(row)?.category || "";
+};
+
 const canEditDiscount = computed(() => hasPermission("pos:discount"));
 const canEditClients = computed(
   () => hasPermission("clients:manage") || hasPermission("clients:edit"),
@@ -829,6 +875,23 @@ const { systemConfig, isFiscalMode, fetchSystemSettings } = usePosSystemConfig()
 const isMayor = computed(() => props.mode === "mayor");
 const isFiscalCheckout = computed(() => Boolean(props.fiscalCheckout));
 
+// 分类规则下的 Bs 货品总额（按行换算取整求和）与本单有效 Bs 汇率：
+// 非税控单的收款/找零/小票统一用有效汇率，保证按屏幕 Bs 总额付款恰好结清；
+// 税控票保持 BCV 全局汇率（税务口径）。
+const cartBsLines = computed(() =>
+  (props.cartItems || []).map((row) => ({
+    usd: lineAmountCents(row, effectiveDiscountPercent.value) / 100,
+    category: categoryForRow(row),
+  })),
+);
+const cartTotalBs = computed(() =>
+  totalBsFromLines(cartBsLines.value, bsRules.value, props.bcvRate),
+);
+const effectiveRate = computed(() => {
+  if (isFiscalCheckout.value) return props.bcvRate;
+  return effectiveBsRate(goodsTotalUsd.value, cartTotalBs.value, props.bcvRate);
+});
+
 const {
   igtfAmountUsd,
   igtfRate,
@@ -845,10 +908,11 @@ const {
   allPaymentSplitsZero,
   applyDefaultCardSplit,
 } = usePosPayment({
-  bcvRate: computed(() => props.bcvRate),
+  bcvRate: computed(() => effectiveRate.value),
   cartItems: computed(() => props.cartItems),
   fiscalCheckout: computed(() => Boolean(props.fiscalCheckout)),
   systemConfig,
+  igtfEnabled: cashUsdIgtfEnabled,
   goodsTotalUsd,
   paymentSplit,
   primaryCurrency,
@@ -1038,6 +1102,7 @@ const { wholesaleDisplayPayload, openCustomerDisplay, celebrateOnDisplay } =
     selectedClientDetails,
     localQuoteClientName,
     showToast,
+    getBcvRate: () => effectiveRate.value,
   });
 
 const {
@@ -1183,6 +1248,7 @@ const {
   confirmAndPrint,
 } = usePosCheckoutConfirm({
   props,
+  getBcvRate: () => effectiveRate.value,
   emit,
   checkoutSuccessToast,
   autoPrintReceipt,
@@ -1227,6 +1293,7 @@ const {
 
 const { openCheckoutPanel, closeCheckoutPanel, handleCheckout } = usePosCheckoutFlow({
   props,
+  getBcvRate: () => effectiveRate.value,
   localize,
   showToast,
   fetchBcvRate,

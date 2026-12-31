@@ -10,12 +10,14 @@ from sqlalchemy import update
 from sqlmodel import Session, select
 
 from app.models import (
+    InventoryBalance,
     InventoryTransaction,
     Product,
     PurchaseOrder,
     Supplier,
     SupplierPaymentRecord,
 )
+from app.services.inventory_balance import ensure_default_context
 from tests.concurrent_helpers import run_concurrently
 
 
@@ -207,6 +209,13 @@ def test_legacy_expected_stock_omitted_edit_records_actual_ledger_delta(
             update(Product)
             .where(Product.id == part_id)
             .values(stock=Product.stock - 1)
+            .execution_options(synchronize_session=False)
+        )
+        # P1 多仓：库存真源在 inventory_balances，模拟并发出库需同步扣减仓余额。
+        db_session.exec(
+            update(InventoryBalance)
+            .where(InventoryBalance.product_id == part_id)
+            .values(qty=InventoryBalance.qty - 1)
             .execution_options(synchronize_session=False)
         )
         db_session.add(
@@ -427,6 +436,9 @@ def test_purchase_receive_same_request_id_concurrent_replays_once(
             items_json=json.dumps(items),
         )
         s.add(po)
+        # 迁移后的真实库已预置默认门店/仓库/账套；并发测试建库用 create_all，
+        # 这里补齐，避免两个并发收货线程在默认账套创建上先发生唯一约束冲突。
+        ensure_default_context(s)
         s.commit()
         s.refresh(po)
         po_id = po.id

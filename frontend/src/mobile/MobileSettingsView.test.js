@@ -16,6 +16,7 @@ vi.mock("./offline", async () => {
   };
 });
 vi.mock("./ui/overlay", () => ({
+  isIOSStandalonePwa: () => false,
   lockMobileScroll: vi.fn(() => () => {}),
   useDialogFocusTrap: vi.fn(),
   useMobileBack: vi.fn(),

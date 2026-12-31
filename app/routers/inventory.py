@@ -22,14 +22,15 @@ from app.services.idempotency import (
 from app.services.search import search_clauses
 from app.utils.search_text import compact
 from app.deps import Actor, RequireAnyPermission, RequirePermission
-from app.models import AuditLog, Product, InventoryTransaction
+from app.models import AuditLog, Product, InventoryTransaction, InventoryBalance
 from app.services.data_visibility import can_read_cost, serialize_products
 from app.services.inventory_kind import KIND_GROUPS, classify_inventory_kind
 from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
 from app.schemas import PositiveQuantity, QuantityType
-from app.services.quantity import assert_qty_for_unit, format_qty
+from app.services.quantity import assert_qty_for_unit, format_qty, qty
 from app.services.quantity import unit_allows_decimal_map
 from app.services.stock import StockLine, apply_stock_lines
+from app.services.inventory_balance import apply_balance_delta, get_default_warehouse_id, get_or_create_balance
 from app.i18n import t
 from app.services.audit import audit_detail, log_action
 
@@ -53,6 +54,47 @@ class BatchMovementPayload(BaseModel):
     items: List[BatchMovementItem]
 
 
+@router.get("/api/parts/{part_id}/stock-by-warehouse")
+def get_part_stock_by_warehouse(
+    part_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """商品各仓库存分布（在库/锁定/可用）；员工仅返回授权门店仓库。"""
+    from app.models import Store, Warehouse
+    from app.services.store_context import allowed_warehouse_ids, is_admin_actor
+
+    part = session.get(Product, part_id)
+    if part is None:
+        raise HTTPException(status_code=404, detail="PART_NOT_FOUND")
+    allowed = None if is_admin_actor(session, actor) else (allowed_warehouse_ids(session, actor) or set())
+    warehouses = {w.id: w for w in session.exec(select(Warehouse).order_by(Warehouse.code.asc())).all()}
+    bound = {s.default_warehouse_id: s for s in session.exec(select(Store)).all() if s.default_warehouse_id}
+    items = []
+    for bal in session.exec(select(InventoryBalance).where(InventoryBalance.product_id == part_id)).all():
+        if allowed is not None and int(bal.warehouse_id) not in allowed:
+            continue
+        w = warehouses.get(bal.warehouse_id)
+        if w is None:
+            continue
+        store = bound.get(w.id)
+        qty_val = float(bal.qty or 0)
+        reserved = float(bal.reserved_qty or 0)
+        items.append({
+            "warehouse_id": w.id,
+            "warehouse_code": w.code,
+            "warehouse_name": w.name,
+            "warehouse_kind": w.kind,
+            "store_code": store.code if store else "",
+            "store_name": store.name if store else "",
+            "qty": round(qty_val, 4),
+            "reserved": round(reserved, 4),
+            "available": round(qty_val - reserved, 4),
+        })
+    items.sort(key=lambda row: row["warehouse_code"])
+    return {"part_id": part.id, "code": part.code, "name": part.name, "items": items}
+
+
 @router.get("/api/parts/paginated")
 def get_parts_paginated(
     page: int = Query(1, ge=1),
@@ -64,6 +106,7 @@ def get_parts_paginated(
     out_of_stock: bool = False,
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:view")),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """移动端商品列表分页：服务端过滤 + 全局库存聚合，消灭全量拉取。"""
     from sqlalchemy import and_, case as sa_case, func, or_
@@ -71,6 +114,24 @@ def get_parts_paginated(
     # 归档商品（is_active=False）不再出现在库存列表与统计里，否则删除后汇总还带着它
     active_only = Product.is_active == True  # noqa: E712
     base = select(Product).where(active_only)
+
+    warehouse_id: Optional[int] = None
+    if x_store_id and str(x_store_id).strip() and str(x_store_id).strip().upper() != "ALL":
+        from app.services.store_context import resolve_request_warehouse
+        _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+    if warehouse_id is not None:
+        base = base.outerjoin(
+            InventoryBalance,
+            and_(
+                InventoryBalance.product_id == Product.id,
+                InventoryBalance.warehouse_id == warehouse_id,
+            ),
+        )
+    stock_expr = (
+        func.coalesce(InventoryBalance.qty, 0.0)
+        if warehouse_id is not None
+        else Product.stock
+    )
 
     if q:
         # 统一搜索：数字字母分离 + 词序无关（「co la 35ml」可命中）
@@ -82,15 +143,15 @@ def get_parts_paginated(
         base = base.where(Product.category == category)
 
     if in_stock:
-        base = base.where(Product.stock > 0)
+        base = base.where(stock_expr > 0)
     if low_stock:
         # 低库存 = 有库存但已到补货线；售罄（stock <= 0）归入 Agotados，不重复纳入。
         base = base.where(
-            Product.stock > 0,
-            Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+            stock_expr > 0,
+            stock_expr <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
         )
     if out_of_stock:
-        base = base.where(Product.stock <= 0)
+        base = base.where(stock_expr <= 0)
 
     total = session.exec(select(func.count()).select_from(base.subquery())).one()
 
@@ -99,32 +160,43 @@ def get_parts_paginated(
     # 2026-12-17: 取消 "cost_price 为 0 时回退 price*0.7" 的估值兜底——
     # 那是伪造的成本，会让「库存价值」显示成既不是成本也不是货值的假数字。
     # 真实成本只能来自采购单（cost_price > 0），成本缺失时成本类指标显示为无数据。
-    total_skus, total_value, total_cost_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(select(
+    stats_stmt = select(
         func.count(Product.id),
-        func.coalesce(func.sum(Product.stock * Product.price), 0.0),
+        func.coalesce(func.sum(stock_expr * Product.price), 0.0),
         func.coalesce(func.sum(sa_case(
-            (Product.cost_price > 0, Product.stock * Product.cost_price),
+            (Product.cost_price > 0, stock_expr * Product.cost_price),
             else_=0.0,
         )), 0.0),
         func.coalesce(func.sum(sa_case(
-            (Product.stock > 0, 1),
+            (stock_expr > 0, 1),
             else_=0,
         )), 0),
         func.coalesce(func.sum(sa_case(
             (
                 and_(
-                    Product.stock > 0,
-                    Product.stock <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
+                    stock_expr > 0,
+                    stock_expr <= sa_case((Product.min_stock > 5, Product.min_stock), else_=5),
                 ),
                 1,
             ),
             else_=0,
         )), 0),
         func.coalesce(func.sum(sa_case(
-            (Product.stock <= 0, 1),
+            (stock_expr <= 0, 1),
             else_=0,
         )), 0),
-    ).where(active_only)).one()
+    )
+    if warehouse_id is not None:
+        stats_stmt = stats_stmt.outerjoin(
+            InventoryBalance,
+            and_(
+                InventoryBalance.product_id == Product.id,
+                InventoryBalance.warehouse_id == warehouse_id,
+            ),
+        )
+    total_skus, total_value, total_cost_value, in_stock_count, low_stock_count, out_of_stock_count = session.exec(
+        stats_stmt.where(active_only)
+    ).one()
 
     # 列表分页也要把“精确编码”排在最前：
     # 只按 id desc 时，内部编码同为 318 的 442 会压在 编码 318 前面。
@@ -166,13 +238,61 @@ def get_parts_paginated(
         # 真实成本金额：仅统计维护过成本价的商品；成本缺失时不返回，前端显示"—"
         stats["total_cost_value"] = float(total_cost_value)
 
+    payload_items = serialize_products(items, actor, unit_allows_decimal_map(session))
+    if warehouse_id is not None and payload_items:
+        ids = [row["id"] for row in payload_items]
+        balances = {
+            bal.product_id: bal
+            for bal in session.exec(
+                select(InventoryBalance).where(
+                    InventoryBalance.warehouse_id == warehouse_id,
+                    InventoryBalance.product_id.in_(ids),
+                )
+            ).all()
+        }
+        for row in payload_items:
+            bal = balances.get(row["id"])
+            row["stock"] = float(bal.qty or 0) if bal is not None else 0.0
+            row["reserved_stock"] = float(bal.reserved_qty or 0) if bal is not None else 0.0
+            row["warehouse_id"] = warehouse_id
     return {
-        "items": serialize_products(items, actor, unit_allows_decimal_map(session)),
+        "items": payload_items,
         "total": int(total),
         "stats": stats,
+        "warehouse_id": warehouse_id,
     }
 
 _VENEZUELA_TZ = ZoneInfo("America/Caracas")
+
+@router.get("/api/inventory/low-stock-by-warehouse")
+def get_low_stock_by_warehouse(
+    warehouse_id: Optional[int] = Query(default=None),
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("parts:view")),
+):
+    """按仓库低库存预警（多店多仓 P4）：返回到补货线及以下的商品 × 仓库行。"""
+    from app.services.warehouse_alerts import low_stock_by_warehouse
+    from app.services.store_context import allowed_warehouse_ids, is_admin_actor
+
+    allowed = None if is_admin_actor(session, actor) else (allowed_warehouse_ids(session, actor) or set())
+    if warehouse_id is not None and allowed is not None and int(warehouse_id) not in allowed:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "WAREHOUSE_ACCESS_DENIED", "message": "No tiene permiso para este almacén."},
+        )
+    data = low_stock_by_warehouse(session, warehouse_id=warehouse_id)
+    if allowed is not None:
+        items = [row for row in data.get("items", []) if int(row["warehouse_id"]) in allowed]
+        data = {
+            "items": items,
+            "summary": {
+                "low_count": sum(1 for row in items if row["status"] == "LOW"),
+                "out_count": sum(1 for row in items if row["status"] == "OUT"),
+                "warehouse_count": len({row["warehouse_id"] for row in items}),
+            },
+        }
+    return data
+
 
 @router.post("/api/inventory/batch-movements")
 def create_batch_inventory_movement(
@@ -180,6 +300,7 @@ def create_batch_inventory_movement(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     if payload.direction not in ("IN", "OUT"):
         raise HTTPException(status_code=400, detail="direction must be IN or OUT")
@@ -203,6 +324,8 @@ def create_batch_inventory_movement(
     batch_no = f"INV-{uuid4().hex[:12].upper()}"
     reference = (payload.reference or "").strip()
     reason = payload.reason.strip()
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     try:
         # D1：库存变更、结余、流水、审计统一由 stock service 处理。
@@ -271,6 +394,7 @@ def audit_inventory(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """批次盘点：先全量校验，再一次性调整库存并写汇总/逐项审计日志。"""
     if not payload.items:
@@ -287,6 +411,8 @@ def audit_inventory(
     operator = actor.username
     batch_reason = (payload.reason or "").strip() or "No especificado"
     notes = (payload.note or "").strip()
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     # 先校验全部行，避免执行到一半才发现重复 ID / 负库存 / 商品不存在。
     seen_ids: set[int] = set()
@@ -325,18 +451,22 @@ def audit_inventory(
     if replayed is not None:
         return replayed
 
-    # 盘点值不能直接盖掉盘点期间发生的 POS/采购/入库变更。
-    # expected_stock 是用户开始盘点时看到的系统库存；与锁内读到的当前库存不一致即拒绝整批。
+    # 盘点值不能直接盖掉盘点期间发生的 POS/采购/入库变更（按当前门店仓库余额校验）。
+    balances = {
+        part_id: get_or_create_balance(session, part, warehouse_id)
+        for part_id, part in parts_by_id.items()
+    }
     conflicts = []
     for item in payload.items:
         part = parts_by_id[item.part_id]
-        if part.stock != item.expected_stock:
+        current_stock = qty(balances[part.id].qty or 0)
+        if current_stock != qty(item.expected_stock):
             conflicts.append({
                 "part_id": part.id,
                 "code": part.code,
                 "name": part.name,
                 "expected_stock": float(item.expected_stock),
-                "current_stock": float(part.stock),
+                "current_stock": float(current_stock),
             })
     if conflicts:
         names = "；".join(
@@ -361,7 +491,7 @@ def audit_inventory(
 
     for item in payload.items:
         part = parts_by_id[item.part_id]
-        old_stock = part.stock
+        old_stock = qty(balances[part.id].qty or 0)
         diff = item.actual_stock - old_stock
         if diff == 0:
             unchanged_count += 1
@@ -403,6 +533,7 @@ def audit_inventory(
             actor=actor,
             lines=stock_lines,
             require_active=True,
+            warehouse_id=warehouse_id,
         )
 
     result = {
@@ -457,6 +588,7 @@ def mobile_stock_in(
     session: Session = Depends(get_session),
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """移动端连续扫码极速入库（不挂供应商应付，按档案成本记账）"""
     if not payload.items:
@@ -473,6 +605,8 @@ def mobile_stock_in(
     operator = actor.username
     audit_logs = []
     processed_count = 0
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     try:
         part_ids = {item.part_id for item in payload.items if item.quantity > 0}
@@ -514,9 +648,13 @@ def mobile_stock_in(
                 field="quantity",
             )
             old_stock = part.stock
-            # 行锁内直接改 ORM 对象：流水余额与同一事务提交后的库存完全一致。
-            part.stock += item.quantity
-            session.add(part)
+            balance = apply_balance_delta(
+                session,
+                part,
+                delta=qty(item.quantity),
+                warehouse_id=warehouse_id,
+            )
+            new_stock_value = balance.qty
 
             unit_cost = part.cost_price or 0.0
             total_amount = float(
@@ -533,11 +671,12 @@ def mobile_stock_in(
                     "PURCHASE_RECEIVE", tx_counterparty, batch_no, None
                 ),
                 quantity=item.quantity,
-                balance_after=part.stock,
+                balance_after=new_stock_value,
                 unit_price=unit_cost,
                 total_amount=total_amount,
                 customer_or_supplier=tx_counterparty,
                 operator=operator,
+                warehouse_id=warehouse_id,
                 batch_no=batch_no,
                 timestamp=datetime.now(timezone.utc).replace(tzinfo=None)
             )

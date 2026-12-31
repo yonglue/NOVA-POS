@@ -52,6 +52,7 @@ class FiscalProbePayload(BaseModel):
 class FiscalTerminalPayload(BaseModel):
     code: str = Field(min_length=1, max_length=40)
     name: str = Field(min_length=1, max_length=120)
+    store_id: Optional[int] = Field(default=None, ge=1)
     driver_key: Literal["hka80", "pp9", "rigazsa_serial", "rigazsa_dll", "agent"]
     port: Optional[str] = Field(default=None, max_length=200)
     fiscal_serial: Optional[str] = Field(default=None, max_length=80)
@@ -119,6 +120,7 @@ def get_fiscal_terminals(
                 "id": t.id,
                 "code": t.code,
                 "name": t.name,
+                "store_id": t.store_id,
                 "driver_key": t.driver_key,
                 "brand": t.brand,
                 "model": t.model,
@@ -873,6 +875,7 @@ def configure_fiscal_terminal(
             session,
             code=payload.code,
             name=payload.name,
+            store_id=payload.store_id,
             driver_key=payload.driver_key,
             port=payload.port,
             fiscal_serial=payload.fiscal_serial,
@@ -912,6 +915,7 @@ def configure_fiscal_terminal(
             "id": terminal.id,
             "code": terminal.code,
             "name": terminal.name,
+            "store_id": terminal.store_id,
             "driver_key": terminal.driver_key,
             "fiscal_serial": terminal.fiscal_serial,
             "enabled": terminal.enabled,

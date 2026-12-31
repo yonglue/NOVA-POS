@@ -73,6 +73,8 @@ const parseItems = (order) => parsePurchaseItems(order);
 const isReceiveModalVisible = ref(false);
 const receiveOrderRef = ref(null);
 const receiveLines = ref([]);
+const receiveWarehouses = ref([]);
+const receiveWarehouseId = ref("");
 const priceAnomalyVisible = ref(false);
 const priceAnomalyItems = ref([]);
 const priceAnomalyRequiresAdmin = ref(false);
@@ -377,7 +379,18 @@ const handlePriceAnomalyConfirm = (pin = null) => {
 const openReceiveModal = (order) => {
   if (!canReceiveOrder(order)) return;
   receiveOrderRef.value = order;
+  receiveWarehouseId.value = order.warehouse_id || "";
   receiveRequestId.value = makeReceiveRequestId();
+  apiFetch("/api/warehouses?include_inactive=true", { silent: true })
+    .then((res) => (res.ok ? res.json() : null))
+    .then((data) => {
+      receiveWarehouses.value = (data?.items || []).filter(
+        (w) => w.is_active && String(w.kind || "").toUpperCase() !== "TRANSIT",
+      );
+    })
+    .catch(() => {
+      receiveWarehouses.value = [];
+    });
   receiveLines.value = parsedItemsFromOrder(order).map((item) => {
     const received = receivedQtyForItem(order, item);
     const pending = Math.max(0, Number(item.quantity || 0) - received);
@@ -436,6 +449,7 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
             min: 0.001,
           }),
         })),
+      ...(receiveWarehouseId.value ? { warehouse_id: Number(receiveWarehouseId.value) } : {}),
       ...(confirmAnomaly ? { confirm_price_anomaly: true } : {}),
       ...(approvalPin ? { approval_pin: approvalPin } : {}),
       request_id: receiveRequestId.value || makeReceiveRequestId(),
@@ -508,6 +522,8 @@ const submitReceive = async (confirmAnomaly = false, approvalPin = null) => {
     isReceiveModalVisible,
     receiveOrderRef,
     receiveLines,
+    receiveWarehouses,
+    receiveWarehouseId,
     priceAnomalyVisible,
     priceAnomalyItems,
     priceAnomalyRequiresAdmin,

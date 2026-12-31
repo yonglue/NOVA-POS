@@ -29,6 +29,8 @@ class FiscalTerminal(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    # 归属门店（多店多仓 P5）；空值按默认门店 S01 处理
+    store_id: Optional[int] = Field(default=None, index=True)
     code: str = Field(max_length=40)
     name: str = Field(max_length=120)
     driver_key: str = Field(default="mock", max_length=40)

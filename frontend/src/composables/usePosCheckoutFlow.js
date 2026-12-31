@@ -6,6 +6,7 @@ import { nextTick } from "vue";
  */
 export function usePosCheckoutFlow({
   props,
+  getBcvRate,
   localize,
   showToast,
   fetchBcvRate,
@@ -82,7 +83,9 @@ export function usePosCheckoutFlow({
       );
       return;
     }
-    const rate = Number(props.bcvRate) || 0;
+    const rate = Number(
+      (typeof getBcvRate === "function" ? getBcvRate() : null) ?? props.bcvRate,
+    ) || 0;
     const changeUsd = Math.max(0, Math.round((totalPaidUsd.value - totalUsd.value) * 100) / 100);
     const cashCoverUsd =
       (Number(paymentSplit.value.cashUsd) || 0) +

@@ -5,7 +5,7 @@
       <!-- 顶部固定区：仅标题栏固定；库存看板随内容滚动，状态筛选 + 搜索吸顶 -->
       <Teleport defer :to="headerTarget" :disabled="headerTeleportDisabled">
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
-        <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :icon="selectionMode ? ListChecks : Package">
+        <MobilePageHeader :title="selectionMode ? $tv('Seleccionar') : labels.inventory" :subtitle="storeContextLabel" :icon="selectionMode ? ListChecks : Package">
           <template #right>
             <template v-if="selectionMode">
               <MobileIconButton
@@ -255,7 +255,6 @@
       :price-margin="priceMargin"
       :can-print-labels="canPrintLabels"
       :can-manage-products="canManageProducts"
-      :can-stock-adjust="hasPermission('parts:stock_adjust')"
       :delete-busy="deleteBusy"
       @close="closeDetail"
       @open-label="openSingleLabel"
@@ -265,6 +264,9 @@
       @open-ops="openInventoryOps"
       @edit="openProductEdit"
       @delete="askDeleteProduct"
+      :can-stock-adjust="canStockAdjust"
+      :warehouse-stock="warehouseStock"
+      :warehouse-stock-loading="warehouseStockLoading"
     />
 
     <MobileInventoryOps
@@ -357,6 +359,10 @@
       @select="handleMoreSelect"
     />
 
+    <MobileStockAlertsSheet :open="stockAlertsOpen" @close="stockAlertsOpen = false" />
+
+    <MobileTransfersSheet :open="transfersOpen" @close="transfersOpen = false" @changed="refresh" />
+
     <MobileConfirmDialog
       :visible="!!deleteTarget"
       :title="labels.deleteProductTitle"
@@ -401,7 +407,7 @@ import { formatMoney } from "../utils/money";
 import { localizeReactive, localize, localizeTemplate, useI18n } from "../composables/useI18n";
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted, onActivated, onDeactivated, watch } from "vue";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
-import { Package, PackagePlus, Plus, Printer, Download, ScanBarcode, ClipboardList, History, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, Info, ListChecks, Loader2, X } from "lucide-vue-next";
+import { Package, PackagePlus, Plus, Printer, Download, ScanBarcode, ClipboardList, History, Ruler, Tags, TrendingUp, Archive, MoreHorizontal, Trash2, ListChecks, Loader2, X, AlertTriangle, Truck } from "lucide-vue-next";
 import { putParts } from "../offline/db";
 import { fetchMobileCached } from "./offline";
 import { mergeRefreshedFirstPage } from "./refreshInfinite";
@@ -443,10 +449,14 @@ const MobileArchivedProductsSheet = defineMobileAsyncSheet(() => import("./Mobil
 const MobileBulkCreateSheet = defineMobileAsyncSheet(() => import("./MobileBulkCreateSheet.vue"));
 const MobileLabelsSheet = defineMobileAsyncSheet(() => import("./MobileLabelsSheet.vue"));
 const MobileInventoryMoreSheet = defineMobileAsyncSheet(() => import("./MobileInventoryMoreSheet.vue"));
+const MobileStockAlertsSheet = defineMobileAsyncSheet(() => import("./MobileStockAlertsSheet.vue"));
+const MobileTransfersSheet = defineMobileAsyncSheet(() => import("./MobileTransfersSheet.vue"));
 const MobileBarcodeScanner = defineMobileAsyncSheet(() => import("./MobileBarcodeScanner.vue"));
 import MobileConfirmDialog from "./ui/MobileConfirmDialog.vue";
 const MobileInitialStockCorrectionSheet = defineMobileAsyncSheet(() => import("./MobileInitialStockCorrectionSheet.vue"));
 import { notifyInventoryChanged, useInventoryChanged } from "../composables/useInventorySync";
+import { apiFetch } from "../utils/api";
+import { useStoreContext } from "../composables/useStoreContext";
 import { whenMobileBackSettled } from "./ui/overlay";
 import { useMobileProductSelection } from "./useMobileProductSelection";
 import { useMobileProductDetail } from "./useMobileProductDetail";
@@ -463,6 +473,8 @@ const labels = localizeReactive({
   margin: "Margen",
   marginMarkup: "Margen s/ costo",
   moreGroupProducts: "Configuración de productos", moreGroupBatch: "Lote e impresión", moreGroupData: "Datos y archivo",
+  moreGroupMulti: "Multi-almacén", stockAlerts: "Alertas de stock", transfers: "Traslados",
+  moreStockAlertsDesc: "Ver productos bajos o agotados por almacén", moreTransfersDesc: "Solicitar, aprobar, despachar y recibir traslados",
   moreCategoriesDesc: "Organizar productos por categoría", moreUnitsDesc: "Gestionar unidades de venta y empaque", morePriceDesc: "Ajuste individual o masivo de precios",
   moreBulkDesc: "Crear varios productos desde archivo o lista", moreLabelsDesc: "Imprimir etiquetas en 80 mm o A4",
   moreExportDesc: "Descargar el inventario en Excel, CSV o PDF", moreArchivedDesc: "Ver y restaurar productos archivados",
@@ -472,6 +484,7 @@ const labels = localizeReactive({
   lowStockFilter: "Bajo Stock", lowStockBadge: "Bajo Stock", noProducts: "No hay productos registrados.",
   detailTitle: "Detalles del producto", salePrice: "Precio Venta", specialPrices: "Precios Especiales", updatePrice: "Actualizar precio de venta",
   totalValue: "Valor total", totalValueHint: "Stock × precio venta",
+  byWarehouse: "Por almacén", warehouseAvailable: "Disponible", warehouseInStock: "En existencia", warehouseNone: "Sin stock por almacén",
   newProduct: "Nuevo producto", editProduct: "Editar Producto", cancel: "Cancelar", save: "Guardar",
   exportAllProducts: "Todos los productos", exportLowStock: "Solo bajo stock",
   photoUpload: "Tomar Foto / Subir", code: "Código", name: "Nombre", brand: "Marca", stock: "Stock",
@@ -633,8 +646,10 @@ const fetchParts = async (reset = false) => {
 const retryParts = () => fetchParts(!partsQuery.isFetchNextPageError?.value);
 
 const exportSheetOpen = ref(false);
+const { allStoresMode, contextLabel: storeContextLabel, refreshStoreContext } = useStoreContext();
+const canStockAdjust = computed(() => hasPermission("parts:stock_adjust") && !allStoresMode.value);
 const canViewProducts = computed(() => hasPermission("parts:view"));
-const canManageProducts = computed(() => hasPermission("parts:manage"));
+const canManageProducts = computed(() => hasPermission("parts:manage") && !allStoresMode.value);
 const canViewExportCost = computed(
   () => hasPermission("parts:view") && hasPermission("data:cost_view"),
 );
@@ -681,6 +696,29 @@ const {
   onRefreshAfterDelete: () => fetchParts(true),
 });
 
+const warehouseStock = ref([]);
+const warehouseStockLoading = ref(false);
+watch(
+  () => selectedPart.value?.id,
+  async (partId) => {
+    if (!partId) { warehouseStock.value = []; return; }
+    warehouseStockLoading.value = true;
+    try {
+      const res = await apiFetch(`/api/parts/${partId}/stock-by-warehouse`, { silent: true });
+      if (res.ok) {
+        const data = await res.json();
+        warehouseStock.value = Array.isArray(data.items) ? data.items : [];
+      } else {
+        warehouseStock.value = [];
+      }
+    } catch {
+      warehouseStock.value = [];
+    } finally {
+      warehouseStockLoading.value = false;
+    }
+  },
+);
+
 const inventoryOpsOpen = ref(false);
 const inventoryHistoryOpen = ref(false);
 const inventoryAuditsOpen = ref(false);
@@ -692,6 +730,8 @@ const archivedOpen = ref(false);
 const labelsSheetOpen = ref(false);
 const labelsInitialPart = ref(null);
 const moreSheetOpen = ref(false);
+const stockAlertsOpen = ref(false);
+const transfersOpen = ref(false);
 const scannerOpen = ref(false);
 const editProductOpen = ref(false);
 const openedSheets = reactive({});
@@ -719,11 +759,11 @@ for (const [key, stateRef] of lazySheetMap) {
 }
 const canViewInventoryHistory = computed(() => hasPermission("transactions:history"));
 const canViewInventoryAudits = computed(
-  () => hasPermission("transactions:history") || hasPermission("parts:stock_adjust"),
+  () => !allStoresMode.value && (hasPermission("transactions:history") || hasPermission("parts:stock_adjust")),
 );
 const canViewUnits = computed(() => hasPermission("parts:view"));
 const canViewCategories = computed(() => hasPermission("parts:view"));
-const canAccessPriceAdjust = computed(() => hasPermission("parts:view"));
+const canAccessPriceAdjust = computed(() => hasPermission("parts:view") && !allStoresMode.value);
 const canBulkCreate = computed(() => hasPermission("parts:manage"));
 const canPrintLabels = computed(() => hasPermission("parts:view"));
 const canViewArchived = computed(() => hasPermission("parts:view"));
@@ -731,10 +771,10 @@ const canViewArchived = computed(() => hasPermission("parts:view"));
 const moreGroups = computed(() => {
   const groups = [];
   const productSettings = [];
-  if (canViewCategories.value) {
+  if (!allStoresMode.value && canViewCategories.value) {
     productSettings.push({ key: "categories", label: labels.categories, description: labels.moreCategoriesDesc, icon: Tags });
   }
-  if (canViewUnits.value) {
+  if (!allStoresMode.value && canViewUnits.value) {
     productSettings.push({ key: "units", label: labels.units, description: labels.moreUnitsDesc, icon: Ruler });
   }
   if (productSettings.length > 0) {
@@ -742,10 +782,10 @@ const moreGroups = computed(() => {
   }
 
   const batchTools = [];
-  if (canBulkCreate.value) {
+  if (!allStoresMode.value && canBulkCreate.value) {
     batchTools.push({ key: "bulkCreate", label: labels.bulkCreate, description: labels.moreBulkDesc, icon: PackagePlus });
   }
-  if (canPrintLabels.value) {
+  if (!allStoresMode.value && canPrintLabels.value) {
     batchTools.push({ key: "labels", label: labels.labelsButton, description: labels.moreLabelsDesc, icon: Printer });
   }
   if (canManageProducts.value) {
@@ -755,11 +795,20 @@ const moreGroups = computed(() => {
     groups.push({ key: "batch", title: labels.moreGroupBatch, items: batchTools });
   }
 
+  const multiTools = [];
+  if (canViewProducts.value) {
+    multiTools.push({ key: "stockAlerts", label: labels.stockAlerts, description: labels.moreStockAlertsDesc, icon: AlertTriangle });
+    multiTools.push({ key: "transfers", label: labels.transfers, description: labels.moreTransfersDesc, icon: Truck });
+  }
+  if (multiTools.length > 0) {
+    groups.push({ key: "multi", title: labels.moreGroupMulti, items: multiTools });
+  }
+
   const dataTools = [];
   if (canViewProducts.value) {
     dataTools.push({ key: "export", label: labels.exportProducts, description: labels.moreExportDesc, icon: Download });
   }
-  if (canViewArchived.value) {
+  if (!allStoresMode.value && canViewArchived.value) {
     dataTools.push({ key: "archived", label: labels.archived, description: labels.moreArchivedDesc, icon: Archive });
   }
   if (dataTools.length > 0) {
@@ -1030,6 +1079,8 @@ const moreActions = {
   export: () => { exportSheetOpen.value = true; },
   archived: () => { archivedOpen.value = true; },
   select: () => { enterSelectionMode(); },
+  stockAlerts: () => { stockAlertsOpen.value = true; },
+  transfers: () => { transfersOpen.value = true; },
 };
 const handleMoreSelect = async (key) => {
   const action = moreActions[key];
@@ -1059,6 +1110,7 @@ const partsSentinel = ref(null);
 let partsObserver = null;
 
 onMounted(() => {
+  refreshStoreContext();
   partsObserver = new IntersectionObserver((entries) => {
     if (entries[0].isIntersecting && partHasMore.value && !partIsLoading.value && !partIsLoadingMore.value && !partIsRefreshing.value) {
       fetchParts(false);

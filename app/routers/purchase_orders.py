@@ -11,7 +11,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, UploadFile
 from app.utils.formatting import format_money_ve
 from app.config import UPLOAD_DIR
 from app.i18n import t
@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select, update
 
 from app.database import get_session
+from app.services.inventory_balance import apply_balance_delta, get_default_warehouse_id
 from app.services.idempotency import (
     commit_idempotent,
     operation_key,
@@ -912,7 +913,13 @@ def create_purchase_order(
     actor: Actor = Depends(RequirePermission("procurement:create")),
     _cost_actor: Actor = Depends(RequirePermission("data:cost_view")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
+    from app.services.store_context import attribution_for_store, resolve_active_store
+
+    _store = resolve_active_store(session, actor=actor, requested=x_store_id)
+    _store_id, _ledger_id = attribution_for_store(session, _store)
+    _warehouse_id = _store.default_warehouse_id or get_default_warehouse_id(session)
     # 同 (code, brand) 行在收货时按 key 归一，创建时若不拦，金额会按两行算、
     # 数量却只按后一行收（dict 覆盖），100 的订单会只收 50 还标 RECEIVED。
     seen_item_keys: set[tuple[str, str]] = set()
@@ -978,6 +985,9 @@ def create_purchase_order(
         else int(supplier.payment_terms if supplier.payment_terms is not None else 30)
     )
     po = PurchaseOrder(
+        store_id=_store_id,
+        ledger_id=_ledger_id,
+        warehouse_id=_warehouse_id,
         po_no=po_no,
         supplier_id=supplier.id,
         status="PENDING",
@@ -1190,6 +1200,41 @@ def receive_purchase_order(
         ).first()
         if not po:
             raise HTTPException(status_code=404, detail="Orden de compra no encontrada")
+
+        # 入库仓：请求指定 > 采购单归属仓 > 门店默认仓 > W-S01；在途仓不接收采购。
+        from app.models import Store, Warehouse
+        from app.services.inventory_balance import get_default_warehouse_id
+
+        target_warehouse_id = (payload.warehouse_id if payload else None) or po.warehouse_id
+        if not target_warehouse_id and po.store_id:
+            po_store = session.get(Store, po.store_id)
+            if po_store is not None:
+                target_warehouse_id = po_store.default_warehouse_id
+        if target_warehouse_id:
+            target_warehouse = session.get(Warehouse, target_warehouse_id)
+            if target_warehouse is None:
+                raise HTTPException(status_code=404, detail="Almacén de destino no encontrado")
+            if not target_warehouse.is_active:
+                raise HTTPException(status_code=400, detail="El almacén de destino está inactivo")
+            if str(target_warehouse.kind or "").upper() == "TRANSIT":
+                raise HTTPException(status_code=400, detail="No se puede recibir compras en un almacén en tránsito")
+            receive_warehouse_id = int(target_warehouse.id)
+        else:
+            target_warehouse = None
+            receive_warehouse_id = get_default_warehouse_id(session)
+
+        # 库存与应付按入库仓账套归属：总部仓采购进总部账套，门店仓采购跟门店账套。
+        if target_warehouse is not None:
+            if target_warehouse.ledger_id:
+                po.ledger_id = int(target_warehouse.ledger_id)
+            bound_store = session.exec(
+                select(Store).where(Store.default_warehouse_id == target_warehouse.id)
+            ).first()
+            if bound_store is not None:
+                po.store_id = int(bound_store.id)
+            elif str(target_warehouse.kind or "").upper() in ("HQ", "REGION"):
+                po.store_id = None
+            po.warehouse_id = int(target_warehouse.id)
         # 等锁期间同 request_id 的首个请求可能已提交：先回放，再判状态。
         # 否则并发重试会落到 PO_ALREADY_RECEIVED（400），而不是幂等结果。
         replayed = replay_or_conflict(session, idem_key, "purchase_receive", idem_payload)
@@ -1403,6 +1448,7 @@ def receive_purchase_order(
                 },
                 supplier.name if supplier else "Unknown Supplier",
                 actor.username,
+                warehouse_id=receive_warehouse_id,
             )
             key = row["key"]
             received_map[key] = qty(received_map.get(key, 0)) + qty(row["quantity"])
@@ -1651,8 +1697,17 @@ def return_purchase_order(
                 )
 
             new_stock = (current_stock - ret_qty).quantize(Decimal("0.0001"))
-            part.stock = new_stock
-            session.add(part)
+            if po.warehouse_id:
+                ret_wh = session.get(Warehouse, po.warehouse_id)
+                warehouse_id = int(ret_wh.id) if ret_wh is not None and ret_wh.is_active else get_default_warehouse_id(session)
+            else:
+                warehouse_id = get_default_warehouse_id(session)
+            apply_balance_delta(
+                session,
+                part,
+                delta=-ret_qty,
+                warehouse_id=warehouse_id,
+            )
 
             prev_base = line_base_at(item, already_received)
             new_received = (already_received - ret_qty).quantize(Decimal("0.0001"))
@@ -1679,6 +1734,7 @@ def return_purchase_order(
                     total_amount=-float(line_cost_total),
                     customer_or_supplier=supplier_name,
                     operator=actor.username,
+                    warehouse_id=warehouse_id,
                     reason=reason_text,
                 )
             )

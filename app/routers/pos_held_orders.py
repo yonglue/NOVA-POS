@@ -18,7 +18,9 @@ from app.deps import Actor, RequirePermission, has_permission
 from app.i18n import t
 from app.models import HeldOrder, Product, _VENEZUELA_TZ
 from app.schemas import HeldOrderCreatePayload
+from app.services import held_order_lock as hold_lock
 from app.services.quantity import unit_allows_decimal_map
+from app import terminal as terminal_ctx
 
 
 router = APIRouter(tags=["POS 收银"])
@@ -36,7 +38,13 @@ def get_held_orders(
     if sale_mode:
         stmt = stmt.where(HeldOrder.sale_mode == sale_mode)
     stmt = stmt.order_by(HeldOrder.id.desc())
-    return session.exec(stmt).all()
+    rows = session.exec(stmt).all()
+    # 附带 lock_active，供挂单弹窗标出“另一台收银机正在处理中”。
+    now = hold_lock.now_ve()
+    return [
+        {**row.model_dump(), "lock_active": hold_lock.lock_is_active(row, now)}
+        for row in rows
+    ]
 
 
 @router.post("/api/held-orders")
@@ -140,3 +148,63 @@ def delete_held_order(
     session.delete(held)
     session.commit()
     return {"status": "success", "message": "Pedido en espera eliminado"}
+
+def _is_manager(actor: Actor) -> bool:
+    return actor.role in ("super_admin", "admin", "manager") or has_permission(
+        actor, "users:manage"
+    )
+
+
+@router.post("/api/held-orders/{order_id}/claim")
+def claim_held_order(
+    order_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:hold")),
+):
+    """取回挂单前占用该单；被另一台终端占用时返回 409，防止两机同时处理同一张单。"""
+    held = session.exec(
+        select(HeldOrder).where(HeldOrder.id == order_id).with_for_update()
+    ).first()
+    if not held:
+        raise HTTPException(status_code=404, detail=t("HELD_ORDER_NOT_FOUND"))
+    now = hold_lock.now_ve()
+    terminal_id = terminal_ctx.current_terminal_id()
+    if hold_lock.lock_blocked_by_other(held, terminal_id, actor.username, now):
+        raise HTTPException(status_code=409, detail=hold_lock.locked_detail(held))
+    held.locked_by = actor.username
+    held.locked_terminal = terminal_id
+    held.locked_at = now.isoformat()
+    session.add(held)
+    session.commit()
+    session.refresh(held)
+    payload = {**held.model_dump(), "lock_active": True}
+    return {"status": "success", "held_order": payload}
+
+
+@router.post("/api/held-orders/{order_id}/release")
+def release_held_order(
+    order_id: int,
+    session: Session = Depends(get_session),
+    actor: Actor = Depends(RequirePermission("pos:hold")),
+):
+    """释放挂单占用；仅占用者本人或主管可释放，防止他人误放正在处理的单。"""
+    held = session.get(HeldOrder, order_id)
+    if not held:
+        raise HTTPException(status_code=404, detail=t("HELD_ORDER_NOT_FOUND"))
+    terminal_id = terminal_ctx.current_terminal_id()
+    if (
+        held.locked_by
+        and hold_lock.locked_holder(held)
+        != hold_lock.holder_key(terminal_id, actor.username)
+        and not _is_manager(actor)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Solo quien tomó el pedido en espera puede liberarlo",
+        )
+    held.locked_by = ""
+    held.locked_terminal = ""
+    held.locked_at = ""
+    session.add(held)
+    session.commit()
+    return {"status": "success", "message": "Pedido en espera liberado"}

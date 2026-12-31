@@ -6,7 +6,7 @@
  * - 不缓存 4xx 响应，也不把 API 响应交给 Service Worker 缓存，避免跨账号数据泄露。
  */
 import { computed, reactive } from "vue";
-import { apiFetch, readApiError } from "../utils/api";
+import { apiFetch, getActiveStoreSelection, readApiError } from "../utils/api";
 import { localize } from "../composables/useI18n";
 import { notifyClientsChanged } from "../composables/useClientsSync";
 import {
@@ -104,9 +104,22 @@ export function markMobileSyncedNow() {
 }
 
 /** 移动端只读接口统一入口：网络成功写快照，网络失败/超时读快照。 */
+function activeStoreCacheScope() {
+  try {
+    return getActiveStoreSelection() || "default";
+  } catch {
+    return "default";
+  }
+}
+
+function mobileCacheKey(url) {
+  const raw = String(url || "").trim();
+  return `${raw}::store=${activeStoreCacheScope()}`;
+}
+
 export async function fetchMobileCached(url, options = {}) {
   const { timeoutMs = 8000, signal, ...fetchOptions } = options;
-  const key = String(url || "").trim();
+  const key = mobileCacheKey(url);
   const controller = new AbortController();
   let timedOut = false;
   let abortedByCaller = false;
@@ -139,7 +152,7 @@ export async function fetchMobileCached(url, options = {}) {
   };
 
   try {
-    const res = await apiFetch(key, {
+    const res = await apiFetch(String(url || "").trim(), {
       ...fetchOptions,
       signal: controller.signal,
       silent: true,
@@ -174,7 +187,7 @@ export async function fetchMobileCached(url, options = {}) {
 }
 
 export async function getCachedMobileData(url) {
-  const row = await getMobileSnapshot(String(url || "").trim()).catch(() => null);
+  const row = await getMobileSnapshot(mobileCacheKey(url)).catch(() => null);
   if (!row) return null;
   return { data: row.data, cachedAt: row.updated_at || "" };
 }

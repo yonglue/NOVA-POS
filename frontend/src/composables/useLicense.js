@@ -29,6 +29,29 @@ const daysLeft = computed(() => Number(status.value?.days_left || 0));
 
 const isDev = computed(() => status.value?.status === "dev");
 
+// 授权功能与数量上限（旧 License 无 features/limits 时后端按全功能、不限数量下发）
+const features = computed(() => {
+  const raw = status.value?.features;
+  return Array.isArray(raw) ? raw : ["all"];
+});
+const limits = computed(() => {
+  const raw = status.value?.limits;
+  return raw && typeof raw === "object" ? raw : {};
+});
+const hasFeature = (code) => {
+  if (!code) return true;
+  const list = features.value;
+  if (list.includes("all") || list.includes(code)) return true;
+  // 状态尚未加载时不抢先隐藏入口，交由后端 403 最终裁决
+  return !status.value;
+};
+const limitOf = (name) => {
+  const value = limits.value?.[name];
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) && num >= 0 ? num : null;
+};
+
 const shouldShowBanner = computed(() => {
   if (!status.value || isDev.value) return false;
   if (expired.value) return true;
@@ -155,6 +178,10 @@ export function useLicense() {
     expired,
     daysLeft,
     isDev,
+    features,
+    limits,
+    hasFeature,
+    limitOf,
     shouldShowBanner,
     fetchLicenseStatus,
     fetchMachineId,

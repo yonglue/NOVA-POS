@@ -19,7 +19,13 @@ from app.schemas import PositiveQuantity
 from app.services.audit import audit_detail, log_action
 from app.services.inventory_kind import classify_inventory_kind
 from app.services.inventory_time import parse_ve_date, ve_day_start_utc, ve_day_end_utc
+from app.services.quantity import qty
 from app.services.stock import StockLine, apply_stock_lines
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    get_default_warehouse_id,
+    get_or_create_balance,
+)
 from app.services.idempotency import (
     commit_idempotent,
     operation_key,
@@ -187,6 +193,7 @@ def create_transaction(
     actor: Actor = Depends(RequirePermission("parts:stock_adjust")),
     session: Session = Depends(get_session),
     x_request_id: Optional[str] = Header(default=None, alias="X-Request-Id"),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     # 🌟 校验类型合法性
     if payload.type not in ("IN", "OUT"):
@@ -201,6 +208,8 @@ def create_transaction(
         return replayed
 
     part = _resolve_part_by_code(session, payload.part_code)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
 
     try:
         # D1：锁行、负库存校验、结余、流水与审计统一交给 stock service。
@@ -219,6 +228,7 @@ def create_transaction(
                 )
             ],
             require_active=True,
+            warehouse_id=warehouse_id,
         )
         new_tx = applied.transactions[0]
 
@@ -387,35 +397,38 @@ def delete_transaction(
     old_stock = new_stock = None
 
     if part:
-        old_stock = part.stock
+        warehouse_id = tx.warehouse_id or get_default_warehouse_id(session)
+        balance = get_or_create_balance(session, part, warehouse_id)
+        old_stock = qty(balance.qty or 0)
         if tx.type == "OUT":
             # 删除出库单，意味着把货退回来，库存增加
-            changed = session.exec(
-                update(Product)
-                .where(Product.id == part.id)
-                .values(stock=Product.stock + tx.quantity)
+            apply_balance_delta(
+                session,
+                part,
+                delta=qty(tx.quantity),
+                warehouse_id=warehouse_id,
+                check_available=False,
             )
-            if changed.rowcount != 1:
-                session.rollback()
-                raise HTTPException(status_code=409, detail=t("TX_PART_CHANGED"))
-            new_stock = old_stock + tx.quantity
+            new_stock = old_stock + qty(tx.quantity)
         elif tx.type == "IN":
             # 删除入库单意味着把货拿走；库存不足时整单拒绝，不能悄悄扣成 0。
-            if old_stock < tx.quantity:
+            if old_stock < qty(tx.quantity):
                 session.rollback()
                 raise HTTPException(
                     status_code=409,
                     detail=t("TX_ROLLBACK_INSUFFICIENT_STOCK", stock=old_stock, qty=tx.quantity),
                 )
-            changed = session.exec(
-                update(Product)
-                .where(Product.id == part.id, Product.stock >= tx.quantity)
-                .values(stock=Product.stock - tx.quantity)
-            )
-            if changed.rowcount != 1:
+            try:
+                apply_balance_delta(
+                    session,
+                    part,
+                    delta=-qty(tx.quantity),
+                    warehouse_id=warehouse_id,
+                )
+            except HTTPException:
                 session.rollback()
                 raise HTTPException(status_code=409, detail=t("TX_ROLLBACK_INSUFFICIENT_STOCK", stock=old_stock, qty=tx.quantity))
-            new_stock = old_stock - tx.quantity
+            new_stock = old_stock - qty(tx.quantity)
 
         # 审计批次2 G4：不再物理删除流水（kardex 出现空洞、审计链断裂），
         # 而是保留原行并写一条等额反向流水，账本连续且可追责。
@@ -430,6 +443,7 @@ def delete_transaction(
             total_amount=tx.total_amount,
             customer_or_supplier=f"REVERSAL de transacción #{tx.id}",
             operator=actor.username,
+            warehouse_id=warehouse_id,
             reason=f"Anulación de transacción #{tx.id}",
             timestamp=datetime.now(timezone.utc).replace(tzinfo=None),
         )

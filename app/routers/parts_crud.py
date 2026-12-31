@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import List, Optional
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from pydantic import ValidationError
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -30,6 +30,12 @@ from app.services.audit import audit_detail, log_action
 from app.services.code_normalize import normalize_brand, normalize_product_code
 from app.services.data_visibility import can_read_cost
 from app.services.internal_codes import allocate_internal_code
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    create_initial_balance,
+    get_default_warehouse_id,
+    get_or_create_balance,
+)
 from app.services.parts_import import PART_CODE_HEADERS, PART_NAME_HEADERS, norm_key, parse_parts_file
 from app.services.quantity import assert_qty_for_unit, qty
 from app.utils.formatting import format_money_ve
@@ -222,6 +228,7 @@ def _create_part_impl(
     session: Session,
     *,
     commit: bool = True,
+    warehouse_id: Optional[int] = None,
 ):
     """create_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
 
@@ -310,6 +317,14 @@ def _create_part_impl(
 
         # 建档时填写的初始数量 = 一次「入库」流水，保证数量与 kardex 同源
         if stock and stock > 0:
+            warehouse_id = int(warehouse_id) if warehouse_id is not None else get_default_warehouse_id(session)
+            create_initial_balance(
+                session,
+                new_part,
+                stock,
+                avg_cost=d_cost_price,
+                warehouse_id=warehouse_id,
+            )
             session.add(
                 InventoryTransaction(
                     part_id=new_part.id,
@@ -322,6 +337,7 @@ def _create_part_impl(
                     total_amount=float(d_cost_price * stock),
                     customer_or_supplier="Carga inicial",
                     operator=actor.username,
+                    warehouse_id=warehouse_id,
                     batch_no=f"INIT-{new_part.id:06d}",
                     reason="Carga inicial",
                 )
@@ -695,9 +711,12 @@ def create_part_json(
     payload: PartCreate,
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
-    return _create_part_impl(payload, [], actor, session)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+    return _create_part_impl(payload, [], actor, session, warehouse_id=warehouse_id)
 
 
 @router.post("/api/parts/with-images")
@@ -706,6 +725,7 @@ def create_part_with_images(
     files: List[UploadFile] = File(default=[]),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """商品字段 + 图片一次提交；任意一步失败都不留下商品或图片。"""
     try:
@@ -723,7 +743,9 @@ def create_part_with_images(
     image_paths: List[str] = []
     try:
         image_paths = _save_uploaded_files(active_files)
-        result = _create_part_impl(data, image_paths, actor, session, commit=False)
+        from app.services.store_context import resolve_request_warehouse
+        _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+        result = _create_part_impl(data, image_paths, actor, session, commit=False, warehouse_id=warehouse_id)
         session.commit()
         return result
     except Exception:
@@ -741,6 +763,7 @@ def _update_part_impl(
     session: Session,
     *,
     commit: bool = True,
+    warehouse_id: Optional[int] = None,
 ):
     """update_part 的核心逻辑（multipart 与 JSON 两个端点共享）。
 
@@ -856,6 +879,8 @@ def _update_part_impl(
 
     expected_stock = payload.expected_stock
     before_stock = old_stock
+    warehouse_id = int(warehouse_id) if warehouse_id is not None else get_default_warehouse_id(session)
+    balance = get_or_create_balance(session, part, warehouse_id)
     if expected_stock is not None:
         # CAS 语义（审计批次2 G1）：表单加载时看到的库存必须与库内一致，
         # 否则说明保存期间发生了销售/收货/盘点，绝对覆盖会冲掉这些变动。
@@ -863,12 +888,7 @@ def _update_part_impl(
         if stock < 0:
             session.rollback()
             raise HTTPException(status_code=400, detail="stock no puede ser negativo")
-        stock_updated = session.exec(
-            update(Product)
-            .where(Product.id == part_id, Product.stock == expected_stock)
-            .values(stock=stock)
-        )
-        if stock_updated.rowcount != 1:
+        if qty(balance.qty or 0) != qty(expected_stock):
             session.rollback()
             raise HTTPException(
                 status_code=409,
@@ -879,29 +899,28 @@ def _update_part_impl(
             )
         # CAS 成功时库内原值就是 expected_stock，不能用请求开始时可能已过时的 old_stock。
         before_stock = qty(expected_stock)
+        apply_balance_delta(
+            session,
+            part,
+            new_qty=stock,
+            warehouse_id=warehouse_id,
+            check_available=False,
+        )
     else:
         # 兼容旧客户端：保持差值语义（expected_stock 未提供时）。
-        # 先锁行再读当前库存；delta 仍按用户页面看到的 old_stock 计算，
-        # 但流水必须记这次 UPDATE 的“实际前后差”（并发销售后 old_stock 已过时）。
-        before_stock = session.exec(
-            select(Product.stock)
-            .where(Product.id == part_id)
-            .with_for_update()
-        ).one()
+        before_stock = qty(balance.qty or 0)
         stock_delta = stock - old_stock
-        stock_updated = session.exec(
-            update(Product)
-            .where(
-                Product.id == part_id,
-                Product.stock + stock_delta >= 0,
-            )
-            .values(stock=Product.stock + stock_delta)
-        )
-        if stock_updated.rowcount != 1:
+        if qty(balance.qty or 0) + stock_delta < 0:
             session.rollback()
             raise HTTPException(status_code=400, detail=t("TX_STOCK_INSUFFICIENT"))
-    session.refresh(part)
-    updated_stock = part.stock
+        apply_balance_delta(
+            session,
+            part,
+            delta=stock_delta,
+            warehouse_id=warehouse_id,
+            check_available=False,
+        )
+    updated_stock = qty(part.stock or 0)
     stock_change = updated_stock - before_stock
     if stock_change != 0:
         # 硬不变量 3：任何库存变动都必须留下 InventoryTransaction，
@@ -920,6 +939,7 @@ def _update_part_impl(
                 ),
                 customer_or_supplier=f"Edición de producto|{actor.username}",
                 operator=actor.username,
+                warehouse_id=warehouse_id,
                 reason="Ajuste por edición de producto",
             )
         )
@@ -988,9 +1008,12 @@ def update_part_json(
     payload: PartUpdate,
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """JSON 版。图片走 POST /api/parts/{id}/images 单独上传。"""
-    return _update_part_impl(part_id, payload, None, actor, session)
+    from app.services.store_context import resolve_request_warehouse
+    _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
+    return _update_part_impl(part_id, payload, None, actor, session, warehouse_id=warehouse_id)
 
 
 @router.put("/api/parts/{part_id}/with-images")
@@ -1001,6 +1024,7 @@ def update_part_with_images(
     keep_paths: Optional[str] = Form(default=None),
     actor: Actor = Depends(RequirePermission("parts:manage")),
     session: Session = Depends(get_session),
+    x_store_id: Optional[str] = Header(default=None, alias="X-Store-Id"),
 ):
     """商品字段 + 图片（保留/新增）一次提交；失败则整单回滚。"""
     try:
@@ -1027,8 +1051,10 @@ def update_part_with_images(
     try:
         new_paths = _save_uploaded_files(active_files)
         final_paths = kept + new_paths
+        from app.services.store_context import resolve_request_warehouse
+        _store, warehouse_id = resolve_request_warehouse(session, actor, x_store_id)
         result = _update_part_impl(
-            part_id, data, final_paths, actor, session, commit=False
+            part_id, data, final_paths, actor, session, commit=False, warehouse_id=warehouse_id
         )
         session.commit()
         return {**result, "image_url": json.dumps(final_paths) if final_paths else ""}

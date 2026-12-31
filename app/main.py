@@ -51,6 +51,11 @@ from app.routers import (
     accounting,
     audit_logs,
     auth,
+    branches as branches_router,
+    staff_stores as staff_stores_router,
+    store_prices as store_prices_router,
+    stock_transfers as stock_transfers_router,
+    consolidated_reports as consolidated_reports_router,
     capabilities as capabilities_router,
     clients,
     exports,
@@ -68,6 +73,7 @@ from app.routers import (
     settings,
     aging,
     license as license_router,
+    payment_methods as payment_methods_router,
 )
 from app.security import hash_password, verify_password
 from app.startup_checks import config_advisories, config_warnings, report
@@ -538,6 +544,8 @@ def serve_upload(
 include_mirror_router(app, parts.router)
 include_mirror_router(app, inventory.router)
 include_mirror_router(app, categories.router)
+include_mirror_router(app, payment_methods_router.router)
+include_mirror_router(app, payment_methods_router.pos_router)
 include_mirror_router(app, units.router)
 include_mirror_router(app, clients.router)
 include_mirror_router(app, mobile_payments.router)
@@ -553,6 +561,11 @@ include_mirror_router(app, auth.router)
 include_mirror_router(app, audit_logs.router)
 include_mirror_router(app, purchase_orders.router)
 include_mirror_router(app, devices_router.router)
+include_mirror_router(app, branches_router.router)
+include_mirror_router(app, staff_stores_router.router)
+include_mirror_router(app, store_prices_router.router)
+include_mirror_router(app, stock_transfers_router.router)
+include_mirror_router(app, consolidated_reports_router.router)
 include_mirror_router(app, pos.router)
 include_mirror_router(app, fiscal.router)
 include_mirror_router(app, settings.router)

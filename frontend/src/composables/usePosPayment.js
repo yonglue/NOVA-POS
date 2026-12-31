@@ -12,6 +12,7 @@ export function usePosPayment({
   cartItems,
   fiscalCheckout,
   systemConfig,
+  igtfEnabled,
   goodsTotalUsd,
   paymentSplit,
   primaryCurrency,
@@ -29,6 +30,8 @@ export function usePosPayment({
 }) {
   const igtfAmountUsd = ref(0);
   const igtfRate = computed(() => {
+    // 支付方式级配置：CASH_USD.igtf_enabled=false 时不再自动计征 IGTF。
+    if (igtfEnabled && igtfEnabled.value === false) return 0;
     const rate = Number(systemConfig.value?.igtf_rate);
     // 审计批次5 W10：设置拉取失败时不得猜 0.03 ——
     // 与服务端配置不一致会让税控正单被 400 拒收且毫无提示。

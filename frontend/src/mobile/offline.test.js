@@ -66,7 +66,7 @@ describe("fetchMobileCached 离线快照", () => {
     apiFetchMock.mockResolvedValueOnce(jsonResponse(200, { total: 2 }));
     const online = await fetchMobileCached("/api/dashboard?x=1");
     expect(online).toMatchObject({ ok: true, data: { total: 2 }, fromCache: false });
-    expect(stores.snapshots.has("/api/dashboard?x=1")).toBe(true);
+    expect(stores.snapshots.has("/api/dashboard?x=1::store=default")).toBe(true);
     expect(isMobileDataStale.value).toBe(false);
 
     apiFetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -93,8 +93,8 @@ describe("fetchMobileCached 离线快照", () => {
   });
 
   it("5xx 且存在快照时回退快照，不把设备标为离线", async () => {
-    stores.snapshots.set("/api/products", {
-      key: "/api/products",
+    stores.snapshots.set("/api/products::store=default", {
+      key: "/api/products::store=default",
       data: { items: [1] },
       updated_at: "2026-12-18T00:00:00.000Z",
     });
@@ -113,8 +113,8 @@ describe("fetchMobileCached 离线快照", () => {
   });
 
   it("其他接口成功不会清除已回退快照的数据陈旧状态，同路径成功后恢复", async () => {
-    stores.snapshots.set("/api/clients/paginated?page=1", {
-      key: "/api/clients/paginated?page=1",
+    stores.snapshots.set("/api/clients/paginated?page=1::store=default", {
+      key: "/api/clients/paginated?page=1::store=default",
       data: { items: [1] },
       updated_at: "2026-12-18T00:00:00.000Z",
     });
@@ -158,8 +158,8 @@ describe("fetchMobileCached 离线快照", () => {
   });
 
   it("4xx 不缓存也不回退旧快照", async () => {
-    stores.snapshots.set("/api/secret", {
-      key: "/api/secret",
+    stores.snapshots.set("/api/secret::store=default", {
+      key: "/api/secret::store=default",
       data: { old: true },
       updated_at: "2026-12-18T00:00:00.000Z",
     });

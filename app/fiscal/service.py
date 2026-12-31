@@ -467,6 +467,7 @@ def upsert_terminal(
     code: str,
     name: str,
     driver_key: str,
+    store_id: Optional[int] = None,
     port: Optional[str] = None,
     fiscal_serial: Optional[str] = None,
     cashier_secret: Optional[str] = None,
@@ -568,6 +569,15 @@ def upsert_terminal(
     terminal.capabilities = json.dumps(capabilities, ensure_ascii=False, default=str)
     terminal.enabled = bool(enabled)
     terminal.is_default = bool(is_default)
+    if store_id is not None:
+        terminal.store_id = int(store_id)
+    elif terminal.store_id is None:
+        try:
+            from app.services.tax_store_scope import get_default_store_id
+
+            terminal.store_id = get_default_store_id(session)
+        except Exception:
+            terminal.store_id = None
     terminal.updated_at = _now_ve()
     if terminal.status == "DISABLED":
         terminal.status = TERMINAL_STATUS_READY
@@ -577,10 +587,12 @@ def upsert_terminal(
     if terminal.id is None:
         raise FiscalDomainError("FISCAL_TERMINAL_ID_MISSING", "No se pudo crear el terminal.", 500)
     if is_default:
+        # 同一门店内只保留一台默认终端；不同门店各有一台默认主机。
         for other in session.exec(
             select(FiscalTerminal).where(FiscalTerminal.id != terminal.id)
         ).all():
-            if other.is_default:
+            same_store = (other.store_id or None) == (terminal.store_id or None)
+            if other.is_default and same_store:
                 other.is_default = False
                 session.add(other)
     session.flush()

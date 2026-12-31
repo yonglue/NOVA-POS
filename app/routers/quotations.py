@@ -193,6 +193,15 @@ def _quotation_pdf_items(session: Session, items_data) -> list[_PdfItemAdapter]:
     return items
 
 
+def _order_store(session: Session, order: Order):
+    store_id = getattr(order, "store_id", None)
+    if not store_id:
+        return None
+    from app.models import Store
+
+    return session.get(Store, store_id)
+
+
 def _order_pdf_items(session: Session, order: Order) -> list[_PdfItemAdapter]:
     """订单行 → PDF 行，补齐单位名与折算后的主单位数量。"""
     part_ids = {i.part_id for i in order.items if i.part_id}
@@ -581,6 +590,7 @@ def download_existing_pdf(
                         client_obj=client_obj,
                         vendor_name=order.operator or actor.username,
                         include_client_pii=can_view_pii,
+                        store=_order_store(session, order),
                     )
                 else:
                     build_quotation_pdf(
@@ -707,6 +717,7 @@ def download_a4_pdf(
                         client_obj=client_obj,
                         vendor_name=order.operator or actor.username,
                         include_client_pii=can_view_pii,
+                        store=_order_store(session, order),
                     )
                 else:
                     build_order_pdf(
@@ -720,6 +731,7 @@ def download_a4_pdf(
                         vendor_name=order.operator or actor.username,
                         lang=doc_lang,
                         include_client_pii=can_view_pii,
+                        store=_order_store(session, order),
                     )
             except Exception:
                 if os.path.exists(pdf_path):
@@ -906,6 +918,7 @@ def preview_control_interno(
             include_client_pii=can_view_pii,
             include_preprint=True,
             preprint_settings=settings,
+            store=_order_store(session, order),
         )
         doc = fitz.open(pdf_path)
         try:

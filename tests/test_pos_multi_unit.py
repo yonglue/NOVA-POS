@@ -41,7 +41,8 @@ from app.services.pos_checkout import process_refund_transactions
 def engine(tmp_path):
     eng = create_engine(f"sqlite:///{tmp_path}/pos.db")
     wanted = (
-        "products", "units", "client", "orders", "order_items",
+        "products", "units", "client", "orders", "order_items", "categories",
+        "payment_method_configs", "ledgers", "stores", "warehouses", "inventory_balances", "store_prices",
         "inventorytransaction", "auditlog", "fmcg_product_unit",
         "cashregistersession", "cash_movements", "system_settings",
         "order_refund_records", "order_refund_lines", "order_number_counter",

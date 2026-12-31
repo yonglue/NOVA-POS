@@ -134,6 +134,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown, true));
               <span class="shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide" :class="channelClass(order)">
                 {{ channelLabel(order) }}
               </span>
+              <span
+                v-if="order.lock_active"
+                class="shrink-0 rounded-md border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-warning"
+                :title="order.locked_by ? order.locked_by + ' · ' + (order.locked_terminal || '') : ''"
+              >
+                {{ $tv('En proceso') }}
+              </span>
               <span class="truncate text-secondary">
                 {{ order.client_name === 'Cliente General' ? $tv('Cliente general') : (order.client_name || $tv('Cliente general')) }}
               </span>

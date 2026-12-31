@@ -371,6 +371,8 @@
       :receive-order-ref="receiveOrderRef"
       :receive-columns="receiveColumns"
       :receive-lines="receiveLines"
+      :receive-warehouses="receiveWarehouses"
+      v-model:receive-warehouse-id="receiveWarehouseId"
       :receive-amount="receiveAmount"
       :receive-qty-total="receiveQtyTotal"
       :receive-pending-total="receivePendingTotal"
@@ -811,6 +813,8 @@ const {
   isReceiveModalVisible,
   receiveOrderRef,
   receiveLines,
+  receiveWarehouses,
+  receiveWarehouseId,
   priceAnomalyVisible,
   priceAnomalyRequiresAdmin,
   priceAnomalyError,

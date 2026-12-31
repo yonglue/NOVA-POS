@@ -59,6 +59,148 @@ class Category(SQLModel, table=True):
     
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True, max_length=100)
+    # 分类级 Bs 汇率覆盖（Bs/USD）：0 = 用当日全局 BCV 汇率；>0 = 该分类商品按此汇率折 Bs。
+    exchange_rate: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+    # 分类级 Bs 取整步长：0 = 四舍五入到分；0.1/0.5/1/5/10/50/100 = 取整到该步长。
+    bs_rounding_step: float = Field(default=0.0, sa_column_kwargs={"server_default": "0"})
+
+
+class Ledger(SQLModel, table=True):
+    """账套：门店一店一账套，总部独立账套。"""
+
+    __tablename__ = "ledgers"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=120)
+    # STORE / HQ
+    kind: str = Field(default="STORE", max_length=16)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class Store(SQLModel, table=True):
+    """门店 / 销售点：交易与税务主体。"""
+
+    __tablename__ = "stores"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=160)
+    rif: str = Field(default="", max_length=40)
+    address: str = Field(default="", max_length=300)
+    phone: str = Field(default="", max_length=40)
+    logo: str = Field(default="", max_length=500)
+    default_warehouse_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class Warehouse(SQLModel, table=True):
+    """仓库：归公司所有，门店通过 default_warehouse_id 绑定；无 store_id。"""
+
+    __tablename__ = "warehouses"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=160)
+    # STORE / HQ / REGION / TRANSIT
+    kind: str = Field(default="STORE", max_length=16)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    transit_target_warehouse_id: Optional[int] = Field(default=None, index=True)
+    is_active: bool = Field(default=True)
+    created_at: str = Field(default="", max_length=40)
+
+
+class StorePrice(SQLModel, table=True):
+    """分店独立价目：每店一套四档价；无记录时回退商品总部基准价。"""
+
+    __tablename__ = "store_prices"
+    __table_args__ = (
+        UniqueConstraint("store_id", "product_id", name="uq_store_price_store_product"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: int = Field(index=True, foreign_key="stores.id")
+    product_id: int = Field(index=True, foreign_key="products.id")
+    price: float = Field(default=0.0)
+    mayorista_price: float = Field(default=0.0)
+    mayor2_price: float = Field(default=0.0)
+    mayor3_price: float = Field(default=0.0)
+    updated_at: str = Field(default="", max_length=40)
+
+
+class InventoryBalance(SQLModel, table=True):
+    """库存真源：按仓余额（qty / reserved_qty / avg_cost），商品合计写回 Product.stock 缓存。"""
+
+    __tablename__ = "inventory_balances"
+    __table_args__ = (
+        UniqueConstraint("product_id", "warehouse_id", name="uq_inventory_balance_product_warehouse"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    product_id: int = Field(index=True, foreign_key="products.id")
+    warehouse_id: int = Field(index=True)
+    qty: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+    reserved_qty: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+    avg_cost: Decimal = Field(default=Decimal("0"), max_digits=14, decimal_places=4)
+
+
+class StockTransfer(SQLModel, table=True):
+    """仓间调拨单（多店多仓 P3）：请求/待发锁库/在途/接收/拒收/取消。"""
+
+    __tablename__ = "stock_transfers"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    transfer_no: str = Field(index=True, unique=True, max_length=60)
+    from_warehouse_id: int = Field(index=True)
+    to_warehouse_id: int = Field(index=True)
+    status: str = Field(default="REQUESTED", index=True, max_length=20)
+    items_json: str = Field(default="[]", sa_column=Column(Text))
+    notes: Optional[str] = Field(default=None, sa_column=Column(Text))
+    total_cost_usd: float = Field(default=0.0)
+    requested_by: str = Field(default="", max_length=100)
+    requested_at: str = Field(default="", max_length=40)
+    approved_by: str = Field(default="", max_length=100)
+    approved_at: str = Field(default="", max_length=40)
+    dispatched_by: str = Field(default="", max_length=100)
+    dispatched_at: str = Field(default="", max_length=40)
+    received_by: str = Field(default="", max_length=100)
+    received_at: str = Field(default="", max_length=40)
+    rejected_by: str = Field(default="", max_length=100)
+    rejected_at: str = Field(default="", max_length=40)
+    rejected_reason: str = Field(default="", max_length=500)
+    cancelled_by: str = Field(default="", max_length=100)
+    cancelled_at: str = Field(default="", max_length=40)
+    created_at: str = Field(default="", max_length=40)
+
+
+class PaymentMethodConfig(SQLModel, table=True):
+    """支付方式级配置：名称、币种、是否收 IGTF、启用与排序。
+
+    终端收银的收款渠道（CASH_USD / CASH_BS / CARD_POS / BIOPAGO / PAGO_MOVIL /
+    TRANSFER_BS / ZELLE / USDT）由本表统一管理；默认种子行为与历史硬编码一致。
+    """
+
+    __tablename__ = "payment_method_configs"
+    __table_args__ = {"extend_existing": True}
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(index=True, unique=True, max_length=40)
+    name: str = Field(default="", max_length=100)
+    # USD / BS
+    currency: str = Field(default="BS", max_length=8)
+    igtf_enabled: bool = Field(default=False)
+    enabled: bool = Field(default=True)
+    sort_order: int = Field(default=0)
+    updated_at: str = Field(default="", max_length=40)
 
 
 class PriceAdjustmentLog(SQLModel, table=True):
@@ -87,7 +229,7 @@ class OrderNumberCounter(SQLModel, table=True):
 
     __tablename__ = "order_number_counter"
 
-    prefix: str = Field(primary_key=True, max_length=4)
+    prefix: str = Field(primary_key=True, max_length=40)
     next_value: int = Field(default=1, ge=0)
 
 
@@ -183,6 +325,7 @@ class InventoryTransaction(SQLModel, table=True):
     batch_no: Optional[str] = Field(default=None, max_length=64)
     reason: Optional[str] = Field(default=None, max_length=100)
     authorized_by: Optional[str] = Field(default=None, max_length=100)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
     timestamp: NaiveDatetime = Field(
         default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None),
         index=True,
@@ -390,6 +533,9 @@ class PurchaseOrder(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
     po_no: str = Field(index=True, unique=True, max_length=50)
     supplier_id: int = Field(foreign_key="suppliers.id")
     status: str = Field(default="PENDING", max_length=30)
@@ -552,6 +698,10 @@ class Order(SQLModel, table=True):
     # business_date 是委内瑞拉时区的营业日，历史数据由迁移按 created_at 回填。
     terminal_id: str = Field(default="", max_length=64, index=True)
     business_date: str = Field(default="", max_length=10, index=True)
+    # 多店归属：交易门店、核算账套、扣库仓（开单时落库，退货回原仓）。
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
+    warehouse_id: Optional[int] = Field(default=None, index=True)
 
     items: List["OrderItem"] = Relationship(
         back_populates="order",
@@ -703,6 +853,8 @@ class CashRegisterSession(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     opened_at: Optional[str] = Field(default=None)
     # 不能用 default_factory：SQLAlchemy 在 INSERT 时把显式 None 当成未赋值，
     # 会回填默认时间，导致 OPEN 班次一出生就带 closed_at（汇总窗口被截断）。
@@ -790,6 +942,8 @@ class CashDailySettlement(SQLModel, table=True):
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     business_date: str = Field(default="", max_length=10, index=True)
     terminal_id: str = Field(default="", max_length=64)
     terminal_label: str = Field(default="", max_length=100)
@@ -859,6 +1013,8 @@ class PosDevice(SQLModel, table=True):
 class Expense(SQLModel, table=True):
     __tablename__ = "expenses"
     id: Optional[int] = Field(default=None, primary_key=True)
+    store_id: Optional[int] = Field(default=None, index=True)
+    ledger_id: Optional[int] = Field(default=None, index=True)
     category: str = Field(index=True, max_length=50)
     description: str = Field(default="", max_length=255)
     amount: float = Field(default=0.0)
@@ -912,6 +1068,20 @@ class HeldOrder(SQLModel, table=True):
     # 谁挂的单。全店共享一个池后，至少能追溯来源操作员。
     created_by: str = Field(
         default="", max_length=50,
+        sa_column_kwargs={"server_default": ""},
+    )
+    # 跨终端同单互斥：取回挂单时写入占用者与终端，防止两台收银机同时处理同一张挂单。
+    # 锁超过 TTL 自动失效；locked_by 为空表示空闲。
+    locked_by: str = Field(
+        default="", max_length=50,
+        sa_column_kwargs={"server_default": ""},
+    )
+    locked_terminal: str = Field(
+        default="", max_length=64,
+        sa_column_kwargs={"server_default": ""},
+    )
+    locked_at: str = Field(
+        default="", max_length=40,
         sa_column_kwargs={"server_default": ""},
     )
     items_json: str
@@ -1684,6 +1854,24 @@ class AdminUser(SQLModel, table=True):
     role: str = Field(default="super_admin")
     token_version: int = Field(default=0, sa_column_kwargs={"server_default": "0"})
     timestamp: NaiveDatetime = Field(default_factory=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
+
+
+class StaffStoreAccess(SQLModel, table=True):
+    """员工多店授权：一个员工可被授权多家门店，权限按门店分别授予。"""
+
+    __tablename__ = "staff_store_access"
+    __table_args__ = (
+        UniqueConstraint("staff_id", "store_id", name="uq_staff_store_access_staff_store"),
+        {"extend_existing": True},
+    )
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    staff_id: int = Field(index=True, foreign_key="staffuser.id")
+    store_id: int = Field(index=True, foreign_key="stores.id")
+    role: str = Field(default="cashier", max_length=40)
+    permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    is_default: bool = Field(default=False)
+    is_active: bool = Field(default=True)
 
 
 class StaffUser(SQLModel, table=True):

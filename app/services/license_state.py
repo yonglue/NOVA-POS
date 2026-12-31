@@ -196,7 +196,13 @@ def activate_document(doc: dict) -> dict:
     return status()
 
 
+def current_context() -> tuple[str, dict | None]:
+    """返回 (来源 dev/trial/file, 当前 License payload 副本)。"""
+    with _lock:
+        return _source, (dict(_payload) if _payload else None)
+
+
 __all__ = [
     "enforcement_enabled", "initialize", "refresh_from_file", "is_read_only",
-    "is_trial", "status", "activate_document",
+    "is_trial", "status", "activate_document", "current_context",
 ]

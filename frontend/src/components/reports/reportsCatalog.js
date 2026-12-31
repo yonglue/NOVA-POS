@@ -3,6 +3,7 @@ export const TABS = [
   { key: "sales", perms: ["financial:view"] },
   { key: "purchases", perms: ["procurement:view"] },
   { key: "cartera", perms: ["clients:view", "procurement:view"] },
+  { key: "consolidated", perms: ["financial:view"] },
 ];
 
 export const SECTION_REPORTS = {
@@ -35,6 +36,7 @@ export const TEXT = {
       cash: "Caja",
       expenses: "Gastos",
       audit: "Auditoría",
+      consolidated: "Consolidado",
     },
     subreports: {
       overview: "Resumen",
@@ -116,6 +118,7 @@ export const TEXT = {
       cash: "收银",
       expenses: "支出",
       audit: "审计",
+      consolidated: "合并报表",
     },
     subreports: {
       overview: "概览",
@@ -197,6 +200,7 @@ export const TEXT = {
       cash: "Cash Register",
       expenses: "Expenses",
       audit: "Audit Log",
+      consolidated: "Consolidated",
     },
     subreports: {
       overview: "Overview",

@@ -62,6 +62,24 @@
           >{{ labels.margin }} {{ formatGrossMarginPct(priceMargin(part.price)) }}</p>
         </div>
       </div>
+      <div class="rounded-2xl border border-line bg-surface p-3 shadow-sm" data-testid="detail-stock-by-warehouse">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.byWarehouse }}</p>
+        <p v-if="warehouseStockLoading" class="mt-2 text-[11px] text-muted">...</p>
+        <p v-else-if="!warehouseStock.length" class="mt-2 text-[11px] text-muted">{{ labels.warehouseNone }}</p>
+        <div v-else class="mt-2 space-y-1.5">
+          <div v-for="row in warehouseStock" :key="row.warehouse_id" class="flex items-center justify-between gap-2 rounded-lg bg-surface-raised px-2.5 py-2">
+            <div class="min-w-0">
+              <p class="truncate text-xs font-bold text-primary"><span class="font-mono text-accent">{{ row.warehouse_code }}</span> · {{ row.warehouse_name }}</p>
+              <p v-if="row.store_code" class="truncate text-[10px] text-muted">{{ row.store_code }} · {{ row.store_name }}</p>
+            </div>
+            <div class="shrink-0 text-right">
+              <p class="font-mono text-xs font-black tabular-nums text-primary">{{ formatQty(row.available) }}</p>
+              <p class="text-[9px] text-muted">{{ labels.warehouseAvailable }} · {{ labels.warehouseInStock }} {{ formatQty(row.qty) }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div class="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface p-3">
         <div class="min-w-0">
           <p class="text-[10px] font-bold uppercase tracking-wider text-muted">{{ labels.totalValue }}</p>
@@ -193,6 +211,7 @@ import { ArrowDownToLine, ArrowUpFromLine, ClipboardList, Package, Pencil, Print
 import { displayProductBrand } from "../utils/productDisplay";
 import { formatMoney } from "../utils/money";
 import { formatStockBreakdown } from "../utils/packaging";
+import { formatQty } from "../utils/quantity";
 import { formatGrossMarginPct } from "../utils/margin";
 import MobileDetailSheet from "./ui/MobileDetailSheet.vue";
 import MobileIconButton from "./ui/MobileIconButton.vue";
@@ -216,6 +235,8 @@ const props = defineProps({
   canPrintLabels: { type: Boolean, default: false },
   canManageProducts: { type: Boolean, default: false },
   canStockAdjust: { type: Boolean, default: false },
+  warehouseStock: { type: Array, default: () => [] },
+  warehouseStockLoading: { type: Boolean, default: false },
   deleteBusy: { type: Boolean, default: false },
 });
 

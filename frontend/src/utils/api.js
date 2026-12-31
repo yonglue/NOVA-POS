@@ -312,6 +312,37 @@ export const setOfflineEnqueue = (fn) => {
  * @param {string} url
  * @param {RequestInit & { silent?: boolean, offline?: { queueOnFail?: boolean } | null, requestId?: string }} [options]
  */
+const ACTIVE_STORE_KEY = "nova_active_store_id";
+
+export const getActiveStoreSelection = () => {
+  try {
+    return (typeof localStorage !== "undefined" && localStorage.getItem(ACTIVE_STORE_KEY)) || "";
+  } catch {
+    return "";
+  }
+};
+
+// 供 API 请求头使用：全部门店只读模式不携带具体门店。
+export const getActiveStoreId = () => {
+  const raw = getActiveStoreSelection();
+  return raw === "ALL" ? "" : raw;
+};
+
+export const getActiveStoreHeader = getActiveStoreId;
+
+export const setActiveStoreId = (storeId) => {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (storeId === null || storeId === undefined || storeId === "") {
+      localStorage.removeItem(ACTIVE_STORE_KEY);
+    } else {
+      localStorage.setItem(ACTIVE_STORE_KEY, String(storeId));
+    }
+  } catch {
+    /* ignore */
+  }
+};
+
 export const apiFetch = async (url, options = {}) => {
   const token = getToken();
   // 不修改调用方传入的 options（复用的配置对象不会因 silent/offline/requestId 被删掉）
@@ -332,6 +363,8 @@ export const apiFetch = async (url, options = {}) => {
     "Accept-Language": getLanguage(),
     // 钱箱按终端隔离：告诉后端这台机器是哪台收银机
     "X-Terminal-Id": getTerminalId(),
+    // 多店多仓：当前操作门店（id 或 code）；收银终端绑定门店时后端优先用终端门店
+    "X-Store-Id": getActiveStoreId(),
     // 只有 URL 显式带 ?t= 才算“临时覆盖”；localStorage 里的旧终端号
     // 不能覆盖设备绑定，否则绑定到 caja1 的机器会被随机号带走。
     "X-Terminal-Override": getTerminalOverride() ? "1" : "",

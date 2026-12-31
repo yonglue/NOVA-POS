@@ -89,8 +89,34 @@ export function usePosHoldRecall({
     recallModalVisible.value = true;
   };
 
-  const executeRecallOrder = (order) => {
+  // 跨终端同单互斥：先向后端占用该挂单，另一台收银机正在处理时拒绝取回。
+  const claimHeldOrder = async (order) => {
+    try {
+      const res = await apiFetch(`/api/held-orders/${order.id}/claim`, { method: "POST" });
+      if (res.ok) return { ok: true };
+      let detail = null;
+      try {
+        detail = (await res.json()).detail;
+      } catch {
+        detail = null;
+      }
+      const message =
+        (typeof detail === "string" ? detail : detail?.message) ||
+        (res.status === 409 ? "El pedido en espera está siendo procesado en otra caja." : tExt.value.toastRecallError);
+      return { ok: false, message };
+    } catch {
+      return { ok: false, message: tExt.value.toastRecallError };
+    }
+  };
+
+  const executeRecallOrder = async (order) => {
     if (!order) return;
+    const claim = await claimHeldOrder(order);
+    if (!claim.ok) {
+      showToast(claim.message, "error");
+      fetchHeldOrders();
+      return;
+    }
     try {
       // 挂单行补回单位/换算/税率快照，箱装商品不再按主单位少扣库存。
       const parsedItems = JSON.parse(order.items_json).map((row) => {

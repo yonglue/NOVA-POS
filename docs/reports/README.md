@@ -4,6 +4,7 @@
 
 | 位置 | 内容 |
 |---|---|
+| `PAYPOS_COMPETITIVE_ANALYSIS_2026-12-29.md` | PayPos 竞品分析报告（四份官方教程与版本对比） |
 | `FRONTEND_SMOKE_2026-12-06.md` | 装机当天 5 分钟前端冒烟清单 |
 | `2026-12-05-heavy-smoke/` | 清库重度冒烟报告与证据 |
 | `ARCHITECTURE_AUDIT_BASELINE_2026-12-11.md` | 全库架构审计可复核基线与源码统计 |

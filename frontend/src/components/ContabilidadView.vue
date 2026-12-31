@@ -11,16 +11,28 @@
       subtitle="Libros de IVA y retenciones"
     >
       <template #actions>
-        <AppButton
-          variant="secondary"
-          size="md"
-          :icon="Settings2"
-          :disabled="!canManage"
-          data-testid="accounting-profile-btn"
-          @click="openProfile"
-        >
-          {{ $tv("Identidad fiscal") }}
-        </AppButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="w-52" data-testid="accounting-store-select">
+            <BaseSelect
+              :model-value="selectedStoreId"
+              :options="storeOptions"
+              :placeholder="$tv('Sucursal')"
+              searchable
+              size="md"
+              @update:model-value="selectStore"
+            />
+          </div>
+          <AppButton
+            variant="secondary"
+            size="md"
+            :icon="Settings2"
+            :disabled="!canManage"
+            data-testid="accounting-profile-btn"
+            @click="openProfile"
+          >
+            {{ $tv("Identidad fiscal") }}
+          </AppButton>
+        </div>
       </template>
     </PageHeader>
 
@@ -784,6 +796,7 @@
 </template>
 
 <script setup>
+import { getActiveStoreSelection } from "../utils/api";
 import { computed, onMounted, ref } from "vue";
 import {
   AlertTriangle,
@@ -837,6 +850,8 @@ const loading = ref(true);
 const loadError = ref("");
 const actionLoading = ref("");
 const profile = ref(null);
+const stores = ref([]);
+const selectedStoreId = ref("");
 const periods = ref([]);
 const selectedPeriodKey = ref("");
 const activeBook = ref("SALES");
@@ -844,6 +859,23 @@ const runs = ref([]);
 const runDetail = ref(null);
 const vatSummary = ref(null);
 const terminals = ref([]);
+
+const storeOptions = computed(() =>
+  stores.value.map((store) => ({
+    value: String(store.id),
+    label: `${store.code} · ${store.name}`,
+  })),
+);
+
+function storeQuery() {
+  return selectedStoreId.value ? `store_id=${encodeURIComponent(selectedStoreId.value)}` : "";
+}
+
+function withStore(url) {
+  const query = storeQuery();
+  if (!query) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}${query}`;
+}
 
 const bookItems = computed(() => [
   { value: "SALES", label: localize("Libro de Ventas"), testId: "accounting-book-tab-sales" },
@@ -889,6 +921,7 @@ const {
 } = useAccountingWithholdings({
   selectedPeriod,
   profile,
+  selectedStoreId,
   actionLoading,
   showToast,
   requestJson,
@@ -1011,8 +1044,24 @@ function applyDetail(detail) {
   if (detail?.run?.book) activeBook.value = detail.run.book;
 }
 
+async function loadStores() {
+  try {
+    const data = await requestJson("/api/stores");
+    stores.value = data.items || data || [];
+    if (!selectedStoreId.value && stores.value.length) {
+      const globalId = getActiveStoreSelection();
+      const preferred = stores.value.find((item) => String(item.id) === String(globalId))
+        || stores.value.find((item) => (item.code || "").toUpperCase() === "S01")
+        || stores.value[0];
+      selectedStoreId.value = String(preferred.id);
+    }
+  } catch (_) {
+    stores.value = [];
+  }
+}
+
 async function loadProfile() {
-  const data = await requestJson("/api/accounting/tax-profile");
+  const data = await requestJson(withStore("/api/accounting/tax-profile"));
   profile.value = data.profile || null;
 }
 
@@ -1022,7 +1071,7 @@ async function loadPeriods() {
     selectedPeriodKey.value = "";
     return;
   }
-  const data = await requestJson("/api/accounting/tax-periods");
+  const data = await requestJson(withStore("/api/accounting/tax-periods"));
   profile.value = data.profile || profile.value;
   periods.value = data.periods || [];
   if (!periods.value.length) {
@@ -1059,7 +1108,7 @@ async function loadPeriodData() {
   try {
     if (activeBook.value === "VAT") {
       const data = await requestJson(
-        `/api/accounting/vat-summary?period_start=${period.period_start}&period_end=${period.period_end}`,
+        withStore(`/api/accounting/vat-summary?period_start=${period.period_start}&period_end=${period.period_end}`),
       );
       vatSummary.value = data.summary || null;
       runDetail.value = null;
@@ -1068,7 +1117,7 @@ async function loadPeriodData() {
       return;
     }
     const data = await requestJson(
-      `/api/accounting/tax-books?book=${activeBook.value}&period_start=${period.period_start}&period_end=${period.period_end}`,
+      withStore(`/api/accounting/tax-books?book=${activeBook.value}&period_start=${period.period_start}&period_end=${period.period_end}`),
     );
     runs.value = data.runs || [];
     if (!runs.value.length) {
@@ -1087,6 +1136,7 @@ async function loadInitial() {
   loading.value = true;
   loadError.value = "";
   try {
+    await loadStores();
     await loadProfile();
     await loadPeriods();
     await loadTerminals();
@@ -1126,11 +1176,30 @@ async function loadVersion(id) {
   }
 }
 
+async function selectStore(value) {
+  if (selectedStoreId.value === value) return;
+  selectedStoreId.value = value || "";
+  selectedPeriodKey.value = "";
+  runDetail.value = null;
+  runs.value = [];
+  vatSummary.value = null;
+  loading.value = true;
+  try {
+    await loadProfile();
+    await loadPeriods();
+    await loadPeriodData();
+  } catch (err) {
+    loadError.value = err.message || localize("Error al cargar");
+  } finally {
+    loading.value = false;
+  }
+}
+
 async function generateBook() {
   if (!canManage.value || !selectedPeriod.value || activeBook.value === "VAT") return;
   actionLoading.value = "generate";
   try {
-    const data = await requestJson("/api/accounting/tax-books", {
+    const data = await requestJson(withStore("/api/accounting/tax-books"), {
       method: "POST",
       body: JSON.stringify({
         book: activeBook.value,

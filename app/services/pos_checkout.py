@@ -29,6 +29,11 @@ from app.plugins.fmcg.services import unit as unit_service
 from app.plugins.fmcg.services.exceptions import FmcgError
 from app.services.inventory_kind import classify_inventory_kind
 from app.services.payment_channels import custom_split_keys
+from app.services.inventory_balance import (
+    apply_balance_delta,
+    get_default_warehouse_id,
+    get_or_create_balance,
+)
 from app.services.quantity import assert_qty_for_unit, format_qty, qty, qty_is_integral
 from app.services.refund_math import item_base_usd as _refund_item_base_usd
 from app.services.pos_pricing import (
@@ -89,10 +94,16 @@ def resolve_catalog_unit_price(
     client_type: Optional[str],
     sale_mode: Optional[str] = None,
     base_qty: Optional[Decimal] = None,
+    store_id: Optional[int] = None,
 ) -> Decimal:
     """返回当前销售单位的目录价（包装价 = 基础单价 × 换算数量）。"""
+    price_source = part
+    if store_id:
+        from app.services.store_prices import price_source as _store_price_source
+
+        price_source = _store_price_source(session, store_id, part)
     base_price = pick_catalog_price(
-        part,
+        price_source,
         client_type,
         sale_mode,
         price_tier=getattr(item, "price_tier", None),
@@ -124,6 +135,7 @@ def collect_manual_price_overrides(
     sale_mode: Optional[str] = None,
     resolved_parts: Optional[dict] = None,
     resolved_base_qtys: Optional[dict] = None,
+    store_id: Optional[int] = None,
 ) -> List[dict]:
     """列出需要手工改价授权的行，供服务端拦截和前端审批弹窗展示。
 
@@ -145,7 +157,8 @@ def collect_manual_price_overrides(
             else None
         )
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode, base_qty=cached_base_qty
+            session, part, item, client_type, sale_mode,
+            base_qty=cached_base_qty, store_id=store_id,
         )
         submitted_price = Decimal(str(item.price))
         gap = line_price_gap(submitted_price, catalog_price, item.quantity)
@@ -175,10 +188,11 @@ def assert_manual_price_approval(
     approval_pin: Optional[str],
     reason: Optional[str] = None,
     sale_mode: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> Tuple[Optional[str], Optional[str], List[dict]]:
     """任何手工改价都必须由拥有 pos:price_override 的管理员密码确认。"""
     overrides = collect_manual_price_overrides(
-        session, items, client_type, sale_mode=sale_mode
+        session, items, client_type, sale_mode=sale_mode, store_id=store_id
     )
     if not overrides:
         return None, None, []
@@ -491,6 +505,7 @@ def quote_order_items(
     sale_mode: Optional[str] = None,
     price_approver: Optional[str] = None,
     price_override_reason: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> PreparedOrderItems:
     """
     解析商品、校验并定价，但不写库存。调用方完成汇率/总额/班次校验后
@@ -529,6 +544,7 @@ def quote_order_items(
         sale_mode=sale_mode,
         resolved_parts=resolved_parts,
         resolved_base_qtys=resolved_base_qtys,
+        store_id=store_id,
     )
     if manual_price_overrides and not price_approver:
         raise HTTPException(
@@ -555,7 +571,8 @@ def quote_order_items(
         if d_price <= 0:
             raise HTTPException(status_code=400, detail=t("ITEM_PRICE_POSITIVE", code=item.code))
         catalog_price = resolve_catalog_unit_price(
-            session, part, item, client_type, sale_mode, base_qty=base_qty
+            session, part, item, client_type, sale_mode,
+            base_qty=base_qty, store_id=store_id,
         )
         is_price_override = bool(manual_price_overrides) and (
             d_price != catalog_price
@@ -660,25 +677,44 @@ def apply_order_stock(
     prepared: PreparedOrderItems,
     client_name: str,
     operator: Optional[str] = None,
+    store_id: Optional[int] = None,
 ) -> None:
-    """在汇率/总额/班次校验全部通过后，按已排序的 part_id 原子扣库存并写流水。"""
+    """汇率/总额/班次校验通过后，按门店默认销售仓扣减库存（校验可用量）并写流水。"""
+    warehouse_id = get_default_warehouse_id(session)
+    if store_id is not None:
+        from app.models import Store
+        from app.services.store_context import store_warehouse_id
+
+        store = session.get(Store, store_id)
+        if store is not None:
+            warehouse_id = store_warehouse_id(session, store)
     for line in prepared.stock_lines:
         part_id = line["part_id"]
-        base_qty = line["base_qty"]
-        result = session.exec(
-            update(Product)
-            .where(Product.id == part_id, Product.stock >= base_qty)
-            .values(stock=Product.stock - base_qty)
-        )
-        if result.rowcount != 1:
-            current = session.get(Product, part_id)
-            available = current.stock if current else 0
+        base_qty = qty(line["base_qty"])
+        current_part = session.get(Product, part_id)
+        if current_part is None:
             raise HTTPException(
                 status_code=400,
-                detail=t("INSUFFICIENT_STOCK", part_name=line["part_name"], available=available),
+                detail=t("INSUFFICIENT_STOCK", part_name=line["part_name"], available=0),
             )
-        current_part = session.get(Product, part_id)
-        balance = current_part.stock if current_part else 0
+        current_balance = get_or_create_balance(session, current_part, warehouse_id)
+        available = qty(current_balance.qty or 0) - qty(current_balance.reserved_qty or 0)
+        if available < base_qty:
+            raise HTTPException(
+                status_code=400,
+                detail=t(
+                    "INSUFFICIENT_STOCK",
+                    part_name=line["part_name"],
+                    available=qty(available),
+                ),
+            )
+        balance_row = apply_balance_delta(
+            session,
+            current_part,
+            delta=-base_qty,
+            warehouse_id=warehouse_id,
+        )
+        balance = balance_row.qty if balance_row else 0
         session.add(InventoryTransaction(
             part_id=part_id,
             part_code=line["part_code"],
@@ -691,6 +727,7 @@ def apply_order_stock(
             total_amount=line["total_amount"],
             customer_or_supplier=client_name,
             operator=operator,
+            warehouse_id=warehouse_id,
             reason=line["tx_reason"],
         ))
 
@@ -723,7 +760,13 @@ def prepare_order_items(
     )
 
 
-def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Optional[dict], rate: Optional[Decimal] = None) -> Decimal:
+def calculate_igtf(
+    goods_total: Decimal,
+    payment_method: str,
+    payment_splits: Optional[dict],
+    rate: Optional[Decimal] = None,
+    cash_usd_igtf_enabled: bool = True,
+) -> Decimal:
     """按“实际以 divisa 现金支付的部分”计算 IGTF；这是服务端唯一权威口径。
 
     规则：
@@ -734,7 +777,7 @@ def calculate_igtf(goods_total: Decimal, payment_method: str, payment_splits: Op
     from app.config import IGTF_RATE as configured_rate
 
     effective = Decimal(str(configured_rate if rate is None else rate))
-    if effective <= 0:
+    if effective <= 0 or not cash_usd_igtf_enabled:
         return Decimal("0.00")
     goods = money(goods_total)
     if payment_splits is None:
@@ -1150,16 +1193,18 @@ def process_refund_transactions(
         if refund_base_qty <= 0:
             raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
 
-        restored = session.exec(
-            update(Product)
-            .where(Product.id == part.id)
-            .values(stock=Product.stock + refund_base_qty)
-        )
-        if restored.rowcount != 1:
-            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
-
+        warehouse_id = order.warehouse_id or get_default_warehouse_id(session)
         current_part = session.get(Product, part.id)
-        balance = current_part.stock if current_part else 0
+        if current_part is None:
+            raise HTTPException(status_code=409, detail=t("REFUND_PART_GONE", code=item.code))
+        # 退货回原开单店默认仓，按原出库成本冲回不影响仓均价
+        restored_balance = apply_balance_delta(
+            session,
+            current_part,
+            delta=qty(refund_base_qty),
+            warehouse_id=warehouse_id,
+        )
+        balance = restored_balance.qty if restored_balance else 0
         unit_label = part.base_unit
         if item.unit_code:
             fmcg_unit = (
@@ -1198,6 +1243,7 @@ def process_refund_transactions(
             total_amount=line_net,
             customer_or_supplier=tx_counterparty,
             operator=created_by,
+            warehouse_id=warehouse_id,
             reason=tx_reason,
         ))
 

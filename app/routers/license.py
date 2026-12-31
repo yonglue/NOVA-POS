@@ -6,7 +6,7 @@ from sqlmodel import Session
 from app.database import get_session
 from app.deps import Actor, RequirePermission, get_current_actor, has_permission
 from app.license import LicenseError
-from app.services import license_state
+from app.services import entitlements, license_state
 from app.services.audit import audit_detail, log_action
 
 router = APIRouter(tags=["license"])
@@ -21,6 +21,9 @@ class LicenseDocument(BaseModel):
 def license_status():
     data = license_state.status()
     data["trial"] = data.get("edition") == "trial"
+    ent = entitlements.status_fields()
+    data["features"] = ent["features"]
+    data["limits"] = ent["limits"]
     return data
 
 

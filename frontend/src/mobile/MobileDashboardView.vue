@@ -4,14 +4,7 @@
       <header class="flex flex-col gap-2 border-b border-line bg-surface-raised px-3 pb-2 pt-2.5">
       <MobilePageHeader :title="$tv('Inicio')" :icon="Home">
         <template #center>
-          <p
-            v-if="storeName"
-            class="truncate text-center text-[11px] font-bold leading-tight text-muted"
-            :title="storeName"
-            data-testid="mobile-header-company"
-          >
-            {{ storeName }}
-          </p>
+          <MobileStoreSwitcher :fallback-name="storeName" />
         </template>
         <template #right>
           <button
@@ -33,12 +26,14 @@
       </header>
     </Teleport>
 
+    <MobileHqDashboard v-if="allStoresMode" />
+
     <!-- 报表就是首页本身：周期选择、销售、利润、库存与应收都在这里 -->
-    <MobileReportsView ref="reportRef" @top-products="onTopProducts" />
+    <MobileReportsView v-else ref="reportRef" @top-products="onTopProducts" />
 
-    <MobileQuickActions @saved="handleQuickSaved" />
+    <MobileQuickActions v-if="!allStoresMode" @saved="handleQuickSaved" />
 
-    <section class="mb-4 px-3 pt-3">
+    <section v-if="!allStoresMode" class="mb-4 px-3 pt-3">
       <div class="rounded-xl border border-line bg-surface shadow-xs">
         <!-- 流水标题 + 切换标签：滑到流水区后吸顶在顶栏下方 -->
         <div
@@ -172,6 +167,9 @@ import { isGenericClientName } from "../utils/orderClient";
 import { localize, useI18n } from "../composables/useI18n";
 import { usePermissions } from "../composables/usePermissions";
 import MobileReportsView from "./MobileReportsView.vue";
+import MobileHqDashboard from "./MobileHqDashboard.vue";
+import MobileStoreSwitcher from "./MobileStoreSwitcher.vue";
+import { useStoreContext } from "../composables/useStoreContext";
 import MobileQuickActions from "./MobileQuickActions.vue";
 import MobileButton from "./ui/MobileButton.vue";
 import MobileEmpty from "./ui/MobileEmpty.vue";
@@ -186,6 +184,7 @@ import { useMobileHeaderSlot } from "./ui/useMobileHeaderSlot.js";
 // 顶栏交给布局的固定槽位，页面内不再各写 sticky
 const { target: headerTarget, disabled: headerTeleportDisabled } = useMobileHeaderSlot();
 const MobileOrderDetailSheet = defineMobileAsyncSheet(() => import("./MobileOrderDetailSheet.vue"));
+const { allStoresMode } = useStoreContext();
 
 const { currentUserObj } = useAuth();
 const userInitial = computed(() =>
