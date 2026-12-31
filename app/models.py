@@ -163,7 +163,7 @@ class StockTransfer(SQLModel, table=True):
     from_warehouse_id: int = Field(index=True)
     to_warehouse_id: int = Field(index=True)
     status: str = Field(default="REQUESTED", index=True, max_length=20)
-    items_json: str = Field(default="[]", sa_column=Column(Text))
+    items_json: str = Field(default="[]", sa_column=Column(Text, nullable=False, server_default="[]"))
     notes: Optional[str] = Field(default=None, sa_column=Column(Text))
     total_cost_usd: float = Field(default=0.0)
     requested_by: str = Field(default="", max_length=100)
@@ -1869,7 +1869,7 @@ class StaffStoreAccess(SQLModel, table=True):
     staff_id: int = Field(index=True, foreign_key="staffuser.id")
     store_id: int = Field(index=True, foreign_key="stores.id")
     role: str = Field(default="cashier", max_length=40)
-    permissions_json: str = Field(default="[]", sa_column=Column(Text))
+    permissions_json: str = Field(default="[]", sa_column=Column(Text, nullable=False, server_default="[]"))
     is_default: bool = Field(default=False)
     is_active: bool = Field(default=True)
 

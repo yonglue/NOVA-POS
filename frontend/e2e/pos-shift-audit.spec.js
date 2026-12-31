@@ -70,9 +70,12 @@ test('班次审计：关闭的班次能打开三方对照，且不出现改动�
   const shiftId = (await closed.json()).shift?.id
 
   await page.locator('[data-testid="nav-cash_register"]').click()
-  await page.getByRole('tab', { name: /Historial/ }).click().catch(async () => {
-    await page.getByText('Historial', { exact: true }).click()
+  await page.getByRole('tab', { name: /Gaveta/ }).click().catch(async () => {
+    await page.getByText('Gaveta', { exact: true }).click()
   })
+
+  await page.getByRole('tab', { name: /Cajas del turno/ }).click()
+  await expect(page.locator('[data-testid="cash-ledger-shifts"]')).toBeVisible()
 
   const auditBtn = page.locator('[data-testid="shift-audit-btn"]').first()
   await expect(auditBtn).toBeVisible({ timeout: 15000 })

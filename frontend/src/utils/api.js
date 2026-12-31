@@ -343,6 +343,10 @@ export const setActiveStoreId = (storeId) => {
   }
 };
 
+/**
+ * @param {string} url
+ * @param {RequestInit & { silent?: boolean, offline?: any, requestId?: string }} [options]
+ */
 export const apiFetch = async (url, options = {}) => {
   const token = getToken();
   // 不修改调用方传入的 options（复用的配置对象不会因 silent/offline/requestId 被删掉）
