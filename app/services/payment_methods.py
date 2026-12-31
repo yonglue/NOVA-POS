@@ -141,11 +141,13 @@ def cash_usd_igtf_enabled(session: Session) -> bool:
     配置表尚未迁移或不可读时按历史口径（计征）放行，不阻断结账。
     """
     try:
-        method = get_method(session, "CASH_USD")
+        with session.begin_nested():
+            method = get_method(session, "CASH_USD")
+            enabled = bool(method.igtf_enabled) if method is not None else True
     except Exception:
-        session.rollback()
+        # 只回滚当前 savepoint；不能 rollback 外层收银/订单事务。
         return True
-    return bool(method.igtf_enabled) if method is not None else True
+    return enabled
 
 
 def serialize(method: PaymentMethodConfig) -> dict:

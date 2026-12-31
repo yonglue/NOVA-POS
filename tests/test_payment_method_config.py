@@ -130,3 +130,56 @@ def test_ensure_defaults_does_not_commit_external_transaction(session):
 
     with Session(session.get_bind()) as fresh:
         assert fresh.exec(select(PaymentMethodConfig)).all() == []
+
+
+def test_cash_usd_igtf_failure_does_not_rollback_outer_transaction(
+    session, monkeypatch
+):
+    """读取支付方式异常时仅回滚 savepoint，外层订单事务必须保持可用。"""
+    from sqlalchemy import text
+    from sqlmodel import Session, select
+    from app.models import PaymentMethodConfig
+    from app.services import payment_methods
+
+    marker = PaymentMethodConfig(
+        code="OUTER-TX-MARKER",
+        name="Outer",
+        currency="USD",
+        igtf_enabled=False,
+        enabled=True,
+        sort_order=999,
+        updated_at="2026-12-31 00:00:00",
+    )
+    session.add(marker)
+    session.flush()
+
+    def _broken_get_method(session, code):
+        session.execute(text("SELECT * FROM table_that_does_not_exist"))
+        return None
+
+    monkeypatch.setattr(payment_methods, "get_method", _broken_get_method)
+    assert payment_methods.cash_usd_igtf_enabled(session) is True
+
+    # 外层事务没有被 rollback，挂起写入仍可查询并最终提交。
+    row = session.exec(
+        select(PaymentMethodConfig).where(
+            PaymentMethodConfig.code == "OUTER-TX-MARKER"
+        )
+    ).first()
+    assert row is not None
+    session.commit()
+    with Session(session.get_bind()) as fresh:
+        persisted = fresh.exec(
+            select(PaymentMethodConfig).where(
+                PaymentMethodConfig.code == "OUTER-TX-MARKER"
+            )
+        ).first()
+        assert persisted is not None
+
+
+def test_cash_usd_igtf_reads_configured_toggle(session):
+    from app.services import payment_methods
+
+    assert payment_methods.cash_usd_igtf_enabled(session) is True
+    payment_methods.update_method(session, "CASH_USD", {"igtf_enabled": False})
+    assert payment_methods.cash_usd_igtf_enabled(session) is False
