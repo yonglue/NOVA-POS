@@ -2,8 +2,8 @@
 
 > 更新日期：2026-12-31
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
-> 状态：**最新草稿构建 `v4.12.9-build.48`（目标提交 `ea5fef6f`）已生成；该安装包尚未包含 2026-12-30/31 合并后的全部改动，正式发布前必须按最新 `main`（`a9e75b12` 及之后）重新构建 Draft，并完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
-> 注意：`main` 已在 `ea5fef6f` 之后合入 4.12.9 大型功能合并（`86859acc`）及后续 CI/E2E 修复、稳定性与性能收口（至 `a9e75b12`），**均尚未进入 build.48**；旧 build.48 不可作为本批最终交付包。
+> 状态：**最新草稿构建 `v4.12.9-build.54`（2026-12-31，目标提交 `eb6b7abb`，安装包 432,712,231 bytes / SHA256 `7A92043A71EA642F8FF0C6D5D1C57D98A12194758EB0E1DC7F606C22EE281351`）已生成，包含 2026-12-30/31 全部合并与收口改动；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 注意：旧草稿 `v4.12.9-build.48`（目标 `ea5fef6f`）不包含 2026-12-30/31 合并与收口改动，**不可作为本批最终交付包**；后续验收与发布以 `v4.12.9-build.54` 为准。
 
 ## 升级路径（重要）
 
@@ -53,8 +53,7 @@
 
 ## 构建与验收状态
 
-- [x] 触发 `windows-build.yml` 生成 Draft：最新 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，安装包 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机验收所用 `v4.12.9-build.46`（431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`）
-- [ ] 按最新 `main`（`a9e75b12` 及之后）重新触发 `windows-build.yml` 生成新的 Draft 安装包并记录 SHA256
+- [x] 触发 `windows-build.yml` 生成 Draft：最新 `v4.12.9-build.54`（2026-12-31，目标 `eb6b7abb`，安装包 432,712,231 bytes / SHA256 `7A92043A71EA642F8FF0C6D5D1C57D98A12194758EB0E1DC7F606C22EE281351`）；旧 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）仅作历史记录；虚拟机验收所用 `v4.12.9-build.46`（431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`）
 - [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
 - [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录、host/client 角色安装与二次升级保留、打印链路自检；交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待测）
 - [ ] 回填真机验收结果
