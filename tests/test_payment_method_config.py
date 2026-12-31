@@ -115,3 +115,18 @@ def test_pago_movil_verify_endpoint(client, monkeypatch):
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["status"] == "not_configured"
+
+def test_ensure_defaults_does_not_commit_external_transaction(session):
+    """首次补齐默认支付方式不能提交收银/业务事务（否则会提前释放行锁）。"""
+    from sqlmodel import Session, select
+    from app.models import PaymentMethodConfig
+    from app.services import payment_methods
+
+    assert session.exec(select(PaymentMethodConfig)).all() == []
+    payment_methods.ensure_defaults(session)
+    rows = session.exec(select(PaymentMethodConfig)).all()
+    assert len(rows) == len(payment_methods.DEFAULT_METHODS)
+    session.rollback()
+
+    with Session(session.get_bind()) as fresh:
+        assert fresh.exec(select(PaymentMethodConfig)).all() == []

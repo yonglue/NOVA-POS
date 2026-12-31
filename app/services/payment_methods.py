@@ -9,6 +9,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy.dialects import postgresql as pg_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlmodel import Session, select
 
 from app.models import PaymentMethodConfig, _VENEZUELA_TZ
@@ -32,27 +34,64 @@ def _now_str() -> str:
     return datetime.now(_VENEZUELA_TZ).strftime("%Y-%m-%d %H:%M:%S")
 
 
+def _insert_default_method(
+    session: Session,
+    *,
+    code: str,
+    name: str,
+    currency: str,
+    igtf_enabled: bool,
+    sort_order: int,
+) -> None:
+    """按 code 幂等插入默认支付方式，不提交当前事务。"""
+    values = {
+        "code": code,
+        "name": name,
+        "currency": currency,
+        "igtf_enabled": igtf_enabled,
+        "enabled": True,
+        "sort_order": sort_order,
+        "updated_at": _now_str(),
+    }
+    table = PaymentMethodConfig.__table__
+    dialect = session.get_bind().dialect.name
+    if dialect == "postgresql":
+        stmt = pg_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["code"]
+        )
+    elif dialect == "sqlite":
+        stmt = sqlite_dialect.insert(table).values(**values).on_conflict_do_nothing(
+            index_elements=["code"]
+        )
+    else:
+        if session.exec(
+            select(PaymentMethodConfig).where(PaymentMethodConfig.code == code)
+        ).first() is None:
+            session.add(PaymentMethodConfig(**values))
+        session.flush()
+        return
+    session.execute(stmt)
+    session.flush()
+
+
 def ensure_defaults(session: Session) -> None:
-    """补齐缺失的默认支付方式（幂等，可在任意读取前调用）。"""
+    """补齐缺失的默认支付方式（幂等，可在任意读取/业务事务前调用）。
+
+    不在这里 commit：由调用方决定事务边界，避免收银结账等业务事务
+    因首次初始化支付方式而提前释放行锁。
+    """
     existing = {row.code for row in session.exec(select(PaymentMethodConfig)).all()}
-    created = False
     for code, name, currency, igtf, sort_order in DEFAULT_METHODS:
         if code in existing:
             continue
-        session.add(
-            PaymentMethodConfig(
-                code=code,
-                name=name,
-                currency=currency,
-                igtf_enabled=igtf,
-                enabled=True,
-                sort_order=sort_order,
-                updated_at=_now_str(),
-            )
+        _insert_default_method(
+            session,
+            code=code,
+            name=name,
+            currency=currency,
+            igtf_enabled=igtf,
+            sort_order=sort_order,
         )
-        created = True
-    if created:
-        session.commit()
 
 
 def list_methods(session: Session) -> list[PaymentMethodConfig]:

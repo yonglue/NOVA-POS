@@ -20,7 +20,7 @@ pytestmark = pytest.mark.skipif(
     reason="FOR UPDATE 语义需真实 PostgreSQL（SQLite 下用例假绿）",
 )
 
-from app.models import Product, Client
+from app.models import PaymentMethodConfig, Product, Client
 from tests.concurrent_helpers import run_concurrently
 from tests.shift_helpers import open_cash_shift
 
@@ -274,3 +274,25 @@ def test_concurrent_audit_single_winner(concurrent_engine, concurrent_client):
 
     with Session(concurrent_engine) as s:
         assert s.get(Product, pid).stock == 0
+
+# ────── 测试：冷库并发首次初始化支付方式不冲突、不提前提交 ──────
+def test_concurrent_payment_method_defaults_seed_once(concurrent_engine):
+    from app.services import payment_methods
+
+    def call():
+        with Session(concurrent_engine) as s:
+            payment_methods.ensure_defaults(s)
+            rows = payment_methods.list_methods(s)
+            s.commit()
+            return ("OK", len(rows))
+
+    results = run_concurrently(call, n=4)
+    assert all(
+        r and r[0] == "OK" and r[1] == len(payment_methods.DEFAULT_METHODS)
+        for r in results
+    ), results
+
+    with Session(concurrent_engine) as s:
+        rows = s.exec(select(PaymentMethodConfig)).all()
+        assert len(rows) == len(payment_methods.DEFAULT_METHODS)
+        assert len({row.code for row in rows}) == len(rows)
