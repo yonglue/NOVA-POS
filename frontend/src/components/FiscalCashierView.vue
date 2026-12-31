@@ -1,8 +1,7 @@
 <!-- src/components/FiscalCashierView.vue -->
 <script setup>
-import { ref } from "vue";
+import { defineAsyncComponent, ref } from "vue";
 import PosView from "./PosView.vue";
-import FiscalInvoiceView from "./FiscalInvoiceView.vue";
 import BaseModal from "./ui/BaseModal.vue";
 import { useNotifications } from "../composables/useNotifications";
 import { localize } from "../composables/useI18n";
@@ -21,6 +20,8 @@ defineProps({
 });
 
 defineEmits(["exit-pos", "refresh-clients", "refresh"]);
+
+const FiscalInvoiceView = defineAsyncComponent(() => import("./FiscalInvoiceView.vue"));
 
 const { showToast } = useNotifications();
 // 正单收银台使用独立购物车，避免与 Presupuestos 的购物车串单。

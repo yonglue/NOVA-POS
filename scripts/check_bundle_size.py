@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import gzip
+import json
 import re
 import sys
 from pathlib import Path
@@ -14,6 +15,23 @@ FIRST_SCREEN_TOTAL_KB = 120
 # 2026-12-31：图表改用轻量 SVG 后移除 ECharts，总 JS 1254.3→1079.5 KB，预算恢复 1170。
 ALL_JS_KB = 1170
 ALL_CSS_KB = 120
+# 2026-12-31：排除 Pos 子弹层 / 打印模板编辑器 / 财税收银子块后 756.2→674.4 KB。
+SW_PRECACHE_KB = 700
+SW_PRECACHE_FORBIDDEN = (
+    "/vendor-zxing-",
+    "/PosView-",
+    "/PrintTemplatesPanel-",
+    "/TemplateEditorModal-",
+    "/FiscalCashierView-",
+    "/FiscalInvoiceView-",
+    "/WholesaleOrderView-",
+    "/PosShiftModal-",
+    "/PosHistoryModal-",
+    "/PosReceivablesModal-",
+    "/QuotationHistoryModal-",
+    "/ShiftClosePanel-",
+    "/ClientFormModal-",
+)
 
 
 def gz_size(p: Path) -> int:
@@ -53,6 +71,27 @@ def main(dist_dir: str) -> int:
     if all_css_kb > ALL_CSS_KB:
         print(f"FAIL: all CSS over {ALL_CSS_KB} KB")
         fail = True
+
+    manifest_path = dist / "sw-assets.json"
+    if manifest_path.exists():
+        urls = json.loads(manifest_path.read_text(encoding="utf-8"))
+        precache_kb = sum(
+            gz_size(dist / u.lstrip("/")) for u in urls if isinstance(u, str)
+        ) / 1024
+        print(
+            f"  SW precache : {precache_kb:6.1f} KB  (limit {SW_PRECACHE_KB}, "
+            f"{len(urls)} files)"
+        )
+        if precache_kb > SW_PRECACHE_KB:
+            print(f"FAIL: SW precache over {SW_PRECACHE_KB} KB")
+            fail = True
+        leaked = sorted(
+            u for u in urls
+            if isinstance(u, str) and any(tok in u for tok in SW_PRECACHE_FORBIDDEN)
+        )
+        if leaked:
+            print("FAIL: lazy assets leaked into SW precache: " + ", ".join(leaked))
+            fail = True
 
     if fail:
         return 1

@@ -26,6 +26,18 @@ const SW_PRECACHE_EXCLUDE_SUBSTRINGS = [
   '/PayrollView-',
   '/CashRegisterView-',
   '/PosDailyFlowModal-',
+  // 以下为已排除懒加载页面的专属子块（PosView / PrintTemplatesPanel / FiscalCashierView）。
+  // 父块不预缓存时子块也不预取，统一走运行期按需缓存，避免安装时白下载。
+  '/FiscalCashierView-',
+  '/FiscalInvoiceView-',
+  '/TemplateEditorModal-',
+  '/WholesaleOrderView-',
+  '/PosShiftModal-',
+  '/PosHistoryModal-',
+  '/PosReceivablesModal-',
+  '/QuotationHistoryModal-',
+  '/ShiftClosePanel-',
+  '/ClientFormModal-',
 ]
 const SW_PRECACHE_EXCLUDE_FILES = new Set([
   '/locales/phrasebook-en.json',
