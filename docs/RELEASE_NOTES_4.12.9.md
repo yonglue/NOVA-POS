@@ -1,10 +1,9 @@
 # NOVA POS 发布说明：4.12.9
 
-> 更新日期：2026-12-29
+> 更新日期：2026-12-31
 > 版本基准：`app/__init__.py`、`frontend/package.json`、`frontend/package-lock.json` 均为 `4.12.9`；`frontend/public/sw.js` 为 `CACHE_VERSION = 'v4.12.9-r9'`。
-> 状态：**最新草稿构建 `v4.12.9-build.48`（目标提交 `ea5fef6f`）已生成；虚拟机静默升级与打印 host/client 角色保留已在 build.46 验收通过；正式发布前仍需完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
-> 注意：`main` 在 `ea5fef6f` 之后已推送 4.12.9 修复（vue-query 迁移、后端日志收敛、CI 前端门禁、E2E 夹具、bundle 预算、schema drift、手机现金台账 PG 修复等，至 `fe81f758`），**尚未进入 build.48**，正式发布前需按新提交重新构建。
-> 2026-12-29 追加：本地另有未推送的发版前优化与拍板三项（客户页布局/应收工具条、已关班次签账冻结、后端金额委内瑞拉格式、审计详情结构化多语言，见 `LOG.md`），正式构建前需一并推送后重打 Draft。
+> 状态：**最新草稿构建 `v4.12.9-build.48`（目标提交 `ea5fef6f`）已生成；该安装包尚未包含 2026-12-30/31 合并后的全部改动，正式发布前必须按最新 `main`（`a9e75b12` 及之后）重新构建 Draft，并完成交互式全新安装、真实热敏出纸与正式 Release 自动更新链路验收**（步骤见 `docs/WINDOWS_INSTALL_ACCEPTANCE.md`）。
+> 注意：`main` 已在 `ea5fef6f` 之后合入 4.12.9 大型功能合并（`86859acc`）及后续 CI/E2E 修复、稳定性与性能收口（至 `a9e75b12`），**均尚未进入 build.48**；旧 build.48 不可作为本批最终交付包。
 
 ## 升级路径（重要）
 
@@ -44,11 +43,18 @@
 - 接入 ESLint、`@tanstack/vue-query`、OpenAPI TypeScript 类型与 `typecheck`。
 - 清理 `vue/no-mutating-props`（40 处）并升为 error；移除 `BaseInput` 的 `new Function`，替换为安全算术解析器。
 - 23 个原生表格迁移到 `BaseTable`；拆分设置、采购、收银、批发、工资、审计、报表、App 等超大文件，并补齐 composable 单测。
-- 当前校验基线：前端单测 96 文件 / 415 用例通过，E2E smoke 18 用例通过。
+- 当前校验基线：前端单测 131 文件 / 550 用例通过（2026-12-31），E2E smoke 18 用例通过。
+
+### 稳定性与性能收口（2026-12-31）
+- **图表轻量替换**：移除 ECharts，改为项目内轻量 SVG 折线面积图、财务趋势柱线图与支付占比环形图；总 JS 1254.3→1079.8 KB，移除 `vendor-echarts` 分块与依赖。
+- **支付配置事务边界**：默认支付方式初始化改为 `ON CONFLICT` 幂等补齐且不在调用方业务事务内 `commit`；内置 Cashea 渠道增加 `builtin_key` 唯一约束与去重迁移（Alembic head `d2f4a6b8c0e1`），冷库并发首次初始化只保留一条记录；IGTF 开关读取用 savepoint 隔离异常，不再回滚外层收银/订单事务。
+- **前端加载与预缓存**：Service Worker 预缓存排除 Pos 子弹层、打印模板编辑器与财税收银子块，预缓存 756.2→674.4 KB（191→179 文件），预算封顶 700 KB 并增加懒加载资源泄漏门禁；`FiscalCashierView` 的票据队列组件改为异步加载。
+- **验收记录**：GitHub Actions CI 与 E2E 均通过（`a9e75b12`）；本地旧库副本从 `f7e6d5c4b3a2` 升级到 `d2f4a6b8c0e1` 通过且 `alembic check` 无漂移；副本启动健康检查、支付渠道/支付方式读取及一笔 `Cash_USD` 收银下单冒烟通过（演练库已清理，开发库未改动）。
 
 ## 构建与验收状态
 
 - [x] 触发 `windows-build.yml` 生成 Draft：最新 `v4.12.9-build.48`（2026-12-28，目标 `ea5fef6f`，安装包 431,815,172 bytes / SHA256 `3AFE4E354D67DE47D0E1D4399496C1BBA7C3EBA73174D139FE2CB0F33813A500`）；虚拟机验收所用 `v4.12.9-build.46`（431,836,887 bytes / SHA256 `4cb0bde7d9243fca1209e7ec9248bc5d0f6eaba3fe7df1ff69ea097674afccbb`）
+- [ ] 按最新 `main`（`a9e75b12` 及之后）重新触发 `windows-build.yml` 生成新的 Draft 安装包并记录 SHA256
 - [ ] 确认是否配置 `WIN_CERT_PFX_BASE64` / `WIN_CERT_PASSWORD`（未配置会有 SmartScreen 提示）
 - [ ] Windows 10/11 真机完成 `docs/WINDOWS_INSTALL_ACCEPTANCE.md` 第 1–11 节（虚拟机已完成 4.12.8 → 4.12.9 静默升级、ACL、桌面启动与登录、host/client 角色安装与二次升级保留、打印链路自检；交互式全新安装、真实热敏出纸与正式 Release 自动更新链路待测）
 - [ ] 回填真机验收结果
