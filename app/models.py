@@ -1141,9 +1141,14 @@ class PaymentChannel(SQLModel, table=True):
     """
 
     __tablename__ = "payment_channels"
+    __table_args__ = (
+        Index("uq_payment_channels_builtin_key", "builtin_key", unique=True),
+        {"extend_existing": True},
+    )
 
     id: Optional[int] = Field(default=None, primary_key=True)
     name: str = Field(max_length=60)
+    builtin_key: Optional[str] = Field(default=None, max_length=20)
     currency: str = Field(default="Bs", max_length=8)
     requires_reference: bool = Field(default=False, sa_column_kwargs={"server_default": "false"})
     is_active: bool = Field(default=True, sa_column_kwargs={"server_default": "true"})

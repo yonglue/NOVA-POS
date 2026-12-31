@@ -199,3 +199,27 @@ def test_legacy_inactive_cashea_still_syncs_queued_offline_order(client, session
         select(Order).where(Order.order_no == synced.json()["order_no"])
     ).one()
     assert synced_order.payment_method == "Cashea"
+
+
+def test_ensure_builtin_cashea_uses_caller_transaction(session):
+    """默认不提交：收银事务回滚时，临时补齐的 Cashea 一起回滚。"""
+    from sqlmodel import Session
+    from app.services.payment_channels import ensure_builtin_cashea_channel
+
+    marker = PaymentChannel(name="NoCommit-Marker", currency="Bs")
+    session.add(marker)
+    session.flush()
+    ensure_builtin_cashea_channel(session)
+    assert session.exec(
+        select(PaymentChannel).where(
+            PaymentChannel.name == "NoCommit-Marker"
+        )
+    ).first() is not None
+    session.rollback()
+
+    with Session(session.get_bind()) as fresh:
+        assert fresh.exec(
+            select(PaymentChannel).where(
+                PaymentChannel.name == "NoCommit-Marker"
+            )
+        ).first() is None

@@ -296,3 +296,32 @@ def test_concurrent_payment_method_defaults_seed_once(concurrent_engine):
         rows = s.exec(select(PaymentMethodConfig)).all()
         assert len(rows) == len(payment_methods.DEFAULT_METHODS)
         assert len({row.code for row in rows}) == len(rows)
+
+
+# ────── 测试：冷库并发首次初始化内置 Cashea 渠道只保留一条 ──────
+def test_concurrent_builtin_cashea_channel_seed_once(concurrent_engine):
+    from sqlalchemy import func
+
+    from app.models import PaymentChannel
+    from app.services.payment_channels import ensure_builtin_cashea_channel
+
+    def call():
+        with Session(concurrent_engine) as s:
+            row = ensure_builtin_cashea_channel(s, commit=True)
+            return ("OK", row.id)
+
+    results = run_concurrently(call, n=4)
+    assert all(r and r[0] == "OK" for r in results), results
+    ids = {r[1] for r in results}
+    assert len(ids) == 1, results
+
+    with Session(concurrent_engine) as s:
+        rows = s.exec(
+            select(PaymentChannel).where(
+                func.lower(PaymentChannel.name) == "cashea"
+            )
+        ).all()
+        assert len(rows) == 1
+        assert rows[0].id in ids
+        assert rows[0].requires_reference is True
+        assert rows[0].is_active is True

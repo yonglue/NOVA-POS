@@ -199,3 +199,66 @@ def test_employee_migration_backfills_staff_and_payroll_profile(tmp_path):
     assert item == (1, "EMP-0001", "Ana Silva")
     assert payment == (1,)
     _assert_schema_matches(url)
+
+
+def test_cashea_dedupe_migration_cleans_legacy_duplicates(tmp_path):
+    """旧库重复 Cashea：升级时保留最早一条并加唯一索引阻止再次重复。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError
+
+    url = "sqlite:///%s" % (tmp_path / "cashea_dupes.db")
+    res = _alembic(url, "upgrade", "f7e6d5c4b3a2")
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO payment_channels "
+                "(name, currency, requires_reference, is_active, sort_order, "
+                "created_at, updated_at) VALUES "
+                "('cashea', 'Bs', 0, 0, 5, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+                "('Cashea', 'Bs', 0, 0, 9, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP), "
+                "('Zinli', 'Bs', 0, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+            )
+        )
+    engine.dispose()
+
+    res = _alembic(url, "upgrade", "head")
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-4000:]
+
+    engine = create_engine(url)
+    with engine.connect() as conn:
+        cashea_rows = conn.execute(
+            text(
+                "SELECT id, name, builtin_key, requires_reference, is_active, sort_order "
+                "FROM payment_channels WHERE lower(name) = 'cashea' ORDER BY id"
+            )
+        ).all()
+        assert len(cashea_rows) == 1
+        keep_id, name, builtin_key, requires_ref, active, sort_order = cashea_rows[0]
+        assert name == "Cashea"
+        assert builtin_key == "cashea"
+        assert bool(requires_ref) is True
+        assert bool(active) is True
+        assert int(sort_order) == 0
+        zinli = conn.execute(
+            text("SELECT COUNT(*) FROM payment_channels WHERE name = 'Zinli'")
+        ).scalar_one()
+        assert zinli == 1
+
+        with_integrity_error = False
+        try:
+            with conn.begin_nested():
+                conn.execute(
+                    text(
+                        "INSERT INTO payment_channels "
+                        "(name, builtin_key, currency, requires_reference, is_active, "
+                        "sort_order, created_at, updated_at) VALUES "
+                        "('Cashea', 'cashea', 'Bs', 1, 1, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+                    )
+                )
+        except IntegrityError:
+            with_integrity_error = True
+        assert with_integrity_error is True
+    engine.dispose()

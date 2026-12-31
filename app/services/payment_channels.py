@@ -13,7 +13,9 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import HTTPException
-from sqlalchemy import func
+from sqlalchemy import func, or_
+from sqlalchemy.dialects import postgresql as pg_dialect
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlmodel import Session, select
 
 from app.i18n import t
@@ -21,8 +23,10 @@ from app.models import PaymentChannel, _VENEZUELA_TZ
 
 CUSTOM_SPLIT_RE = re.compile(r"^custom_(\d+)$")
 BUILTIN_CASHEA_NAME = "Cashea"
+BUILTIN_CASHEA_KEY = "cashea"
 BUILTIN_CASHEA_SPEC = {
     "name": BUILTIN_CASHEA_NAME,
+    "builtin_key": BUILTIN_CASHEA_KEY,
     "currency": "Bs",
     "requires_reference": True,
     "is_active": True,
@@ -37,20 +41,50 @@ def ensure_builtin_cashea_channel(
 
     迁移会预置该记录；这里兜底覆盖旧库、测试库以及曾被后台停用/改名的场景。
     """
-    row = session.exec(
-        select(PaymentChannel).where(
-            func.lower(PaymentChannel.name) == BUILTIN_CASHEA_NAME.lower()
-        )
-    ).first()
+    def _query_row() -> Optional[PaymentChannel]:
+        return session.exec(
+            select(PaymentChannel)
+            .where(
+                or_(
+                    PaymentChannel.builtin_key == BUILTIN_CASHEA_KEY,
+                    func.lower(PaymentChannel.name) == BUILTIN_CASHEA_NAME.lower(),
+                )
+            )
+            .order_by(PaymentChannel.id.asc())
+        ).first()
+
+    row = _query_row()
     now = datetime.now(_VENEZUELA_TZ).replace(tzinfo=None)
     if row is None:
-        row = PaymentChannel(
+        values = {
             **BUILTIN_CASHEA_SPEC,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(row)
-        session.flush()
+            "created_at": now,
+            "updated_at": now,
+        }
+        table = PaymentChannel.__table__
+        dialect = session.get_bind().dialect.name
+        if dialect == "postgresql":
+            stmt = (
+                pg_dialect.insert(table)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=["builtin_key"])
+            )
+            session.execute(stmt)
+            session.flush()
+        elif dialect == "sqlite":
+            stmt = (
+                sqlite_dialect.insert(table)
+                .values(**values)
+                .on_conflict_do_nothing(index_elements=["builtin_key"])
+            )
+            session.execute(stmt)
+            session.flush()
+        else:
+            session.add(PaymentChannel(**values))
+            session.flush()
+        row = _query_row()
+        if row is None:
+            raise RuntimeError("No se pudo inicializar el canal integrado Cashea")
     else:
         changed = False
         for key, value in BUILTIN_CASHEA_SPEC.items():
